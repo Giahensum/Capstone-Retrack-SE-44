@@ -17,6 +17,19 @@ namespace Retrack.API.DTOs
         public string? BankQrUrl { get; set; }
     }
 
+    public class ChangeSellerPasswordDto
+    {
+        public string CurrentPassword { get; set; } = string.Empty;
+        public string NewPassword { get; set; } = string.Empty;
+        public string ConfirmPassword { get; set; } = string.Empty;
+    }
+
+    public class DeactivateSellerAccountDto
+    {
+        public string CurrentPassword { get; set; } = string.Empty;
+        public string? Reason { get; set; }
+    }
+
     public class SellerStatsDto
     {
         public int Total { get; set; }
