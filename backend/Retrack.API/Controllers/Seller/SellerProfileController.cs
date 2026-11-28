@@ -52,4 +52,26 @@ public class SellerProfileController : ControllerBase
             return BadRequest(ApiResponse<string>.Fail(ex.Message));
         }
     }
+
+    /// <summary>Đổi mật khẩu tài khoản Seller</summary>
+    [HttpPost("change-password")]
+    public async Task<IActionResult> ChangePassword([FromBody] ChangeSellerPasswordDto dto)
+    {
+        var (success, message, statusCode) = await _sellerService.ChangePasswordAsync(GetUserId(), dto);
+        if (!success)
+            return StatusCode(statusCode, ApiResponse<string>.Fail(message));
+
+        return Ok(ApiResponse<string>.Ok(message, message));
+    }
+
+    /// <summary>Vô hiệu hóa tài khoản Seller</summary>
+    [HttpPost("deactivate")]
+    public async Task<IActionResult> DeactivateAccount([FromBody] DeactivateSellerAccountDto dto)
+    {
+        var (success, message, statusCode) = await _sellerService.DeactivateAccountAsync(GetUserId(), dto);
+        if (!success)
+            return StatusCode(statusCode, ApiResponse<string>.Fail(message));
+
+        return Ok(ApiResponse<string>.Ok(message, message));
+    }
 }

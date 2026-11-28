@@ -32,6 +32,8 @@ export const sellerApi = {
   // ── Profile ──
   getProfile: () => api.get('/seller/profile').then(r => r.data.data),
   updateProfile: (data) => api.put('/seller/profile', data).then(r => r.data),
+  changePassword: (data) => api.post('/seller/profile/change-password', data).then(r => r.data),
+  deactivateAccount: (data) => api.post('/seller/profile/deactivate', data).then(r => r.data),
 
   // ── Lô thanh lý / đấu giá trọn lô ──
   getLiquidations: (params) => api.get('/seller/liquidations', { params }).then(r => r.data.data),
