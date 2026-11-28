@@ -41,6 +41,8 @@ namespace Retrack.API.Services.Seller
         {
             var user = await _sellerRepo.GetSellerProfileAsync(sellerId);
             if (user == null) return false;
+            if (!user.IsActive)
+                throw new ArgumentException("Tài khoản đã bị vô hiệu hóa, không thể cập nhật thông tin.");
 
             if (dto.FullName != null)
             {
@@ -118,6 +120,94 @@ namespace Retrack.API.Services.Seller
 
             await _sellerRepo.UpdateSellerProfileAsync(user);
             return true;
+        }
+
+        public async Task<(bool Success, string Message, int StatusCode)> ChangePasswordAsync(Guid sellerId, ChangeSellerPasswordDto dto)
+        {
+            var user = await _sellerRepo.GetSellerProfileAsync(sellerId);
+            if (user == null || !string.Equals(user.Role, "SELLER", StringComparison.OrdinalIgnoreCase))
+                return (false, "Không tìm thấy thông tin tài khoản người bán.", 404);
+
+            if (!user.IsActive)
+                return (false, "Tài khoản đã bị vô hiệu hóa.", 403);
+
+            if (string.IsNullOrWhiteSpace(dto.CurrentPassword))
+                return (false, "Vui lòng nhập mật khẩu hiện tại.", 400);
+
+            if (string.IsNullOrWhiteSpace(dto.NewPassword))
+                return (false, "Vui lòng nhập mật khẩu mới.", 400);
+
+            if (!string.Equals(dto.NewPassword, dto.ConfirmPassword, StringComparison.Ordinal))
+                return (false, "Mật khẩu xác nhận không khớp với mật khẩu mới.", 400);
+
+            if (!BCrypt.Net.BCrypt.Verify(dto.CurrentPassword, user.PasswordHash))
+                return (false, "Mật khẩu hiện tại không chính xác.", 400);
+
+            if (BCrypt.Net.BCrypt.Verify(dto.NewPassword, user.PasswordHash))
+                return (false, "Mật khẩu mới phải khác mật khẩu hiện tại.", 400);
+
+            var passwordError = ValidatePasswordPolicy(dto.NewPassword);
+            if (passwordError != null)
+                return (false, passwordError, 400);
+
+            user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(dto.NewPassword);
+            await _sellerRepo.UpdateSellerProfileAsync(user);
+
+            return (true, "Đổi mật khẩu thành công.", 200);
+        }
+
+        public async Task<(bool Success, string Message, int StatusCode)> DeactivateAccountAsync(Guid sellerId, DeactivateSellerAccountDto dto)
+        {
+            var user = await _sellerRepo.GetSellerProfileAsync(sellerId);
+            if (user == null || !string.Equals(user.Role, "SELLER", StringComparison.OrdinalIgnoreCase))
+                return (false, "Không tìm thấy thông tin tài khoản người bán.", 404);
+
+            if (!user.IsActive)
+                return (false, "Tài khoản này đã được vô hiệu hóa trước đó.", 400);
+
+            if (string.IsNullOrWhiteSpace(dto.CurrentPassword))
+                return (false, "Vui lòng nhập mật khẩu hiện tại để xác nhận vô hiệu hóa tài khoản.", 400);
+
+            if (!BCrypt.Net.BCrypt.Verify(dto.CurrentPassword, user.PasswordHash))
+                return (false, "Mật khẩu xác nhận không chính xác.", 400);
+
+            if (dto.Reason != null && dto.Reason.Trim().Length > 500)
+                return (false, "Lý do vô hiệu hóa không được vượt quá 500 ký tự.", 400);
+
+            var (activePickups, activeLiquidations) = await _sellerRepo.CountActiveObligationsAsync(sellerId);
+            if (activePickups > 0 || activeLiquidations > 0)
+            {
+                return (
+                    false,
+                    $"Không thể vô hiệu hóa tài khoản khi đang có {activePickups} đơn thu gom hoặc {activeLiquidations} giao dịch thanh lý chưa hoàn tất. Vui lòng hoàn tất hoặc hủy các giao dịch đang mở trước.",
+                    400);
+            }
+
+            user.IsActive = false;
+            await _sellerRepo.UpdateSellerProfileAsync(user);
+
+            return (true, "Tài khoản đã được vô hiệu hóa thành công.", 200);
+        }
+
+        private static string? ValidatePasswordPolicy(string password)
+        {
+            if (password.Length < 8)
+                return "Mật khẩu mới phải có ít nhất 8 ký tự.";
+            if (password.Length > 64)
+                return "Mật khẩu mới không được vượt quá 64 ký tự.";
+            if (System.Text.Encoding.UTF8.GetByteCount(password) > 72)
+                return "Mật khẩu mới quá dài (vượt quá 72 byte).";
+            if (password.Contains(' '))
+                return "Mật khẩu mới không được chứa khoảng trắng.";
+            if (!password.Any(char.IsUpper))
+                return "Mật khẩu mới phải chứa ít nhất 1 chữ cái in hoa (A-Z).";
+            if (!password.Any(char.IsLower))
+                return "Mật khẩu mới phải chứa ít nhất 1 chữ cái thường (a-z).";
+            if (!password.Any(char.IsDigit))
+                return "Mật khẩu mới phải chứa ít nhất 1 chữ số (0-9).";
+            if (!password.Any(ch => !char.IsLetterOrDigit(ch)))
+                return "Mật khẩu mới phải chứa ít nhất 1 ký tự đặc biệt (@, #, $, %, !, &, *, ...).";
+            return null;
         }
 
         public async Task<(bool Success, string Message, int StatusCode)> CancelRequestAsync(Guid requestId, Guid sellerId)
