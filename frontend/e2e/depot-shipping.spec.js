@@ -40,6 +40,7 @@ test('báo giá xe kho 90% được cộng vào dự kiến lãi và mất hiệ
   await page.getByLabel('Khối lượng (kg)', { exact: true }).fill('1000');
   await page.getByLabel('Hình thức bán').selectOption('direct');
   await page.getByRole('combobox', { name: 'Nhà máy', exact: true }).selectOption(factoryId);
+  await page.getByText('Xem cước vận chuyển dự kiến (tùy chọn)', { exact: true }).click();
   await page.getByRole('button', { name: 'Lấy báo giá vận chuyển' }).click();
   await expect(page.getByText('450.000 đ', { exact: true })).toBeVisible();
   await page.getByText('Ước tính lãi trước khi bán (tùy chọn)', { exact: true }).click();

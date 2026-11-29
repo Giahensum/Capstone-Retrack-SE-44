@@ -6,6 +6,7 @@ import { Dialog, QueryState, MutationError, inputClass, buttonClass, secondaryBu
 import BatchSalePreview from './BatchSalePreview';
 import ShippingQuoteForm from './ShippingQuoteForm';
 import BatchDetailModal from './BatchDetailModal';
+import BatchDetailSection from './BatchDetailSection';
 
 export default function CreateBatchModal({ isOpen, onClose, initialMaterial = '', initialFactoryId = '', initialDemand = null }) {
   const [createdId, setCreatedId] = useState(null);
@@ -99,7 +100,9 @@ function CreateBatchForm({ onClose, onCreated, initialMaterial, initialFactoryId
       <p className="text-sm text-d-on-surface-variant sm:col-span-2">Giá được thỏa thuận sau QC tại nhà máy. Khối lượng tạo lô sẽ được giữ khỏi tồn khả dụng.</p>
       <label className="block sm:col-span-2">Phương thức vận chuyển<Select value={form.shippingMethod} onChange={e => field('shippingMethod', e.target.value)} className={inputClass}><option value="INTERNAL">Xe tải của kho</option><option value="EXTERNAL">Thuê vận chuyển ngoài</option></Select></label>
       <p className="text-sm sm:col-span-2">Chọn thuê ngoài khi cần bổ sung xe. Chỉ xác nhận gọi xe sau khi nhà máy nhận lô; thông tin báo giá có thể cập nhật tại chi tiết lô.</p>
-      <ShippingQuoteForm key={shippingKey} factoryId={strategy === 'direct' ? form.targetFactoryId : ''} materialType={form.materialType} weightKg={form.weightKg} method={form.shippingMethod} onQuote={value => setShippingQuote({ key: shippingKey, value })} />
+      <BatchDetailSection key={form.shippingMethod} title="Xem cước vận chuyển dự kiến (tùy chọn)" initiallyOpen={form.shippingMethod === 'EXTERNAL'} className="sm:col-span-2">
+        <ShippingQuoteForm key={shippingKey} factoryId={strategy === 'direct' ? form.targetFactoryId : ''} materialType={form.materialType} weightKg={form.weightKg} method={form.shippingMethod} onQuote={value => setShippingQuote({ key: shippingKey, value })} />
+      </BatchDetailSection>
       <BatchSalePreview materialType={form.materialType} weightKg={form.weightKg} demand={initialDemand} shippingCost={currentQuote?.estimatedCost ?? 0} />
       <div className="sm:col-span-2"><MutationError mutation={save} /></div>
     </Form>
