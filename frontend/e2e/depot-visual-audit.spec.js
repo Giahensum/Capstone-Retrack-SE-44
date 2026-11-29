@@ -106,8 +106,9 @@ test('popup hồ sơ, nhân sự và chi tiết lô mở được, cuộn đư�
   await page.getByLabel('Kho đang quản lý').selectOption(process.env.E2E_DEPOT_ID);
   await page.getByRole('button', { name: /Xem chi tiết lô/ }).first().click();
   const detail = page.getByRole('dialog', { name: /Chi tiết lô/ });
-  await expect(detail.getByText('Ảnh vật liệu khi tạo lô')).toBeVisible();
-  await expect(detail.getByText('Cân và kiểm tra chất lượng (KCS)')).toBeVisible();
+  await expect(detail.getByText('Thông tin gốc và ảnh vật liệu')).toBeVisible();
+  await detail.getByText('Thông tin gốc và ảnh vật liệu', { exact: true }).click();
+  await expect(detail.getByText('Ngày tạo (giờ Việt Nam)', { exact: true })).toBeVisible();
   await detail.getByRole('button', { name: 'Đóng' }).click();
   await expect(detail).toHaveCount(0);
 });

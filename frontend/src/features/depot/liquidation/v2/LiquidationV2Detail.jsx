@@ -11,6 +11,7 @@ import { Modal, Section, Tile, Notice, Steps, Badge, PHASE_TONE, useCountdown, f
 import { liquidationLabels, localTime } from '../liquidationApi';
 import { useV2Query, useV2Mutation, useV2Scope, unitLabel, quantity, newOperationId } from './liquidationV2Api';
 import LiquidationV2Agreement from './LiquidationV2Agreement';
+import BatchDetailSection from '@/features/depot/components/BatchDetailSection';
 
 const primaryBtn = 'inline-flex items-center justify-center gap-2 min-h-11 rounded-full bg-d-primary px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#385500] active:scale-[.98] disabled:pointer-events-none disabled:opacity-50';
 
@@ -40,14 +41,14 @@ export default function LiquidationV2Detail({ id, onClose, startWithAgreement = 
       </Section>}
       {c.status === 'PUBLISHED' && <Participation id={id} d={d} busy={busy} />}
       <ItemsTable id={id} d={d} fetching={query.isFetching} />
-      <div className="grid gap-3 sm:grid-cols-2">
+      <BatchDetailSection title="Lịch, địa chỉ và liên hệ khảo sát" initiallyOpen={['UPCOMING', 'SURVEY'].includes(c.phase)}><div className="grid gap-3 sm:grid-cols-2">
         <Tile icon={Search} tone="blue" label="Khảo sát" value={`${localTime(c.surveyStart)} → ${localTime(c.surveyEnd)}`} hint="Đăng ký hạng mục trước giờ kết thúc khảo sát" />
         <Tile icon={Gavel} tone="primary" label="Mở trả giá" value={localTime(c.biddingStart)} hint="Mọi hạng mục dùng chung một giờ đóng" />
         <Tile icon={Timer} tone="amber" label="Đóng hiện tại" value={localTime(c.biddingEnd)} hint={`Còn ${c.extensionsLeft}/5 lượt gia hạn 2 phút, tối đa tới ${localTime(c.hardEnd)}`} />
         <Tile icon={PackageCheck} tone="teal" label="Hạn thu gom" value={c.phase === 'AWARDED' || c.phase === 'NO_SALE' ? localTime(c.collectionDeadline) : `${Math.round(c.collectionWindowHours / 24 * 10) / 10} ngày sau khi đóng`} />
         <Tile icon={d.address ? MapPin : Lock} tone={d.address ? 'blue' : 'slate'} label="Địa chỉ khảo sát" value={d.address ?? 'Đăng ký khảo sát để xem'} />
         <Tile icon={d.contactPhone ? Phone : Lock} tone={d.contactPhone ? 'blue' : 'slate'} label="Liên hệ bên bán" value={d.contactPhone ?? 'Chỉ hiện cho kho đã đăng ký'} />
-      </div>
+      </div></BatchDetailSection>
       <Section icon={FileText} title="Hiện trạng và điều kiện">
         <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{d.description}</p>
         <div className="mt-3 rounded-xl bg-d-surface-container-low p-3"><p className="mb-1 flex items-center gap-1.5 text-xs font-bold text-d-on-surface-variant"><Handshake size={13} />Điều kiện thu gom</p><p className="whitespace-pre-wrap break-words text-sm">{d.collectionTerms}</p></div>
@@ -55,7 +56,7 @@ export default function LiquidationV2Detail({ id, onClose, startWithAgreement = 
       {c.imageUrls.length > 0 && <Section icon={Images} title={`Ảnh hiện trạng (${c.imageUrls.length})`}>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">{c.imageUrls.map((url, i) => <a key={url} href={url} target="_blank" rel="noopener noreferrer"><img src={url} alt={`Hiện trạng ảnh ${i + 1}`} className="h-28 w-full rounded-xl object-cover" /></a>)}</div>
       </Section>}
-      <Notice tone="blue" icon={Info}>Trả giá theo đơn giá (đ/kg, đ/cái, đ/bộ) cho từng hạng mục, mỗi hạng mục có kho thắng riêng và kho thắng nhận toàn bộ hạng mục. {c.pricingBasis === 'CONFIRMED_HANDOVER_QUANTITY' ? 'Tiền mua theo cân / kiểm đếm bàn giao được Seller xác nhận; hao hụt sau phân loại do kho chịu.' : 'Phiên cũ tính tiền theo lượng đã đăng.'} Giá hợp lệ trong 2 phút cuối cộng thêm 2 phút cho giờ đóng chung, tối đa 5 lần. RETRACK không thu hộ tiền hàng hay cọc.</Notice>
+      <BatchDetailSection title="Quy tắc trả giá và thanh toán"><Notice tone="blue" icon={Info}>Trả giá theo đơn giá (đ/kg, đ/cái, đ/bộ) cho từng hạng mục, mỗi hạng mục có kho thắng riêng và kho thắng nhận toàn bộ hạng mục. {c.pricingBasis === 'CONFIRMED_HANDOVER_QUANTITY' ? 'Tiền mua theo cân / kiểm đếm bàn giao được Seller xác nhận; hao hụt sau phân loại do kho chịu.' : 'Phiên cũ tính tiền theo lượng đã đăng.'} Giá hợp lệ trong 2 phút cuối cộng thêm 2 phút cho giờ đóng chung, tối đa 5 lần. RETRACK không thu hộ tiền hàng hay cọc.</Notice></BatchDetailSection>
     </>}</QueryState>
   </Modal>;
 }
