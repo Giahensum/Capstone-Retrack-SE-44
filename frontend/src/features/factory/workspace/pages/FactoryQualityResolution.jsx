@@ -1,11 +1,11 @@
-import { Form, Input, Select, Textarea } from '@/components/forms/ValidatedForm';
+import { Form, Input, Textarea } from '@/components/forms/ValidatedForm';
 import { useState } from 'react';
 import { Button, Field, Pagination, useFactory } from '../components/FactoryUI';
 import { downloadFactoryAttachment, uploadFactoryFeeProof } from '../data/factoryApi';
 import { useFactoryWorkflowHistory } from '../data/useFactoryData';
 import { labels } from '../data/factoryState';
 const time = value => new Date(value).toLocaleString('vi-VN', { timeZone:'Asia/Ho_Chi_Minh' });
-const actions = { QC_ACCEPTED:'KCS đạt', QC_REJECTED:'KCS không đạt', QC_RESOLUTION:'Chọn hướng xử lý KCS', PRICE_PROPOSED:'Nhà máy đề xuất giá', PRICE_ACCEPTED:'Kho đồng ý giá', PRICE_DISPUTED:'Kho yêu cầu điều chỉnh giá', PAYMENT_REPORTED:'Nhà máy báo chuyển khoản', PAYMENT_CONFIRMED:'Kho nhận đủ tiền', RETURN_HANDED_OVER:'Nhà máy bàn giao trả', RETURN_RECEIVED:'Kho nhận đủ lô trả' };
+const actions = { QC_ACCEPTED:'KCS đạt', QC_REJECTED:'KCS không đạt', QC_RESOLUTION:'Liên hệ vựa để thỏa thuận', PRICE_PROPOSED:'Nhà máy đề xuất giá', PRICE_ACCEPTED:'Kho đồng ý giá', PRICE_DISPUTED:'Kho yêu cầu điều chỉnh giá', PAYMENT_REPORTED:'Nhà máy báo chuyển khoản', PAYMENT_CONFIRMED:'Kho nhận đủ tiền', RETURN_HANDED_OVER:'Nhà máy bàn giao trả', RETURN_RECEIVED:'Kho nhận đủ lô trả' };
 export function FactoryWorkflowHistory({ order }) {
   const [page,setPage]=useState(1);
   const query=useFactoryWorkflowHistory(order.id,page);
@@ -19,12 +19,11 @@ export function FactoryWorkflowHistory({ order }) {
 }
 export function QualityResolutionForm({ order, close }) {
   const {act}=useFactory();
-  const [resolution,setResolution]=useState(order.qc?.resolution || 'RENEGOTIATE'),[note,setNote]=useState(''),[busy,setBusy]=useState(false);
-  return <Form onSubmit={async e=>{e.preventDefault();if(busy)return;setBusy(true);try{if(await act('QUALITY_RESOLUTION',{id:order.id,resolution,note},'Đã chọn hướng xử lý; kết quả KCS được giữ nguyên.'))close();}finally{setBusy(false);}}}>
-    <p className="info-box">Giữ nguyên KCS không đạt. Nếu thương lượng, vựa cần đồng ý giá mua theo hiện trạng. Nếu trả hàng, cần bàn giao trả kèm chứng từ rồi vựa xác nhận nhận đủ; chưa tự hoàn tồn.</p>
-    <Field label="Hướng xử lý KCS"><Select disabled={busy} value={resolution} onChange={e=>setResolution(e.target.value)}><option value="RENEGOTIATE">Thương lượng mua theo hiện trạng</option><option value="RETURN">Trả toàn bộ lô về kho</option></Select></Field>
-    <Field label="Ghi chú lựa chọn hướng xử lý" required><Textarea required disabled={busy} maxLength={2000} value={note} onChange={e=>setNote(e.target.value)}/></Field>
-    <div className="form-actions"><Button secondary disabled={busy} onClick={close}>Hủy</Button><Button type="submit" disabled={busy || !note.trim()}>{busy?'Đang lưu…':'Lưu hướng xử lý'}</Button></div>
+  const [note,setNote]=useState(''),[busy,setBusy]=useState(false);
+  return <Form onSubmit={async e=>{e.preventDefault();if(busy)return;setBusy(true);try{if(await act('QUALITY_RESOLUTION',{id:order.id,resolution:'RENEGOTIATE',note},'Đã lưu ghi chú để hai bên thỏa thuận; KCS không đạt được giữ nguyên.'))close();}finally{setBusy(false);}}}>
+    <p className="info-box">Liên hệ vựa để thỏa thuận cách xử lý lô không đạt KCS. Nếu hai bên thống nhất mua theo hiện trạng, nhà máy gửi đề xuất giá và chờ vựa đồng ý trước khi chuyển tiền. Hệ thống chưa ghi nhận đã thanh toán hoặc tự hoàn tồn.</p>
+    <Field label="Ghi chú cần trao đổi với vựa" required><Textarea required disabled={busy} maxLength={2000} value={note} onChange={e=>setNote(e.target.value)}/></Field>
+    <div className="form-actions"><Button secondary disabled={busy} onClick={close}>Hủy</Button><Button type="submit" disabled={busy || !note.trim()}>{busy?'Đang lưu…':'Lưu ghi chú xử lý'}</Button></div>
   </Form>;
 }
 export function ReturnHandoverForm({ order, close }) {

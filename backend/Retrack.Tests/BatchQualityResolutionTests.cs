@@ -64,15 +64,13 @@ public sealed class BatchQualityResolutionTests : IAsyncLifetime
         db.BatchQualityChecks.Add(batch.QualityCheck);
         await db.SaveChangesAsync(); return (owner.Id, factoryOwner.Id, depot.Id, batch.Id);
     }
-    [Theory]
-    [InlineData("RENEGOTIATE", "NEGOTIATING")]
-    [InlineData("RETURN", "RETURN_REQUESTED")]
-    public async Task Failed_qc_opens_a_resolution_without_releasing_goods(string resolution, string status)
+    [Fact]
+    public async Task Failed_qc_waits_for_negotiation_without_releasing_goods()
     {
         var f = await Seed(); await using var db = Open();
         var result = await new FactoryQCService(db, new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build()).QualityAsync(f.FactoryOwner, f.Batch,
-            new() { Accept = false, PurityPercent = 50, Grade = "C", Resolution = resolution, Note = "KCS không đạt, hai bên cần xử lý tiếp" }, default);
-        Assert.Equal("Success", result.Outcome.ToString()); Assert.Equal(status, result.Data!.Status);
+            new() { Accept = false, PurityPercent = 50, Grade = "C", Resolution = "RENEGOTIATE", Note = "KCS không đạt, hai bên cần xử lý tiếp" }, default);
+        Assert.Equal("Success", result.Outcome.ToString()); Assert.Equal("NEGOTIATING", result.Data!.Status);
         Assert.False((await db.BatchQualityChecks.SingleAsync()).IsAccepted);
         var scope = new DepotService(new DepotOwnerRepository(db), new DepotPaymentReadRepository(db));
         Assert.Equal(90m, (await new InventoryService(new DepotInventoryRepository(db), scope).GetAsync(f.Owner, f.Depot)).Single().AvailableKg);
@@ -92,12 +90,28 @@ public sealed class BatchQualityResolutionTests : IAsyncLifetime
         new FactoryQCService(db, new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build()).QualityAsync(factory, batch,
             new() { Accept=false,PurityPercent=50,Grade="C",Resolution=resolution,Note="Vật liệu không đạt ngưỡng ban đầu" }, default);
     [Fact]
+    public async Task New_return_decision_is_rejected_without_changing_batch()
+    {
+        var f=await Seed();await using var db=Open();
+        Assert.Equal("Invalid",(await Reject(db,f.FactoryOwner,f.Batch,"RETURN")).Outcome.ToString());
+        Assert.Equal("Invalid",(await Resolutions(db).ChooseAsync(f.FactoryOwner,f.Batch,new(){Resolution="RETURN",Note="Không mở yêu cầu trả mới"},default)).Outcome.ToString());
+        Assert.Equal("WEIGHED",(await db.InventoryBatches.SingleAsync()).Status);
+        Assert.Empty(await db.BatchWorkflowEvents.ToListAsync());
+    }
+    private static async Task SetLegacyReturnRequested(AppDbContext db, Guid batchId)
+    {
+        var batch=await db.InventoryBatches.Include(x=>x.QualityCheck).SingleAsync(x=>x.Id==batchId);
+        batch.Status="RETURN_REQUESTED";batch.SettlementWorkflowVersion=1;batch.FactoryDecidedAt=DateTime.UtcNow;
+        batch.QualityCheck!.Grade="C";batch.QualityCheck.IsAccepted=false;batch.QualityCheck.Resolution="RETURN";
+        await db.SaveChangesAsync();
+    }
+    [Fact]
     public async Task Return_is_two_sided_retry_safe_and_releases_original_fifo_once_after_receipt()
     {
         var f=await Seed(); string proof;
         await using(var db=Open())
         {
-            await Reject(db,f.FactoryOwner,f.Batch,"RETURN"); proof=await Upload(db,f.FactoryOwner);
+            await SetLegacyReturnRequested(db,f.Batch); proof=await Upload(db,f.FactoryOwner);
             await Assert.ThrowsAsync<DepotConflictException>(()=>Returns(db).ReceiveAsync(f.Owner,f.Depot,f.Batch,Receipt()));
             var input=new ReturnHandoverRequest { Reference="TRA-FIXTURE",ProofUrl=proof,Note="Đã bàn giao đủ lô cho bên vận chuyển trả" };
             Assert.Equal("Success",(await Resolutions(db).HandoverAsync(f.FactoryOwner,f.Batch,input,default)).Outcome.ToString());
@@ -131,7 +145,7 @@ public sealed class BatchQualityResolutionTests : IAsyncLifetime
         Assert.Equal("Success",result.Outcome.ToString()); Assert.Equal("SETTLEMENT_PENDING",result.Data!.Status);
         Assert.False((await db.BatchQualityChecks.SingleAsync()).IsAccepted); Assert.Equal("C",(await db.BatchQualityChecks.SingleAsync()).Grade);
         await Decisions(db).DecideAsync(f.Owner,f.Depot,f.Batch,new(){Revision=1,Amount=10000,Accept=true});
-        Assert.Equal("Conflict",(await Resolutions(db).ChooseAsync(f.FactoryOwner,f.Batch,new(){Resolution="RETURN",Note="Muốn trả sau khi đồng ý tiền"},default)).Outcome.ToString());
+        Assert.Equal("Invalid",(await Resolutions(db).ChooseAsync(f.FactoryOwner,f.Batch,new(){Resolution="RETURN",Note="Muốn trả sau khi đồng ý tiền"},default)).Outcome.ToString());
         var proof=await Upload(db,f.FactoryOwner);
         Assert.Equal("Conflict",(await Resolutions(db).HandoverAsync(f.FactoryOwner,f.Batch,new(){Reference="TRA",ProofUrl=proof,Note="Không được trả sau thỏa thuận tiền"},default)).Outcome.ToString());
         Assert.Equal(3,await db.BatchWorkflowEvents.CountAsync()); Assert.Empty(await db.PlatformTransactions.ToListAsync());
@@ -148,7 +162,7 @@ public sealed class BatchQualityResolutionTests : IAsyncLifetime
     public async Task Handover_rejects_foreign_proof_wrong_factory_and_wrong_state_without_changes()
     {
         var f=await Seed();await using var db=Open();var other=U("FACTORY");db.Factories.Add(new(){Owner=other,Name="Nhà máy khác"});await db.SaveChangesAsync();
-        Assert.Equal("NotFound",(await Resolutions(db).ChooseAsync(other.Id,f.Batch,new(){Resolution="RETURN",Note="Sai nhà máy không được đổi hướng"},default)).Outcome.ToString());
+        Assert.Equal("NotFound",(await Resolutions(db).ChooseAsync(other.Id,f.Batch,new(){Resolution="RENEGOTIATE",Note="Sai nhà máy không được đổi hướng"},default)).Outcome.ToString());
         var foreign=await Upload(db,other.Id);
         Assert.Equal("Invalid",(await Resolutions(db).HandoverAsync(f.FactoryOwner,f.Batch,new(){Reference="TRA",ProofUrl=foreign,Note="Sai chứng từ"},default)).Outcome.ToString());
         var own=await Upload(db,f.FactoryOwner);

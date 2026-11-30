@@ -72,7 +72,7 @@ public class QualityRequest
     [Range(0, 100)] public decimal ContaminationPercent { get; set; }
     [Required, RegularExpression("^[ABC]$")] public string Grade { get; set; } = "";
     [StringLength(2000)] public string? Note { get; set; }
-    [RegularExpression("^(RETURN|RENEGOTIATE)?$")] public string? Resolution { get; set; }
+    [RegularExpression("^(RENEGOTIATE)?$")] public string? Resolution { get; set; }
 }
 
 public class DecisionRequest

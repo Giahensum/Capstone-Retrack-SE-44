@@ -13,8 +13,8 @@ export default function BatchReturnPanel({ detail, id, handoverProof }) {
     <h3 className="font-semibold text-d-primary">Xử lý lô không đạt KCS</h3>
     <p className="text-sm">Kết quả KCS được giữ nguyên. Thương lượng giá không có nghĩa là vật liệu đã đạt chất lượng ban đầu.</p>
     {batch.status === 'REJECTED' && <p className="text-sm">Lô cũ đang từ chối. Nhà máy cần chọn rõ thương lượng hoặc trả hàng trước khi xử lý tiếp; hệ thống không tự sửa lịch sử tiền.</p>}
-    {batch.status === 'NEGOTIATING' && <p className="rounded-xl bg-d-surface-accent p-4 text-sm">Chờ nhà máy đề xuất giá mua theo hiện trạng. Kho được đồng ý hoặc yêu cầu điều chỉnh, sau đó mới chuyển tiền.</p>}
-    {batch.status === 'RETURN_REQUESTED' && <p className="rounded-xl bg-d-surface-accent p-4 text-sm">Đã chọn trả hàng; chờ nhà máy xác nhận bàn giao trả kèm chứng từ. Hàng chưa được cộng lại vào tồn khả dụng.</p>}
+    {batch.status === 'NEGOTIATING' && <p className="rounded-xl bg-d-surface-accent p-4 text-sm">Nhà máy cần liên hệ kho để thỏa thuận lô không đạt KCS. Nếu thống nhất mua theo hiện trạng, chờ nhà máy đề xuất giá; kho đồng ý hoặc yêu cầu điều chỉnh trước khi chuyển tiền. Chưa tự hoàn tồn kho.</p>}
+    {batch.status === 'RETURN_REQUESTED' && <p className="rounded-xl bg-d-surface-accent p-4 text-sm">Yêu cầu trả hàng đã lập trước đây: chờ nhà máy xác nhận bàn giao kèm chứng từ. Hàng chưa được cộng lại vào tồn khả dụng.</p>}
     {returned?.handedOverAt && <div className="rounded-xl bg-d-surface-accent p-4 text-sm space-y-2">
       <p>Nhà máy báo bàn giao trả: {time(returned.handedOverAt)}</p><p>Tham chiếu: {returned.handoverReference}</p><p className="whitespace-pre-wrap">{returned.handoverNote}</p>{handoverProof}
     </div>}

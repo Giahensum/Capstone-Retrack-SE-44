@@ -3,7 +3,7 @@ namespace Retrack.API.DTOs.Factory;
 
 public sealed class QualityResolutionRequest
 {
-    [Required, RegularExpression("^(RETURN|RENEGOTIATE)$")] public string Resolution { get; set; } = "";
+    [Required, RegularExpression("^RENEGOTIATE$")] public string Resolution { get; set; } = "";
     [Required, StringLength(2000)] public string Note { get; set; } = "";
 }
 public sealed class ReturnHandoverRequest

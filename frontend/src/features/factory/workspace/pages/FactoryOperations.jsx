@@ -234,8 +234,8 @@ export function Operations({ mode, focusId, navigate }) {
               )}
               <ReturnSummary order={order}/>
               <div className="actions">
-                {order.qc?.decision === "reject" && ["REJECTED","NEGOTIATING","RETURN_REQUESTED","SETTLEMENT_DISPUTED"].includes(order.status) && <Button secondary onClick={()=>setAction("resolution")}>Chọn hướng xử lý KCS</Button>}
-                {order.status === "RETURN_REQUESTED" && <Button onClick={()=>setAction("return-handover")}>Xác nhận bàn giao trả</Button>}
+                {order.qc?.decision === "reject" && ["REJECTED","NEGOTIATING","RETURN_REQUESTED","SETTLEMENT_DISPUTED"].includes(order.status) && <Button secondary onClick={()=>setAction("resolution")}>Liên hệ vựa để thỏa thuận</Button>}
+                {order.status === "RETURN_REQUESTED" && <Button onClick={()=>setAction("return-handover")}>Hoàn tất bàn giao trả đã lập trước đây</Button>}
                 {order.status === "DELIVERED" && (
                   <Button
                     onClick={() =>
@@ -332,7 +332,7 @@ export function Operations({ mode, focusId, navigate }) {
         <Modal
           title={
             {
-              resolution: `Hướng xử lý KCS • ${order.id}`,
+              resolution: `Liên hệ vựa về KCS • ${order.id}`,
               "return-handover": `Bàn giao trả lô • ${order.id}`,
               weigh: `Phiếu cân • ${order.id}`,
               qc: `Kiểm tra chất lượng • ${order.id}`,
@@ -519,7 +519,7 @@ function QualityForm({ order, close }) {
     grade: "",
     decision: "accept",
     note: "",
-    resolution: "RETURN",
+    resolution: "RENEGOTIATE",
   });
   const set = (key, value) => setForm((f) => ({ ...f, [key]: value }));
   return (
@@ -532,7 +532,7 @@ function QualityForm({ order, close }) {
             { id: order.id, ...form },
             form.decision === "accept"
               ? "KCS đạt. Đã chuyển lô sang chờ quyết toán."
-              : "Đã từ chối lô và ghi nhận hướng xử lý.",
+              : "Đã ghi nhận KCS không đạt; hãy liên hệ vựa để thỏa thuận lại.",
           )
         )
           close();
@@ -589,17 +589,7 @@ function QualityForm({ order, close }) {
           <option value="reject">Từ chối lô</option>
         </Select>
       </Field>
-      {form.decision === "reject" && (
-        <Field label="Hướng xử lý">
-          <Select
-            value={form.resolution}
-            onChange={(e) => set("resolution", e.target.value)}
-          >
-            <option value="RETURN">Trả hàng về vựa</option>
-            <option value="RENEGOTIATE">Liên hệ vựa để thỏa thuận lại</option>
-          </Select>
-        </Field>
-      )}
+      {form.decision === "reject" && <p className="info-box">KCS không đạt: nhà máy liên hệ vựa để thỏa thuận lại. Nếu thống nhất mua theo hiện trạng, hãy gửi đề xuất giá sau khi chốt KCS; vựa phải đồng ý trước khi chuyển tiền.</p>}
       <Field
         label={
           form.decision === "reject"

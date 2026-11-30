@@ -34,8 +34,8 @@ public sealed class FactoryQualityResolutionService(AppDbContext db, FactoryAtta
 
     public async Task<ServiceResult<OrderResponse>> ChooseAsync(Guid actor, Guid id, QualityResolutionRequest input, CancellationToken ct)
     {
-        if (input.Resolution is not ("RETURN" or "RENEGOTIATE") || string.IsNullOrWhiteSpace(input.Note) || input.Note.Trim().Length > 2000)
-            return ServiceResult<OrderResponse>.Invalid("Cần hướng xử lý và ghi chú tối đa 2.000 ký tự.");
+        if (input.Resolution != "RENEGOTIATE" || string.IsNullOrWhiteSpace(input.Note) || input.Note.Trim().Length > 2000)
+            return ServiceResult<OrderResponse>.Invalid("Cần ghi chú liên hệ vựa để thỏa thuận lại, tối đa 2.000 ký tự.");
         var factory = await CurrentFactory(actor, ct);
         await using var tx = await Work.BeginAsync(ct);
         var batch = await LockOrderAsync(id, factory.Id, ct);
@@ -43,7 +43,7 @@ public sealed class FactoryQualityResolutionService(AppDbContext db, FactoryAtta
         if (batch.QualityCheck?.IsAccepted != false || batch.QualityCheck.Grade == "PENDING" || batch.FactoryReceivedAt == null ||
             batch.Status is not ("REJECTED" or "NEGOTIATING" or "RETURN_REQUESTED" or "SETTLEMENT_DISPUTED" or "SETTLEMENT_PENDING") || HasMoney(batch) || await HasFeeAsync(id, ct))
             return ServiceResult<OrderResponse>.Conflict("Chỉ đổi hướng xử lý KCS không đạt trước khi hai bên đồng ý giá hoặc chuyển tiền.");
-        var status = input.Resolution == "RETURN" ? "RETURN_REQUESTED" : "NEGOTIATING";
+        const string status = "NEGOTIATING";
         if (batch.Status == status && await Workflow.HasResolutionAsync(id, status, input.Note.Trim(), ct))
             return await SavedAsync(id, factory.Id, "Hướng xử lý đã được lưu.", ct);
         var from = batch.Status;
@@ -51,7 +51,7 @@ public sealed class FactoryQualityResolutionService(AppDbContext db, FactoryAtta
         batch.QualityCheck.Resolution = input.Resolution;
         batch.Status = status; batch.UpdatedAt = DateTime.UtcNow;
         Workflow.AddEvent(BatchSettlementService.Event(batch, actor, "QC_RESOLUTION", from, input.Note));
-        await NotifyDepotAsync(batch.DepotId, "Nhà máy cập nhật hướng xử lý KCS", $"Lô {batch.Code}: {input.Note.Trim()}. {(status == "NEGOTIATING" ? "Nhà máy có thể đề xuất giá mua theo hiện trạng; kho cần đồng ý trước khi chuyển tiền." : "Chờ bàn giao trả và kho xác nhận nhận đủ; tồn chưa được hoàn.")}", id, ct: ct);
+        await NotifyDepotAsync(batch.DepotId, "Nhà máy liên hệ thỏa thuận lô không đạt KCS", $"Lô {batch.Code}: {input.Note.Trim()}. Nhà máy có thể đề xuất giá mua theo hiện trạng; kho cần đồng ý trước khi chuyển tiền.", id, ct: ct);
         await Work.SaveAsync(ct); await tx.CommitAsync(ct);
         return await SavedAsync(id, factory.Id, "Đã lưu hướng xử lý, giữ nguyên kết quả KCS không đạt.", ct);
     }

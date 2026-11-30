@@ -5,7 +5,7 @@ import { useDepotMutation, useDepotQuery, money, batchLabels } from '../depotApi
 import { buttonClass, inputClass, MutationError, QueryState, Pager } from './DepotUI';
 import BatchDetailSection from './BatchDetailSection';
 
-const actions = { PRICE_PROPOSED: 'Nhà máy gửi đề xuất giá', PRICE_ACCEPTED: 'Kho đồng ý giá', PRICE_DISPUTED: 'Kho yêu cầu điều chỉnh', PAYMENT_REPORTED: 'Nhà máy báo đã chuyển tiền', PAYMENT_CONFIRMED: 'Kho xác nhận nhận đủ tiền', QC_ACCEPTED: 'KCS đạt', QC_REJECTED: 'KCS không đạt', QC_RESOLUTION: 'Chọn hướng xử lý KCS', RETURN_HANDED_OVER: 'Nhà máy bàn giao trả', RETURN_RECEIVED: 'Kho nhận đủ lô trả' };
+const actions = { PRICE_PROPOSED: 'Nhà máy gửi đề xuất giá', PRICE_ACCEPTED: 'Kho đồng ý giá', PRICE_DISPUTED: 'Kho yêu cầu điều chỉnh', PAYMENT_REPORTED: 'Nhà máy báo đã chuyển tiền', PAYMENT_CONFIRMED: 'Kho xác nhận nhận đủ tiền', QC_ACCEPTED: 'KCS đạt', QC_REJECTED: 'KCS không đạt', QC_RESOLUTION: 'Nhà máy liên hệ thỏa thuận', RETURN_HANDED_OVER: 'Nhà máy bàn giao trả', RETURN_RECEIVED: 'Kho nhận đủ lô trả' };
 export default function BatchSettlementPanel({ detail, id }) {
   const { batch, workflow, settlement } = detail;
   const [checked, setChecked] = useState(false), [reason, setReason] = useState(''), [page, setPage] = useState(1);

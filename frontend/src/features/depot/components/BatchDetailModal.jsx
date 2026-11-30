@@ -35,7 +35,7 @@ const nextSteps = {
   SETTLEMENT_ACCEPTED: 'Đã đồng ý giá. Chờ nhà máy chuyển tiền và gửi chứng từ.',
   COMPLETED: 'Nhà máy báo đã chuyển tiền. Kiểm tra tài khoản ngân hàng trước khi xác nhận nhận đủ tiền.',
   PAID: 'Kho đã xác nhận nhận tiền. Có thể xem lại chứng từ và đối chiếu chi phí nội bộ.',
-  NEGOTIATING: 'KCS không đạt; chờ nhà máy đề xuất giá mua theo hiện trạng.',
+  NEGOTIATING: 'KCS không đạt; hai bên liên hệ thỏa thuận. Nếu thống nhất mua theo hiện trạng, chờ nhà máy đề xuất giá.',
   RETURN_REQUESTED: 'Chờ nhà máy bàn giao trả hàng; chưa hoàn tồn kho.',
   RETURNING: 'Kiểm tra hàng trả thực tế và xác nhận nhận đủ toàn bộ lô bên dưới.',
   RETURNED: 'Đã xác nhận nhận đủ lô trả và hoàn tồn; đây không phải giao dịch bán đã thanh toán.',
@@ -88,7 +88,7 @@ export default function BatchDetailModal({ id, onClose }) {
         : <p className="text-sm text-d-on-surface-variant">Lô này chưa có ảnh vật liệu.</p>}</BatchDetailSection>}
     <BatchShippingPanel key={`shipping-${id}`} batch={b} />
     <Rows title="Vận chuyển và nhận hàng" items={[["Vận chuyển", transportLabels[d.transportStatus] ?? d.transportStatus], ["Tài xế", d.driverName], ["Nhà máy nhận hàng", time(d.receivedAt)], ["Quyết định chất lượng", time(d.decidedAt)]]}/>
-    {q ? <><Rows title="Cân và kiểm tra chất lượng (KCS)" items={[["Khối lượng thực tế", kg(q.actualWeightKg)], ["Khối lượng tổng", kg(q.grossWeightKg)], ["Khối lượng bì", kg(q.tareWeightKg)], ["Độ lệch", percent(q.differencePercentage)], ["Phân hạng", q.grade === 'PENDING' ? 'Chờ kiểm tra' : q.grade], ["Kết quả", q.isAccepted == null ? 'Chưa chốt' : q.isAccepted ? 'Chấp nhận' : 'Từ chối'], ["Độ tinh khiết", percent(q.purityPercent)], ["Độ ẩm", percent(q.moisturePercent)], ["Tạp chất", percent(q.contaminationPercent)], ["Biên bản cân", q.ticketNumber], ["Lý do từ chối", d.rejectionReason], ["Hướng xử lý", ({ RETURN: 'Trả toàn bộ lô', RENEGOTIATE: 'Thương lượng mua theo hiện trạng' })[q.resolution] ?? q.resolution], ["Ghi chú nhà máy", q.note?.replace(/^(RENEGOTIATE|RETURN):\s*/, '')]]}/>
+    {q ? <><Rows title="Cân và kiểm tra chất lượng (KCS)" items={[["Khối lượng thực tế", kg(q.actualWeightKg)], ["Khối lượng tổng", kg(q.grossWeightKg)], ["Khối lượng bì", kg(q.tareWeightKg)], ["Độ lệch", percent(q.differencePercentage)], ["Phân hạng", q.grade === 'PENDING' ? 'Chờ kiểm tra' : q.grade], ["Kết quả", q.isAccepted == null ? 'Chưa chốt' : q.isAccepted ? 'Chấp nhận' : 'Từ chối'], ["Độ tinh khiết", percent(q.purityPercent)], ["Độ ẩm", percent(q.moisturePercent)], ["Tạp chất", percent(q.contaminationPercent)], ["Biên bản cân", q.ticketNumber], ["Lý do từ chối", d.rejectionReason], ["Hướng xử lý", ({ RETURN: 'Trả toàn bộ lô (lô cũ)', RENEGOTIATE: 'Liên hệ nhà máy để thỏa thuận lại' })[q.resolution] ?? q.resolution], ["Ghi chú nhà máy", q.note?.replace(/^(RENEGOTIATE|RETURN):\s*/, '')]]}/>
     {q.ticketImageUrl && <Proof title="Phiếu cân" url={q.ticketImageUrl}/>}</> : <p className="text-sm text-d-on-surface-variant">Chưa có phiếu cân/KCS từ nhà máy.</p>}
     {s && <Rows title={d.workflow?.version && b.status !== 'PAID' ? 'Đề xuất giá và số tiền' : 'Quyết toán do nhà máy ghi nhận'} items={[["Đơn giá thỏa thuận / kg", cash(s?.pricePerKg)],
       ["Cơ sở đơn giá", s?.priceIncludesVat == null ? missing : s.priceIncludesVat ? 'Đã gồm VAT' : 'Chưa gồm VAT'],
