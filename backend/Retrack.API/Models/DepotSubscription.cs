@@ -62,4 +62,23 @@ public sealed class DepotSubscriptionRefund
     [Column("refund_reference"), MaxLength(255)] public string? RefundReference { get; set; }
     [Column("refund_proof_url")] public string? RefundProofUrl { get; set; }
     [Column("period_revoked")] public bool PeriodRevoked { get; set; }
+
+    // ── Chuyển tiền hoàn tự động qua chi hộ (RETRACK_SUBSCRIPTION_AUTO_REFUND_V1). NULL = chưa/không chuyển tự động. ──
+    /// <summary>Mã lệnh SR-yymmdd-XXXXXXXX: là referenceId và khóa idempotency lần 1; lần N (chỉ sau lỗi rõ ràng) dùng code-N.</summary>
+    [Column("payout_code"), MaxLength(40)] public string? PayoutCode { get; set; }
+    [Column("payout_provider"), MaxLength(20)] public string? PayoutProvider { get; set; }
+    [Column("payout_provider_ref"), MaxLength(100)] public string? PayoutProviderRef { get; set; }
+    /// <summary>PENDING, PROCESSING, PAID, FAILED, UNKNOWN, MANUAL (Admin ghi nhận chuyển tay thay cho lệnh tự động).</summary>
+    [Column("payout_status"), MaxLength(20)] public string? PayoutStatus { get; set; }
+    [Column("payout_attempt")] public int PayoutAttempt { get; set; } = 1;
+    [Column("payout_last_attempt_at")] public DateTime? PayoutLastAttemptAt { get; set; }
+    [Column("payout_fail_reason")] public string? PayoutFailReason { get; set; }
+    [Column("payout_gateway_status"), MaxLength(40)] public string? PayoutGatewayStatus { get; set; }
+    /// <summary>Bản chụp tài khoản ngân hàng đã duyệt của chủ kho lúc gửi lệnh (BankName, Bin, Account, Holder).</summary>
+    [Column("payout_bank_snapshot", TypeName = "jsonb")] public string? PayoutBankSnapshot { get; set; }
+    [Column("payout_requested_by")] public Guid? PayoutRequestedBy { get; set; }
+    [Column("payout_requested_at")] public DateTime? PayoutRequestedAt { get; set; }
+    [Column("payout_paid_at")] public DateTime? PayoutPaidAt { get; set; }
+    /// <summary>Tăng sau mỗi lần đổi phần chuyển tiền; mọi cập nhật so khớp (trạng thái, version) để chống chi trùng.</summary>
+    [Column("payout_version"), ConcurrencyCheck] public int PayoutVersion { get; set; }
 }

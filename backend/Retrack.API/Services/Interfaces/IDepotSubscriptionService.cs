@@ -28,4 +28,6 @@ public interface IDepotSubscriptionService
     Task<PagedResult<SubscriptionRefundDto>> RefundsAsync(Guid userId, Guid? depotId, int page, int pageSize, string? status = null);
     Task<SubscriptionRefundDto> DecideRefundAsync(Guid adminId, Guid refundId, SubscriptionRefundDecisionDto dto);
     Task<SubscriptionRefundDto> MarkRefundTransferredAsync(Guid adminId, Guid refundId, SubscriptionRefundTransferDto dto);
+    /// <summary>Một yêu cầu hoàn kèm chi tiết chuyển tiền tự động (chỉ Admin).</summary>
+    Task<SubscriptionRefundDto> AdminRefundAsync(Guid adminId, Guid refundId);
 }

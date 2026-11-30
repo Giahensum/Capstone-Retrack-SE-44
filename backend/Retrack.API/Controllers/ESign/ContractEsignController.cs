@@ -7,36 +7,41 @@ using Retrack.API.Services.ESign;
 
 namespace Retrack.API.Controllers.ESign;
 
-/// <summary>Ký điện tử hợp đồng hợp tác Nhà máy – Vựa (DocuSign sandbox). Dùng chung cho cả hai bên; mã quan hệ hợp tác lấy từ danh sách đối tác.</summary>
+/// <summary>
+/// Ký điện tử hợp đồng hợp tác Nhà máy – Vựa bằng DocuSign. Dùng chung cho cả hai bên; mã là id quan hệ hợp tác (cột id của danh sách đối tác).
+/// Vai trò lấy từ JWT; Chủ kho có thể gửi kèm <c>depotId</c> của kho đang chọn (giống các API kho khác) để kiểm tra quyền sở hữu kho.
+/// </summary>
 [ApiController]
 [Route("api/contracts/esign")]
 [Authorize(Roles = "FACTORY,DEPOT_OWNER")]
 public class ContractEsignController(IContractEsignService service) : ControllerBase
 {
     [HttpGet("{partnershipId:guid}")]
-    public async Task<IActionResult> Status(Guid partnershipId, CancellationToken ct) =>
-        Ok(ApiResponse<EsignStatusDto>.Ok(await service.GetStatusAsync(GetUserId(), partnershipId, ct)));
+    public async Task<IActionResult> Status(Guid partnershipId, [FromQuery] Guid? depotId, CancellationToken ct) =>
+        Ok(ApiResponse<EsignStatusDto>.Ok(await service.GetStatusAsync(Actor(depotId), partnershipId, ct)));
 
     /// <summary>Trả địa chỉ trang ký DocuSign của bên người gọi; frontend chuyển trình duyệt tới đó.</summary>
     [HttpPost("{partnershipId:guid}/sign")]
-    public async Task<IActionResult> Sign(Guid partnershipId, CancellationToken ct) =>
-        Ok(ApiResponse<EsignSigningUrlDto>.Ok(await service.CreateSigningUrlAsync(GetUserId(), partnershipId, ct)));
+    public async Task<IActionResult> Sign(Guid partnershipId, [FromQuery] Guid? depotId, CancellationToken ct) =>
+        Ok(ApiResponse<EsignSigningUrlDto>.Ok(await service.CreateSigningUrlAsync(Actor(depotId), partnershipId, ct)));
 
     [HttpPost("{partnershipId:guid}/refresh")]
-    public async Task<IActionResult> Refresh(Guid partnershipId, CancellationToken ct) =>
-        Ok(ApiResponse<EsignStatusDto>.Ok(await service.RefreshAsync(GetUserId(), partnershipId, ct)));
+    public async Task<IActionResult> Refresh(Guid partnershipId, [FromQuery] Guid? depotId, CancellationToken ct) =>
+        Ok(ApiResponse<EsignStatusDto>.Ok(await service.RefreshAsync(Actor(depotId), partnershipId, ct)));
 
     [HttpGet("{partnershipId:guid}/document")]
-    public async Task<IActionResult> Document(Guid partnershipId, CancellationToken ct)
+    public async Task<IActionResult> Document(Guid partnershipId, [FromQuery] Guid? depotId, CancellationToken ct)
     {
-        var (content, fileName) = await service.DownloadAsync(GetUserId(), partnershipId, ct);
+        var (content, fileName) = await service.DownloadAsync(Actor(depotId), partnershipId, ct);
         return File(content, "application/pdf", fileName);
     }
 
-    private Guid GetUserId()
+    private ContractEsignActor Actor(Guid? depotId)
     {
         var raw = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
-        return Guid.TryParse(raw, out var id) ? id : throw new UnauthorizedAccessException("Token thiếu user id hợp lệ.");
+        if (!Guid.TryParse(raw, out var id)) throw new UnauthorizedAccessException("Token thiếu user id hợp lệ.");
+        var factory = User.IsInRole("FACTORY");
+        return new ContractEsignActor(id, factory, factory ? null : depotId);
     }
 }
 

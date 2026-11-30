@@ -82,17 +82,34 @@ public sealed class DepotSubscriptionRepository(AppDbContext db) : IDepotSubscri
     // Hạn trả phí của các kỳ còn hiệu lực khác (bỏ kỳ đang hoàn) để rút đúng một kỳ, không xóa kỳ khác.
     public Task<DateTime?> PreviousPaidEndAsync(Guid depotId, Guid excludeOrderId) => db.DepotSubscriptionOrders
         .Where(x => x.DepotId == depotId && x.Id != excludeOrderId && x.Status == "PAID" && x.PeriodRevokedAt == null).MaxAsync(x => x.PeriodEnd);
-    public async Task<PagedResult<SubscriptionRefundDto>> RefundsAsync(Guid? depotId, int page, int pageSize, string? status, Guid? refundId = null)
+    public async Task<PagedResult<SubscriptionRefundDto>> RefundsAsync(Guid? depotId, int page, int pageSize, string? status, Guid? refundId = null, bool admin = false)
     {
         var q = db.DepotSubscriptionRefunds.AsNoTracking().Where(x => (depotId == null || x.DepotId == depotId) && (refundId == null || x.Id == refundId));
         if (!string.IsNullOrEmpty(status)) q = q.Where(x => x.Status == status);
         var count = await q.CountAsync();
-        var items = await (from r in q join o in db.DepotSubscriptionOrders on r.OrderId equals o.Id join d in db.Depots on r.DepotId equals d.Id
+        var rows = await (from r in q join o in db.DepotSubscriptionOrders on r.OrderId equals o.Id join d in db.Depots on r.DepotId equals d.Id
+            join u in db.Users on d.OwnerId equals u.Id
             orderby r.Status == "REQUESTED" descending, r.Status == "APPROVED" descending, r.RequestedAt descending, r.Id
-            select new SubscriptionRefundDto(r.Id, r.OrderId, o.OrderCode, r.DepotId, d.Name, o.Amount, o.Status, o.PeriodStart, o.PeriodEnd, r.Kind, r.Status,
-                r.RequestedRole, r.RequestedAt, r.RequestedAmount, r.Reason, r.EvidenceUrl, r.EvidenceReference, r.ApprovedAmount, r.DecidedAt,
-                r.DecisionNote, r.RefundedAt, r.RefundReference, r.RefundProofUrl, r.PeriodRevoked))
+            select new { r, o.OrderCode, d.Name, OrderAmount = o.Amount, OrderStatus = o.Status, o.PeriodStart, o.PeriodEnd,
+                u.BankName, u.BankBin, u.BankAccountNumber, u.BankAccountName, u.BankStatus })
             .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+        var items = rows.Select(x =>
+        {
+            var r = x.r;
+            SubscriptionRefundPayoutDto? payout = null;
+            if (admin)
+            {
+                var snap = Services.Depot.SubscriptionRefundPayoutService.ParseSnapshot(r.PayoutBankSnapshot);
+                payout = new(r.PayoutCode, r.PayoutProvider, r.PayoutProviderRef, r.PayoutAttempt, r.PayoutFailReason, r.PayoutGatewayStatus,
+                    r.PayoutLastAttemptAt, r.PayoutPaidAt, snap?.BankName, Services.Payout.PayoutBankRules.Mask(snap?.Account), snap?.Holder,
+                    Services.Payout.PayoutBankRules.ReviewStatus(x.BankBin, x.BankAccountNumber, x.BankAccountName, x.BankStatus),
+                    x.BankName, Services.Payout.PayoutBankRules.Mask(x.BankAccountNumber));
+            }
+            return new SubscriptionRefundDto(r.Id, r.OrderId, x.OrderCode, r.DepotId, x.Name, x.OrderAmount, x.OrderStatus, x.PeriodStart, x.PeriodEnd, r.Kind, r.Status,
+                r.RequestedRole, r.RequestedAt, r.RequestedAmount, r.Reason, r.EvidenceUrl, r.EvidenceReference, r.ApprovedAmount, r.DecidedAt,
+                r.DecisionNote, r.RefundedAt, r.RefundReference, r.RefundProofUrl, r.PeriodRevoked,
+                r.PayoutStatus, Services.Depot.SubscriptionRefundPayoutService.OwnerNote(r.PayoutStatus), payout);
+        }).ToList();
         return new() { Items = items, Page = page, PageSize = pageSize, TotalCount = count };
     }
     // Chống lách dùng thử bằng nhiều kho: cùng mã số thuế chỉ được dùng thử một lần.

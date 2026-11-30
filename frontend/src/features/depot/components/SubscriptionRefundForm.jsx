@@ -56,7 +56,7 @@ export default function SubscriptionRefundForm({ order, onClose, submit, pending
         <label className="block text-sm">Mã giao dịch ngân hàng (nếu có)
           <Input maxLength={255} className={inputClass} disabled={busy} value={evidenceReference} onChange={(e) => setEvidenceReference(e.target.value)} />
         </label>
-        <p className="text-xs text-d-on-surface-variant">Duyệt yêu cầu chưa có nghĩa là tiền đã về tài khoản; trạng thái chỉ chuyển "Đã chuyển tiền hoàn" khi Admin ghi nhận giao dịch thật.</p>
+        <p className="text-xs text-d-on-surface-variant">Duyệt yêu cầu chưa có nghĩa là tiền đã về tài khoản; trạng thái chỉ chuyển "Đã chuyển tiền hoàn" khi tiền đã chuyển thật (tự động tới tài khoản ngân hàng đã được Admin duyệt, hoặc Admin chuyển tay).</p>
         {error}
         <div className="flex flex-col-reverse gap-2 border-t border-d-border-subtle pt-3 sm:flex-row sm:justify-end">
           <button type="button" className={secondaryButtonClass} disabled={busy} onClick={onClose}>Hủy</button>

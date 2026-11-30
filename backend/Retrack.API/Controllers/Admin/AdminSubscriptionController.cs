@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Retrack.API.DTOs;
 using Retrack.API.DTOs.Depot;
+using Retrack.API.Services.Depot;
 using Retrack.API.Services.Interfaces;
 
 namespace Retrack.API.Controllers.Admin;
@@ -30,8 +31,27 @@ public sealed class AdminSubscriptionController(IDepotSubscriptionService servic
     [HttpGet("refunds")] public async Task<IActionResult> Refunds(int page = 1, int pageSize = 20, string? status = null) => Ok(ApiResponse<PagedResult<SubscriptionRefundDto>>.Ok(await service.RefundsAsync(Actor, null, page, pageSize, status)));
     [HttpPost("refunds")] public async Task<IActionResult> RequestRefund(SubscriptionRefundRequestDto dto) =>
         Ok(ApiResponse<SubscriptionRefundDto>.Ok(await service.RequestRefundAsync(Actor, null, dto), "Đã tạo yêu cầu hoàn tiền."));
-    [HttpPost("refunds/{id:guid}/decision")] public async Task<IActionResult> Decide(Guid id, SubscriptionRefundDecisionDto dto) =>
-        Ok(ApiResponse<SubscriptionRefundDto>.Ok(await service.DecideRefundAsync(Actor, id, dto), "Đã lưu quyết định hoàn tiền."));
+    /// <summary>
+    /// Duyệt/từ chối. AutoTransfer = true ("Duyệt và chuyển tự động"): kiểm tra trước nhà cung cấp chi và tài khoản đã duyệt của chủ kho
+    /// (không đạt thì 409, chưa duyệt gì), duyệt như cũ rồi tạo và gửi lệnh chuyển tiền. Lỗi khi gửi không hoàn tác quyết định duyệt.
+    /// </summary>
+    [HttpPost("refunds/{id:guid}/decision")]
+    public async Task<IActionResult> Decide(Guid id, SubscriptionRefundDecisionDto dto, [FromServices] SubscriptionRefundPayoutService payout, CancellationToken ct)
+    {
+        var auto = dto.Approve && dto.AutoTransfer == true;
+        if (auto) await payout.EnsureCanAutoTransferAsync(Actor, id, ct);
+        var decided = await service.DecideRefundAsync(Actor, id, dto);
+        if (!auto || decided.Status != "APPROVED") return Ok(ApiResponse<SubscriptionRefundDto>.Ok(decided, "Đã lưu quyết định hoàn tiền."));
+        string message;
+        try
+        {
+            var r = await payout.StartAsync(id, Actor, ct);
+            message = SubscriptionRefundPayoutService.AdminMessage(r.Status, r.PayoutStatus);
+        }
+        catch (DepotConflictException ex) { message = "Đã duyệt nhưng chưa chuyển tự động: " + ex.Message; }
+        return Ok(ApiResponse<SubscriptionRefundDto>.Ok(await service.AdminRefundAsync(Actor, id), message));
+    }
+    /// <summary>Ghi nhận chuyển tay (dự phòng). Lệnh tự động đang PROCESSING/UNKNOWN cần confirm = true.</summary>
     [HttpPost("refunds/{id:guid}/transferred")] public async Task<IActionResult> Transferred(Guid id, SubscriptionRefundTransferDto dto) =>
         Ok(ApiResponse<SubscriptionRefundDto>.Ok(await service.MarkRefundTransferredAsync(Actor, id, dto), "Đã ghi nhận chuyển tiền hoàn."));
     [HttpPost("orders/{id:guid}/reject-proof")] public async Task<IActionResult> Reject(Guid id, SubscriptionRejectionDto dto)

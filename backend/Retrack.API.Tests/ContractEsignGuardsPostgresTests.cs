@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 using Retrack.API.Data;
 using Retrack.API.Models;
+using Retrack.API.Repositories;
 using Retrack.API.Services.Depot;
 using Retrack.API.Services.ESign;
 using Retrack.API.Services.Factory;
@@ -51,10 +52,12 @@ public sealed class ContractEsignGuardsPostgresTests : IAsyncLifetime
         await using var drop=new NpgsqlCommand($"DROP SCHEMA {schema} CASCADE",admin);await drop.ExecuteNonQueryAsync();await admin.DisposeAsync();
     }
     private AppDbContext Open()=>new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connection).Options);
-    private ContractEsignService Service(AppDbContext db)=>new(db,client,new ConfigurationBuilder().Build(),NullLogger<ContractEsignService>.Instance);
+    private ContractEsignService Service(AppDbContext db)=>new(db,client,new DepotService(new DepotOwnerRepository(db),new DepotPaymentReadRepository(db)),new ConfigurationBuilder().Build(),NullLogger<ContractEsignService>.Instance);
+    private ContractEsignActor DepotActor=>new(owner,false);
+    private ContractEsignActor FactoryActor=>new(factoryOwner,true);
     private async Task Start()
     {
-        await using var db=Open();await Service(db).CreateSigningUrlAsync(factoryOwner,partnerId,default);
+        await using var db=Open();await Service(db).CreateSigningUrlAsync(FactoryActor,partnerId,default);
     }
     private async Task Renew()
     {
@@ -81,7 +84,7 @@ public sealed class ContractEsignGuardsPostgresTests : IAsyncLifetime
             if(changed=="version")p.ContractVersion++;
             await edit.SaveChangesAsync();
         };
-        await using var db=Open();await Assert.ThrowsAsync<DepotConflictException>(()=>Service(db).RefreshAsync(owner,partnerId,default));
+        await using var db=Open();await Assert.ThrowsAsync<DepotConflictException>(()=>Service(db).RefreshAsync(DepotActor,partnerId,default));
         await using var check=Open();var saved=await check.FactoryDepotPartnerships.SingleAsync();
         Assert.Equal("PENDING_DEPOT",saved.ContractStatus);Assert.Null(saved.DepotSignedAt);Assert.NotEqual("COMPLETED",saved.EsignStatus);
     }
@@ -101,7 +104,7 @@ public sealed class ContractEsignGuardsPostgresTests : IAsyncLifetime
             if(condition=="expired")p.ContractExpiresAt=DateTime.UtcNow.AddDays(-1);
             await edit.SaveChangesAsync();
         }
-        await using var db=Open();await Assert.ThrowsAsync<DepotConflictException>(()=>Service(db).RefreshAsync(owner,partnerId,default));
+        await using var db=Open();await Assert.ThrowsAsync<DepotConflictException>(()=>Service(db).RefreshAsync(DepotActor,partnerId,default));
         await using var check=Open();Assert.Equal("PENDING_DEPOT",(await check.FactoryDepotPartnerships.SingleAsync()).ContractStatus);
     }
 
@@ -109,7 +112,7 @@ public sealed class ContractEsignGuardsPostgresTests : IAsyncLifetime
     public async Task RenewalWithSameTermsCreatesFreshEnvelopeAndPreservesOldEnvelopeInAudit()
     {
         await Start();var old=client.LastEnvelope;client.Reply=Completed();
-        await using(var db=Open())await Service(db).RefreshAsync(owner,partnerId,default);
+        await using(var db=Open())await Service(db).RefreshAsync(DepotActor,partnerId,default);
         await using(var edit=Open()){var p=await edit.FactoryDepotPartnerships.SingleAsync();p.ContractExpiresAt=DateTime.UtcNow.AddDays(-1);await edit.SaveChangesAsync();}
         await Renew();client.Reply=new("sent",null,[]);await Start();
         Assert.Equal(2,client.Created);Assert.NotEqual(old,client.LastEnvelope);
@@ -130,7 +133,7 @@ public sealed class ContractEsignGuardsPostgresTests : IAsyncLifetime
         // Đã ký xong: dù mã băm khác, lần ký kế tiếp không tạo/hủy envelope nào và không đổi dữ liệu ký.
         await using(var edit=Open()){var p=await edit.FactoryDepotPartnerships.SingleAsync();p.ContractStatus="PENDING_DEPOT";p.EsignStatus="COMPLETED";p.EsignTermsHash=new('e',64);await edit.SaveChangesAsync();}
         var done=client.LastEnvelope;
-        await using(var db=Open())await Record.ExceptionAsync(()=>Service(db).CreateSigningUrlAsync(owner,partnerId,default));
+        await using(var db=Open())await Record.ExceptionAsync(()=>Service(db).CreateSigningUrlAsync(DepotActor,partnerId,default));
         Assert.Equal(2,client.Created);Assert.Single(client.Voided);
         await using var final=Open();var kept=await final.FactoryDepotPartnerships.SingleAsync();
         Assert.Equal(done,kept.EsignEnvelopeId);Assert.Equal("COMPLETED",kept.EsignStatus);
@@ -140,7 +143,7 @@ public sealed class ContractEsignGuardsPostgresTests : IAsyncLifetime
     public async Task ProposalChangedDuringEnvelopeCreationIsNotOverwrittenByOldProviderResult()
     {
         client.OnCreate=Renew;
-        await using var db=Open();await Assert.ThrowsAsync<DepotConflictException>(()=>Service(db).CreateSigningUrlAsync(factoryOwner,partnerId,default));
+        await using var db=Open();await Assert.ThrowsAsync<DepotConflictException>(()=>Service(db).CreateSigningUrlAsync(FactoryActor,partnerId,default));
         await using var check=Open();var saved=await check.FactoryDepotPartnerships.SingleAsync();
         Assert.Equal(2,saved.ContractVersion);Assert.Null(saved.EsignEnvelopeId);Assert.Equal("PENDING_DEPOT",saved.ContractStatus);
     }
@@ -151,9 +154,9 @@ public sealed class ContractEsignGuardsPostgresTests : IAsyncLifetime
         await Start();client.Reply=Completed();
         await using(var db=Open())
         {
-            var service=Service(db);Assert.Equal("ACTIVE",(await service.RefreshAsync(owner,partnerId,default)).ContractStatus);
+            var service=Service(db);Assert.Equal("ACTIVE",(await service.RefreshAsync(DepotActor,partnerId,default)).ContractStatus);
             var signed=(await db.FactoryDepotPartnerships.AsNoTracking().SingleAsync()).DepotSignedAt;
-            Assert.Equal("ACTIVE",(await service.RefreshAsync(owner,partnerId,default)).ContractStatus);
+            Assert.Equal("ACTIVE",(await service.RefreshAsync(DepotActor,partnerId,default)).ContractStatus);
             Assert.Equal(signed,(await db.FactoryDepotPartnerships.SingleAsync()).DepotSignedAt);
         }
         await using(var edit=Open()){var p=await edit.FactoryDepotPartnerships.SingleAsync();p.ContractStatus="PENDING_DEPOT";p.DepotSignedAt=null;await edit.SaveChangesAsync();}

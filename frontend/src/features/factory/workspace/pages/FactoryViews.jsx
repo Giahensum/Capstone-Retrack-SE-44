@@ -1,5 +1,6 @@
 import { Form, Input, Select, Textarea } from '@/components/forms/ValidatedForm';
 import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   Attachment,
   Button,
@@ -17,7 +18,7 @@ import { materials, money, number, today } from "../data/factoryState";
 import { mapOrder } from "../data/factoryApi";
 import { useFactoryDashboard, useFactoryPage, useFactoryPrices } from "../data/useFactoryData";
 import ContractDocument from "../../../../components/ui/ContractDocument";
-import EsignPanel, { useEsignReturn } from "../../../esign/EsignPanel";
+import { PartnershipEsignPanel, usePartnershipEsign, usePartnershipEsignReturn } from "../../../esign/PartnershipEsign";
 
 const MaterialSelect = ({ value, onChange, all = false }) => (
   <Select value={value} onChange={onChange}>
@@ -620,8 +621,25 @@ export function Partners({ navigate }) {
   const [termination, setTermination] = useState(null);
   const [page, setPage] = useState(1);
   const { data, isPending, error, refetch } = useFactoryPage("partners", { page, partnerStatus: filter });
-  useEsignReturn(() => refetch());
+  const client = useQueryClient();
+  const [returnedId, setReturnedId] = useState(null);
+  usePartnershipEsignReturn((_, id) => { setReturnedId(id); refetch(); });
   const depots = data?.items || [];
+  // Sau khi quay lại từ DocuSign, mở lại hợp đồng vừa ký nếu vựa đó có trong trang danh sách hiện tại.
+  useEffect(() => {
+    if (!returnedId) return;
+    const item = data?.items?.find((d) => d.partnershipId === returnedId);
+    if (item) { setContractView(item); setReturnedId(null); }
+  }, [returnedId, data]);
+  const viewEsign = usePartnershipEsign(contractView?.partnershipId, undefined, { enabled: !!contractView?.contractTerms });
+  // Đã bật DocuSign: nhà máy gửi đề nghị rồi ký trên DocuSign cùng chủ vựa, không ký bằng ô xác nhận lúc gửi.
+  const proposeEsign = usePartnershipEsign(contract?.partnershipId, undefined, { enabled: !!contract });
+  const viaDocuSign = !!proposeEsign.data?.configured;
+  const refreshView = async () => {
+    const result = await refetch();
+    const fresh = result.data?.items?.find((d) => d.partnershipId === contractView?.partnershipId);
+    if (fresh) setContractView(fresh);
+  };
   return (
     <>
       <PageHead
@@ -722,22 +740,30 @@ export function Partners({ navigate }) {
         <Modal title={`Hợp đồng điện tử • ${contract.name}`} onClose={() => setContract(null)}>
           <Form onSubmit={async (e) => {
             e.preventDefault();
-            if (await act("PROPOSE_CONTRACT", { id: contract.id, terms: contract.terms, validMonths: contract.validMonths, confirmElectronicSignature: contract.confirmed }, "Đã ký và gửi hợp đồng cho chủ vựa.")) setContract(null);
+            if (await act("PROPOSE_CONTRACT", { id: contract.id, terms: contract.terms, validMonths: contract.validMonths, confirmElectronicSignature: contract.confirmed },
+              viaDocuSign ? "Đã gửi đề nghị hợp đồng. Mở Xem hợp đồng để ký trên DocuSign." : "Đã ký và gửi hợp đồng cho chủ vựa.")) {
+              client.invalidateQueries({ queryKey: ["partnership-esign"] });
+              setContract(null);
+            }
           }}>
-            <div className="info-box">Đây là xác nhận điện tử trong hệ thống, lưu phiên bản, thời gian và mã băm nội dung. Chủ vựa phải ký thì hợp đồng mới có hiệu lực.</div>
+            <div className="info-box">{viaDocuSign
+              ? "Sau khi gửi, nhà máy và chủ vựa cùng ký hợp đồng (bản PDF tiếng Việt do hệ thống dựng) trên DocuSign. Hợp đồng chỉ có hiệu lực khi hai bên ký xong; gửi lại nội dung mới sẽ hủy phiên ký cũ."
+              : "Đây là xác nhận điện tử trong hệ thống, lưu phiên bản, thời gian và mã băm nội dung. Chủ vựa phải ký thì hợp đồng mới có hiệu lực."}</div>
             <Field label="Nội dung hợp đồng">
               <Textarea required minLength={50} maxLength={10000} rows={14} value={contract.terms} onChange={(e) => setContract({ ...contract, terms: e.target.value })} />
             </Field>
             <Field label="Thời hạn (tháng)" type="number" min="1" max="120" required value={contract.validMonths} onChange={(e) => setContract({ ...contract, validMonths: e.target.value })} />
-            <label className="checkbox-line"><Input type="checkbox" required checked={contract.confirmed} onChange={(e) => setContract({ ...contract, confirmed: e.target.checked })} />Tôi đã đọc, đồng ý nội dung và xác nhận ký điện tử với tư cách đại diện nhà máy.</label>
-            <div className="form-actions"><Button secondary onClick={() => setContract(null)}>Hủy</Button><Button type="submit" disabled={!contract.confirmed}>Ký và gửi chủ vựa</Button></div>
+            <label className="checkbox-line"><Input type="checkbox" required checked={contract.confirmed} onChange={(e) => setContract({ ...contract, confirmed: e.target.checked })} />{viaDocuSign ? "Tôi đã đọc, đồng ý nội dung và gửi đề nghị; hai bên sẽ ký trên DocuSign." : "Tôi đã đọc, đồng ý nội dung và xác nhận ký điện tử với tư cách đại diện nhà máy."}</label>
+            <div className="form-actions"><Button secondary onClick={() => setContract(null)}>Hủy</Button><Button type="submit" disabled={!contract.confirmed}>{viaDocuSign ? "Gửi đề nghị hợp đồng" : "Ký và gửi chủ vựa"}</Button></div>
           </Form>
         </Modal>
       )}
       {contractView && (
         <Modal title={`Xem hợp đồng • ${contractView.contractCode || contractView.name}`} onClose={() => setContractView(null)}>
           <ContractDocument contract={contractView} depotName={contractView.name} />
-          {["PENDING_DEPOT", "ACTIVE"].includes(contractView.contractStatus) && <EsignPanel partnershipId={contractView.partnershipId} contractStatus={contractView.contractStatus} onChanged={() => refetch()} />}
+          {viewEsign.isPending && viewEsign.fetchStatus !== "idle" && <p role="status" className="muted">Đang tải trạng thái ký điện tử…</p>}
+          {viewEsign.isError && <p role="alert" className="info-box warning">Không tải được trạng thái ký điện tử. Đóng rồi mở lại hợp đồng để thử lại.</p>}
+          <PartnershipEsignPanel partnershipId={contractView.partnershipId} status={viewEsign.data} onChanged={refreshView} />
           <div className="form-actions"><Button secondary onClick={() => window.print()}>In / Lưu PDF</Button><Button onClick={() => setContractView(null)}>Đóng</Button></div>
         </Modal>
       )}

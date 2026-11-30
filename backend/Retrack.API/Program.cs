@@ -172,6 +172,25 @@ builder.Services.AddScoped<IAdminService, AdminService>();
 // PayOS thanh toán phí nền tảng (cấu hình qua PayOS__* trong .env / biến môi trường)
 builder.Services.Configure<Retrack.API.Services.Depot.PayOsOptions>(builder.Configuration.GetSection("PayOS"));
 builder.Services.AddHttpClient<Retrack.API.Services.Depot.IPayOsClient, Retrack.API.Services.Depot.PayOsClient>(c => c.Timeout = TimeSpan.FromSeconds(20));
+// Hoàn tiền GÓI Depot tự động qua chi hộ (chỉ tiền gói; không thu chi tiền hàng). Nhà cung cấp do Admin chọn (payout.provider, mặc định SIMULATED).
+// payOS kênh CHI có bộ khóa riêng PayOSPayout__*; chọn PAYOS mà thiếu khóa thì từ chối, không tự về mô phỏng.
+builder.Services.Configure<Retrack.API.Services.Payout.PayOsPayoutOptions>(builder.Configuration.GetSection("PayOSPayout"));
+builder.Services.AddHttpClient<Retrack.API.Services.Payout.IPayOsPayoutClient, Retrack.API.Services.Payout.PayOsPayoutClient>((sp, c) =>
+    c.Timeout = TimeSpan.FromSeconds(Math.Clamp(sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<Retrack.API.Services.Payout.PayOsPayoutOptions>>().Value.TimeoutSeconds, 1, 120)));
+builder.Services.AddSingleton(new Retrack.API.Services.Payout.SimulatedPayoutOptions
+{
+    Delay = TimeSpan.FromSeconds(builder.Configuration.GetValue("Payout:SimulatedDelaySeconds", 5)),
+    InitialBalance = builder.Configuration.GetValue("Payout:SimulatedBalance", 100_000_000m),
+});
+builder.Services.AddSingleton<Retrack.API.Services.Payout.SimulatedPayoutProvider>();
+builder.Services.AddTransient<Retrack.API.Services.Payout.PayOsPayoutProvider>();
+builder.Services.AddScoped<Retrack.API.Services.Payout.PayoutConfigReader>();
+builder.Services.AddScoped<Retrack.API.Services.Payout.IPayoutProviderResolver, Retrack.API.Services.Payout.PayoutProviderResolver>();
+builder.Services.AddScoped<Retrack.API.Services.Payout.PayoutAdminService>();
+builder.Services.AddScoped<Retrack.API.Services.Payout.OwnerBankService>();
+builder.Services.AddScoped<Retrack.API.Services.Depot.SubscriptionRefundPayoutService>();
+builder.Services.Configure<Retrack.API.Services.Payout.PayoutWorkerOptions>(builder.Configuration.GetSection("Payout:Worker"));
+builder.Services.AddHostedService<Retrack.API.Services.Depot.SubscriptionRefundPayoutWorker>();
 // Ký điện tử hợp đồng bằng DocuSign sandbox (cấu hình qua DocuSign__* trong .env / biến môi trường; để trống thì tắt tính năng)
 builder.Services.Configure<Retrack.API.Services.ESign.DocuSignOptions>(builder.Configuration.GetSection("DocuSign"));
 builder.Services.AddHttpClient<Retrack.API.Services.ESign.IDocuSignClient, Retrack.API.Services.ESign.DocuSignClient>(c => c.Timeout = TimeSpan.FromSeconds(30));

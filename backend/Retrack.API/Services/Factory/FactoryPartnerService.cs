@@ -10,12 +10,16 @@ using Retrack.API.Services.Interfaces;
 using Retrack.API.Services.Shared;
 using Retrack.API.Repositories;
 using Retrack.API.Repositories.Interfaces;
+using Retrack.API.Services.ESign;
 
 namespace Retrack.API.Services.Factory;
 
 public class FactoryPartnerService(AppDbContext db, IFactoryPartnershipReadRepository? reads = null,
-    IFactoryPartnershipRepository? partners = null, IFactoryUnitOfWork? work = null) : FactoryServiceBase(db, unitOfWork: work), IFactoryPartnerService
+    IFactoryPartnershipRepository? partners = null, IFactoryUnitOfWork? work = null, IDocuSignClient? docusign = null)
+    : FactoryServiceBase(db, unitOfWork: work), IFactoryPartnerService
 {
+    // Đã cấu hình DocuSign thì nhà máy ký trên DocuSign (cùng chủ vựa) chứ không ký bằng ô xác nhận lúc gửi đề nghị.
+    private bool EsignOn => docusign?.IsConfigured == true;
     private readonly IFactoryPartnershipReadRepository partnerReads = reads ?? new FactoryPartnershipReadRepository(db);
     private readonly IFactoryPartnershipRepository partnerWrites = partners ?? new FactoryPartnershipRepository(db);
     public async Task<ServiceResult<PageResponse<PartnerResponse>>> ListAsync(Guid userId, PageQuery query, CancellationToken ct)
@@ -92,6 +96,8 @@ public class FactoryPartnerService(AppDbContext db, IFactoryPartnershipReadRepos
                     partner.EsignEnvelopeId, partner.EsignTermsHash, partner.EsignStatus, partner.EsignSentAt, partner.EsignCompletedAt }),
                 NewData = JsonSerializer.Serialize(new { ContractVersion = partner.ContractVersion + 1, Terms = terms, request.ValidMonths }) });
         var version = partner.ContractVersion + 1;
+        // Envelope của lần đề nghị trước chưa ký xong sẽ bị hủy sau khi lưu (mã envelope cũ vẫn còn trong nhật ký RENEW_CONTRACT).
+        var staleEnvelope = PartnershipEsignRules.IsOpenEnvelope(partner) ? partner.EsignEnvelopeId : null;
         partner.ContractCode ??= $"HDHT-{now:yyyy}-{partner.Id.ToString("N")[..8].ToUpperInvariant()}";
         partner.ContractVersion = version;
         // Không tái dùng chữ ký/envelope của lần hợp tác trước, kể cả điều khoản không đổi.
@@ -103,8 +109,8 @@ public class FactoryPartnerService(AppDbContext db, IFactoryPartnershipReadRepos
         partner.ContractTerms = terms;
         partner.ContractTermsHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(terms))).ToLowerInvariant();
         partner.ContractStatus = "PENDING_DEPOT";
-        partner.FactorySignedBy = userId;
-        partner.FactorySignedAt = now;
+        partner.FactorySignedBy = EsignOn ? null : userId;
+        partner.FactorySignedAt = EsignOn ? null : now;
         partner.DepotSignedBy = null;
         partner.DepotSignedAt = null;
         partner.ContractEffectiveAt = null;
@@ -117,15 +123,21 @@ public class FactoryPartnerService(AppDbContext db, IFactoryPartnershipReadRepos
         partner.Status = "PENDING";
         partner.UpdatedAt = now;
         await NotifyDepotAsync(depotId, "Nhà máy đã gửi hợp đồng điện tử",
-            $"{factory.Name} đã ký hợp đồng {partner.ContractCode} và gửi chủ vựa xem xét. Mở Nhà máy đối tác để phản hồi.",
+            EsignOn
+                ? $"{factory.Name} đã gửi đề nghị hợp đồng {partner.ContractCode}. Mở Nhà máy đối tác để xem và ký trên DocuSign; hợp đồng có hiệu lực khi hai bên ký xong."
+                : $"{factory.Name} đã ký hợp đồng {partner.ContractCode} và gửi chủ vựa xem xét. Mở Nhà máy đối tác để phản hồi.",
             targetType: "PARTNERS", ct: ct);
         await Work.SaveAsync(ct);
         await tx.CommitAsync(ct);
+        if (staleEnvelope != null && docusign is { IsConfigured: true })
+            await docusign.VoidEnvelopeAsync(staleEnvelope, "Nhà máy đã cập nhật và gửi lại đề nghị hợp đồng", ct);
         return ServiceResult<PartnerStatusResponse>.Success(data: new PartnerStatusResponse
         {
             Id = partner.Id, DepotId = partner.DepotId, Status = partner.EffectiveStatus,
             ContractCode = partner.ContractCode, ContractStatus = partner.ContractStatus
-        }, message: "Đã ký và gửi hợp đồng điện tử cho chủ vựa xác nhận.");
+        }, message: EsignOn
+            ? "Đã gửi đề nghị hợp đồng. Hai bên ký trên DocuSign để hợp đồng có hiệu lực."
+            : "Đã ký và gửi hợp đồng điện tử cho chủ vựa xác nhận.");
     }
 
     public async Task<ServiceResult<PartnerStatusResponse>> RequestTerminationAsync(Guid userId, Guid depotId, ContractTerminationRequest request, CancellationToken ct)
