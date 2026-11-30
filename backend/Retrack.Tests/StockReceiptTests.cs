@@ -37,6 +37,7 @@ public sealed partial class StockReceiptTests : IAsyncLifetime
     public async Task DisposeAsync()
     {
         await using var db = Open();
+        await db.ExternalShipments.Where(x => db.InventoryBatches.Any(b => b.Id == x.BatchId && b.DepotId == depot)).ExecuteDeleteAsync();
         await db.DepotReuseSales.Where(x => x.Line.Receipt.DepotId == depot).ExecuteDeleteAsync();
         await db.DepotStockReceipts.Where(x => x.DepotId == depot).ExecuteDeleteAsync();
         await db.Notifications.Where(x => x.UserId == bulkSeller).ExecuteDeleteAsync();
@@ -45,6 +46,8 @@ public sealed partial class StockReceiptTests : IAsyncLifetime
         await db.LiquidationLots.Where(x => x.SellerId == bulkSeller).ExecuteDeleteAsync();
         await db.TransportJobs.Where(x => x.Batch.DepotId == depot).ExecuteDeleteAsync();
         await db.InventoryBatches.Where(x => x.DepotId == depot).ExecuteDeleteAsync();
+        await db.ShippingQuotes.Where(x => x.DepotId == depot).ExecuteDeleteAsync();
+        await db.Factories.Where(x => x.OwnerId == bulkSeller).ExecuteDeleteAsync();
         await db.DepotStaffs.Where(x => x.DepotId == depot).ExecuteDeleteAsync();
         await db.Depots.Where(x => x.Id == depot).ExecuteDeleteAsync();
         await db.Users.Where(x => x.Id == owner || x.Id == employee || x.Id == bulkSeller).ExecuteDeleteAsync();

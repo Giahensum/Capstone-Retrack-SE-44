@@ -16,7 +16,10 @@ public sealed partial class DepotReportRepository
                 LEFT JOIN LATERAL (SELECT r.unit_cost FROM depot_cost_reconciliations r WHERE r.batch_source_id = s.id ORDER BY r.sequence_no DESC LIMIT 1) rc ON TRUE
                 WHERE b.depot_id = {depotId} GROUP BY s.batch_id
             ), expenses AS (
-                SELECT e.batch_id, SUM(e.amount) AS amount FROM depot_batch_expenses e
+                SELECT e.batch_id, SUM(e.amount) AS amount FROM (
+                    SELECT batch_id, amount FROM depot_batch_expenses
+                    UNION ALL SELECT batch_id, amount FROM external_shipments WHERE status='COMPLETED'
+                ) e
                 JOIN inventory_batches b ON b.id = e.batch_id WHERE b.depot_id = {depotId} GROUP BY e.batch_id
             ), rows AS (
                 SELECT 'FACTORY' AS channel, b.id, COALESCE(b.code, b.id::text) AS label, COALESCE(b.settled_at, q.created_at) AS occurred, b.declared_weight_kg AS quantity, 'kg'::text AS unit, b.id AS batch_id, NULL::uuid AS receipt_id,
@@ -27,7 +30,10 @@ public sealed partial class DepotReportRepository
                     COALESCE(e.amount, 0) AS selling,
                     EXISTS(SELECT 1 FROM depot_batch_cost_sources cs JOIN depot_stock_cost_adjustments a ON a.line_id = cs.source_id
                            WHERE cs.batch_id = b.id AND cs.source_type = 'RECEIPT' AND a.created_at > b.created_at
-                           AND NOT EXISTS(SELECT 1 FROM depot_cost_reconciliations rc WHERE rc.adjustment_id = a.id AND rc.batch_source_id = cs.id)) AS needs_review
+                           AND NOT EXISTS(SELECT 1 FROM depot_cost_reconciliations rc WHERE rc.adjustment_id = a.id AND rc.batch_source_id = cs.id))
+                    OR (b.shipping_method='EXTERNAL' AND NOT EXISTS(SELECT 1 FROM external_shipments sh WHERE sh.batch_id=b.id AND sh.status='COMPLETED'))
+                    OR (b.shipping_method='INTERNAL' AND b.shipping_quote_id IS NOT NULL AND NOT EXISTS(
+                        SELECT 1 FROM depot_batch_expenses de WHERE de.batch_id=b.id AND de.id=md5('internal-shipping:'||b.id::text)::uuid)) AS needs_review
                 FROM inventory_batches b
                 LEFT JOIN sources s ON s.batch_id = b.id LEFT JOIN expenses e ON e.batch_id = b.id
                 LEFT JOIN batch_quality_checks q ON q.batch_id = b.id

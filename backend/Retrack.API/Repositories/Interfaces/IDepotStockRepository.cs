@@ -36,6 +36,7 @@ public interface IDepotStockRepository
     Task<List<BatchCostSourceDto>> BatchSourcesAsync(Guid batchId, DepotQuery? query = null);
     Task<List<BatchExpenseDto>> BatchExpensesAsync(Guid batchId, DepotQuery? query = null);
     Task<BatchCostTotals> BatchCostTotalsAsync(Guid batchId);
+    Task<BatchFreightDto> FreightAsync(Guid batchId);
     Task<DepotBatchExpense?> FindExpenseAsync(Guid id);
     void AddExpense(DepotBatchExpense expense);
     Task<decimal?> CurrentLineCostAsync(Guid lineId);
