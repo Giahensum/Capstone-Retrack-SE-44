@@ -4,6 +4,17 @@
 
 ## Máy mới: chạy thủ công trong pgAdmin
 
+### Seed 4 kho cập nhật 30/11/2026
+
+File `bootstrap/retrack-system.sql` trên nhánh này giữ 4 kho demo và bổ sung:
+
+- Mỗi kho có **1.000 kg khả dụng cho từng mã trong 11 vật liệu** (tổng 11 tấn khả dụng/kho). Tổng nhập cao hơn phần khả dụng nếu có lô đang giữ hoặc đã xuất.
+- Mỗi vật liệu có hai dòng vốn khác nhau; mức vốn giữa các kho cũng khác để kiểm tra FIFO. Ví dụ sắt An Phú: 6.000 và 6.300 đ/kg; Hòa Bình: 6.180 và 6.489 đ/kg. Tiền mua phiếu bằng tổng vốn các dòng.
+- **44 giá thu mua** công bố cho Seller, mỗi kho có giá riêng. Đây là giá demo, không phải giá Factory cam kết hoặc giá thị trường đã xác minh.
+- Hai kho đầu giữ các review cũ. Hai kho còn lại có review gắn với đơn demo DONE đã cân và trả tiền; cột sao được đồng bộ theo trung bình review.
+
+Các số lượng trên được kiểm tra trên **database mới**. Chạy seed lại không tự bơm thêm hàng vào phiếu đã tồn tại, không sửa giá người dùng đã chỉnh. Không chạy toàn bộ seed trên DB vận hành để ép tồn về 1 tấn; hãy dùng DB demo mới hoặc phiếu nhập có lịch sử nếu muốn bổ sung tồn vào DB hiện có.
+
 1. Tạo database mới, rỗng, ví dụ `Retrack_DB`.
 2. Nhấp phải đúng database → Query Tool → Open File.
 3. Mở `db/bootstrap/retrack-system.sql` từ source vừa pull.
