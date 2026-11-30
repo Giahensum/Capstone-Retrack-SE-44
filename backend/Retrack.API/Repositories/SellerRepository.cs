@@ -28,6 +28,25 @@ namespace Retrack.API.Repositories
             await _db.SaveChangesAsync();
         }
 
+        public async Task<(int ActivePickups, int ActiveLiquidations)> CountActiveObligationsAsync(Guid sellerId)
+        {
+            var activePickups = await _db.PickupRequests
+                .AsNoTracking()
+                .CountAsync(r => r.SellerId == sellerId && r.Status != "DONE" && r.Status != "CANCELLED");
+
+            var openLots = await _db.LiquidationLots
+                .AsNoTracking()
+                .CountAsync(l => l.SellerId == sellerId && l.Status == "PUBLISHED");
+
+            var unsettledAgreements = await _db.LiquidationAgreements
+                .AsNoTracking()
+                .CountAsync(a => a.Lot.SellerId == sellerId
+                    && a.Resolution != "CANCELLED"
+                    && (a.PaymentConfirmedAt == null || a.SellerHandedOverAt == null));
+
+            return (activePickups, openLots + unsettledAgreements);
+        }
+
         public async Task<PickupRequest?> GetPickupRequestByIdAsync(Guid requestId)
         {
             return await _db.PickupRequests.FindAsync(requestId);

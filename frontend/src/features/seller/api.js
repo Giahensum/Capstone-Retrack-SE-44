@@ -32,6 +32,8 @@ export const sellerApi = {
   // ── Profile ──
   getProfile: () => api.get('/seller/profile').then(r => r.data.data),
   updateProfile: (data) => api.put('/seller/profile', data).then(r => r.data),
+  changePassword: (data) => api.post('/seller/profile/change-password', data).then(r => r.data),
+  deactivateAccount: (data) => api.post('/seller/profile/deactivate', data).then(r => r.data),
 
   // Phiên thanh lý nhiều hạng mục (V2): tiền theo policy công bố, phiên mới cần chốt cân bàn giao; hai bên tự thanh toán.
   getLiquidationsV2: (params) => api.get('/seller/liquidations/v2', { params }).then(r => r.data.data),

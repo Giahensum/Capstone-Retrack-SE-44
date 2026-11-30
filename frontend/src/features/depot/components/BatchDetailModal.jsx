@@ -78,26 +78,23 @@ export default function BatchDetailModal({ id, onClose }) {
   const [confirming, setConfirming] = useState(false);
   const d = query.data, b = d?.batch, q = d?.quality, s = d?.settlement;
   const transportLabels = { EXTERNAL_WAITING: 'Chờ đặt xe vận chuyển', PENDING: 'Chờ phân công', ASSIGNED: 'Đã phân công', ACCEPTED: 'Tài xế đã nhận chuyến', PICKED_UP: 'Đã lấy hàng', IN_TRANSIT: 'Đang vận chuyển', ON_THE_WAY: 'Đang vận chuyển', DELIVERED: 'Đã giao' };
-  return <Dialog title={`Chi tiết lô ${b?.code ?? ''}`} onClose={onClose} wide><QueryState query={query}>{d && <div className="space-y-4">
-    <div className="rounded-xl bg-d-surface-accent p-4 space-y-2"><p className="font-bold text-d-primary">{batchLabels[b.status] ?? b.status}</p><p className="text-sm">{nextSteps[b.status] ?? 'Theo dõi thông tin lô và phản hồi của nhà máy.'}</p><p className="text-xs text-d-on-surface-variant">Thời gian hiển thị theo giờ Việt Nam. Giá vốn và chi phí là thông tin tùy chọn của kho.</p></div>
+  return <Dialog title={`Chi tiết lô ${b?.code ?? b?.id?.slice(0, 8) ?? ''}`} onClose={onClose} wide><QueryState query={query}>{d && <div className="space-y-4">
+    <div className="rounded-xl bg-d-surface-accent p-4 space-y-2"><p className="font-bold text-d-primary">{batchLabels[b.status] ?? b.status}</p><p className="text-sm">{nextSteps[b.status] ?? 'Theo dõi thông tin lô và phản hồi của nhà máy.'}</p></div>
     {b.status === 'REJECTED' && <p role="status" className="rounded-xl border border-d-error p-3 text-d-error">Lô bị từ chối — cần kiểm tra lý do và hướng xử lý. Trạng thái này không xác nhận hàng đã quay về kho.</p>}
-    <Rows title="Thông tin lô" items={[["Mã lô", b.code ?? b.id], ["Vật liệu", materialLabel(b.materialType)], ["Khối lượng khai báo", kg(b.weightKg)], ["Nhà máy", b.factoryName ?? 'Đăng công khai'], ["Ngày tạo", time(b.createdAt)], ["Ghi chú kho", b.description]]}/>
-    {b.imageUrls?.length > 0 && <BatchDetailSection title="Ảnh vật liệu khi tạo lô">
-      {b.imageUrls?.length ? <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">{b.imageUrls.filter((url) => { try { return new URL(url).protocol === 'https:'; } catch { return false; } }).map((url, index) =>
-        <a key={url} href={url} target="_blank" rel="noopener noreferrer"><img src={url} alt={`Ảnh vật liệu ${index + 1}`} className="h-32 w-full rounded-xl object-cover" /></a>)}</div>
-        : <p className="text-sm text-d-on-surface-variant">Lô này chưa có ảnh vật liệu.</p>}</BatchDetailSection>}
-    <BatchShippingPanel key={`shipping-${id}`} batch={b} />
-    <Rows title="Vận chuyển và nhận hàng" items={[["Vận chuyển", transportLabels[d.transportStatus] ?? d.transportStatus], ["Tài xế", d.driverName], ["Nhà máy nhận hàng", time(d.receivedAt)], ["Quyết định chất lượng", time(d.decidedAt)]]}/>
-    {q ? <><Rows title="Cân và kiểm tra chất lượng (KCS)" items={[["Khối lượng thực tế", kg(q.actualWeightKg)], ["Khối lượng tổng", kg(q.grossWeightKg)], ["Khối lượng bì", kg(q.tareWeightKg)], ["Độ lệch", percent(q.differencePercentage)], ["Phân hạng", q.grade === 'PENDING' ? 'Chờ kiểm tra' : q.grade], ["Kết quả", q.isAccepted == null ? 'Chưa chốt' : q.isAccepted ? 'Chấp nhận' : 'Từ chối'], ["Độ tinh khiết", percent(q.purityPercent)], ["Độ ẩm", percent(q.moisturePercent)], ["Tạp chất", percent(q.contaminationPercent)], ["Biên bản cân", q.ticketNumber], ["Lý do từ chối", d.rejectionReason], ["Hướng xử lý", ({ RETURN: 'Trả toàn bộ lô', RENEGOTIATE: 'Thương lượng mua theo hiện trạng' })[q.resolution] ?? q.resolution], ["Ghi chú nhà máy", q.note?.replace(/^(RENEGOTIATE|RETURN):\s*/, '')]]}/>
-    {q.ticketImageUrl && <Proof title="Phiếu cân" url={q.ticketImageUrl}/>}</> : <p className="text-sm text-d-on-surface-variant">Chưa có phiếu cân/KCS từ nhà máy.</p>}
-    {s && <Rows title={d.workflow?.version && b.status !== 'PAID' ? 'Đề xuất giá và số tiền' : 'Quyết toán do nhà máy ghi nhận'} items={[["Đơn giá thỏa thuận / kg", cash(s?.pricePerKg)],
-      ["Cơ sở đơn giá", s?.priceIncludesVat == null ? missing : s.priceIncludesVat ? 'Đã gồm VAT' : 'Chưa gồm VAT'],
-      ["Tiền hàng trước VAT", cash(s?.grossAmount)],
-      ["Cách khai VAT", ({ NOT_APPLICABLE: 'Không áp dụng VAT', ZERO_RATE: 'VAT 0%', TAXABLE: 'Có VAT theo hóa đơn' })[s?.vatTreatment] ?? missing],
-      ["Thuế suất VAT", percent(s?.vatPercentage)], ["Tiền VAT theo hóa đơn", cash(s?.vatAmount)],
-      ["Tổng tiền theo hóa đơn", cash(s?.invoiceTotalAmount)],
-      ["Tiền thanh toán theo quyết toán, gồm VAT đã khai", cash(s?.netAmount)],
-      ["Hình thức thanh toán", paymentMethodLabel(s?.paymentMethod)], ["Tham chiếu thanh toán", s?.paymentReference], [d.workflow?.version && b.status !== 'PAID' ? "Ngày đề xuất giá" : "Ngày quyết toán", time(s?.settledAt)], ["Vựa xác nhận nhận tiền", time(s?.paymentConfirmedAt)], ["Số hóa đơn", q?.invoiceNumber]]}/> }
+    <dl className="grid sm:grid-cols-2 gap-3 px-1 text-sm"><div><dt className="text-d-on-surface-variant">Vật liệu và lượng khai báo</dt><dd className="font-semibold">{materialLabel(b.materialType)} · {kg(b.weightKg)}</dd></div><div><dt className="text-d-on-surface-variant">Nhà máy</dt><dd className="font-semibold break-words">{b.factoryName ?? 'Đăng công khai'}</dd></div></dl>
+
+    {q && <section className="rounded-2xl border border-d-border-subtle bg-white p-4 space-y-3">
+      <h3 className="font-semibold text-d-primary">Cân và kiểm tra chất lượng (KCS)</h3>
+      <dl className="grid grid-cols-2 gap-3 text-sm"><div><dt className="text-d-on-surface-variant">Khối lượng thực cân</dt><dd className="font-semibold">{kg(q.actualWeightKg)}</dd></div><div><dt className="text-d-on-surface-variant">Kết quả KCS</dt><dd className="font-semibold">{q.isAccepted == null ? 'Chưa chốt' : q.isAccepted ? 'Chấp nhận' : 'Không đạt'}</dd></div></dl>
+      {d.rejectionReason && <p className="text-sm text-d-error whitespace-pre-wrap break-words">Lý do: {d.rejectionReason}</p>}
+
+    </section>}
+    {s && <section className="rounded-2xl border border-d-border-subtle bg-white p-4 space-y-3">
+      <h3 className="font-semibold text-d-primary">{d.workflow?.version && b.status !== 'PAID' ? 'Đề xuất giá và số tiền' : 'Quyết toán do nhà máy ghi nhận'}</h3>
+      <dl className="grid sm:grid-cols-2 gap-3"><div><dt className="text-sm text-d-on-surface-variant">Đơn giá thỏa thuận / kg</dt><dd className="font-semibold">{cash(s.pricePerKg)}</dd></div><div><dt className="text-sm text-d-on-surface-variant">Tiền nhà máy trả cho kho</dt><dd className="text-lg font-bold text-d-primary">{cash(s.netAmount)}</dd></div></dl>
+      <p className="text-xs text-d-on-surface-variant">Số tiền theo quyết toán, gồm VAT đã khai. {b.status === 'PAID' ? 'Kho đã xác nhận nhận tiền.' : 'Chưa xác nhận kho đã nhận tiền.'}</p>
+
+    </section>}
     <BatchReturnPanel key={id} detail={d} id={id} handoverProof={<Proof title="Biên bản bàn giao trả" url={d.return?.handoverProofUrl}/>} />
     {(s || ['SETTLEMENT_PENDING', 'SETTLEMENT_ACCEPTED', 'SETTLEMENT_DISPUTED', 'COMPLETED', 'PAID'].includes(b.status)) && <BatchSettlementPanel key={`${id}-${d.workflow?.revision ?? 0}`} detail={d} id={id} />}
     {b.status === 'COMPLETED' && (s?.paymentProofUrl || ['CASH', 'OTHER'].includes(s?.paymentMethod)) && <section className="rounded-2xl border border-d-border-subtle bg-white p-4 space-y-3">
@@ -111,8 +108,28 @@ export default function BatchDetailModal({ id, onClose }) {
       {confirmPayment.isError && <p role="alert" className="text-d-error text-sm">{depotError(confirmPayment.error)}</p>}
       {confirmPayment.isSuccess && <p role="status" className="text-d-primary text-sm">Đã xác nhận nhận tiền.</p>}
     </section>}
-    {s && !['PAID', 'CANCELLED', 'RETURNED'].includes(b.status) && <p className="text-sm text-d-on-surface-variant">Số liệu do nhà máy ghi nhận; vựa chưa xác nhận nhận tiền.</p>}
     {(q?.invoiceFileUrl || s?.paymentProofUrl) && <section className="rounded-2xl border border-d-border-subtle bg-white p-4 space-y-3"><h3 className="font-semibold text-d-primary">Chứng từ giao dịch</h3>{q?.invoiceFileUrl && <Proof title="Hóa đơn nhà máy" url={q.invoiceFileUrl}/ >}{s?.paymentProofUrl && <Proof title="Chứng từ thanh toán" url={s.paymentProofUrl}/>}</section>}
+    <BatchDetailSection title="Thông tin gốc và ảnh vật liệu">
+      <dl className="grid gap-3 text-sm"><div><dt className="text-d-on-surface-variant">Ngày tạo (giờ Việt Nam)</dt><dd>{time(b.createdAt)}</dd></div>{b.description && <div><dt className="text-d-on-surface-variant">Ghi chú kho</dt><dd className="whitespace-pre-wrap break-words">{b.description}</dd></div>}</dl>
+      {b.imageUrls?.length ? <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">{b.imageUrls.filter((url) => { try { return new URL(url).protocol === 'https:'; } catch { return false; } }).map((url, index) =>
+        <a key={url} href={url} target="_blank" rel="noopener noreferrer"><img src={url} alt={`Ảnh vật liệu ${index + 1}`} className="h-32 w-full rounded-xl object-cover" /></a>)}</div>
+        : <p className="text-sm text-d-on-surface-variant">Lô này chưa có ảnh vật liệu.</p>}</BatchDetailSection>
+    {q && <BatchDetailSection title="Chi tiết phiếu cân và chỉ tiêu KCS">
+        <Rows title="Chỉ tiêu nhà máy ghi nhận" items={[["Khối lượng tổng", kg(q.grossWeightKg)], ["Khối lượng bì", kg(q.tareWeightKg)], ["Độ lệch", percent(q.differencePercentage)], ["Phân hạng", q.grade === 'PENDING' ? 'Chờ kiểm tra' : q.grade], ["Độ tinh khiết", percent(q.purityPercent)], ["Độ ẩm", percent(q.moisturePercent)], ["Tạp chất", percent(q.contaminationPercent)], ["Biên bản cân", q.ticketNumber], ["Ngày chốt KCS", time(d.decidedAt)], ["Hướng xử lý", ({ RETURN: 'Trả toàn bộ lô', RENEGOTIATE: 'Thương lượng mua theo hiện trạng' })[q.resolution] ?? q.resolution], ["Ghi chú nhà máy", q.note?.replace(/^(RENEGOTIATE|RETURN):\s*/, '')]].filter(([, value]) => value != null && value !== missing)}/>
+        {q.ticketImageUrl && <Proof title="Phiếu cân" url={q.ticketImageUrl}/>}
+      </BatchDetailSection>}
+    {s && <BatchDetailSection title="Chi tiết tiền hàng, VAT và thanh toán"><Rows title="Căn cứ quyết toán" items={[
+      ["Cơ sở đơn giá", s?.priceIncludesVat == null ? missing : s.priceIncludesVat ? 'Đã gồm VAT' : 'Chưa gồm VAT'],
+      ["Tiền hàng trước VAT", cash(s?.grossAmount)],
+      ["Cách khai VAT", ({ NOT_APPLICABLE: 'Không áp dụng VAT', ZERO_RATE: 'VAT 0%', TAXABLE: 'Có VAT theo hóa đơn' })[s?.vatTreatment] ?? missing],
+      ["Thuế suất VAT", percent(s?.vatPercentage)], ["Tiền VAT theo hóa đơn", cash(s?.vatAmount)],
+      ["Tổng tiền theo hóa đơn", cash(s?.invoiceTotalAmount)], [s?.feePolicy === "BUYER_SEPARATE_V1" ? "Phí do Factory trả riêng" : "Phí khấu trừ — lô cũ", cash(s?.feeAmount)],
+      ["Tiền thanh toán theo quyết toán, gồm VAT đã khai", cash(s?.netAmount)],
+      ["Hình thức thanh toán", paymentMethodLabel(s?.paymentMethod)], ["Tham chiếu thanh toán", s?.paymentReference], [d.workflow?.version && b.status !== 'PAID' ? "Ngày đề xuất giá" : "Ngày quyết toán", time(s?.settledAt)], ["Vựa xác nhận nhận tiền", time(s?.paymentConfirmedAt)], ["Số hóa đơn", q?.invoiceNumber]]}/></BatchDetailSection>}
+    <BatchDetailSection title="Vận chuyển và giao nhận" initiallyOpen={['TRANSPORT_READY', 'ACCEPTED', 'READY_FOR_PICKUP', 'IN_PROGRESS', 'IN_TRANSIT'].includes(b.status)}>
+      <Rows title="Tiến độ giao hàng" items={[["Vận chuyển", transportLabels[d.transportStatus] ?? d.transportStatus], ["Tài xế", d.driverName], ["Nhà máy nhận hàng", time(d.receivedAt)]]}/>
+      <BatchShippingPanel key={`shipping-${id}`} batch={b} />
+    </BatchDetailSection>
     <BatchDetailSection title="Giá vốn và chi phí của kho (tùy chọn)"><BatchCostPanel id={id} quantity={b.weightKg} /></BatchDetailSection>
     <BatchDetailSection title="Nhật ký vận chuyển và sự cố"><DriverEventsPanel id={id} /></BatchDetailSection>
   </div>}</QueryState></Dialog>;
