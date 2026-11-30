@@ -1,15 +1,14 @@
 using Microsoft.EntityFrameworkCore;
+using System.Runtime.CompilerServices;
+using Retrack.API.DTOs;
 using Retrack.API.DTOs.Depot;
 
 namespace Retrack.API.Repositories;
 
 public sealed partial class DepotReportRepository
 {
-    public Task<List<CostChannelDto>> CostChannelsAsync(Guid depotId, DateTime start, DateTime end)
-    {
-        // Tổng hợp tại PostgreSQL trước join để không nhân đôi nguồn vốn khi có nhiều khoản chi.
-        // SqlQuery nội suy của EF tham số hóa toàn bộ giá trị đầu vào.
-        return db.Database.SqlQuery<CostChannelDto>($"""
+    // Dùng chung nguồn dữ liệu cho tổng hợp và bảng chi tiết, tránh lệch công thức giá vốn.
+    private static FormattableString CostRows(Guid depotId, DateTime start, DateTime end) => $"""
             WITH sources AS (
                 SELECT s.batch_id, SUM(s.quantity) AS quantity, COUNT(*) FILTER (WHERE COALESCE(rc.unit_cost, s.unit_cost) IS NULL) AS missing,
                        SUM(s.quantity * COALESCE(rc.unit_cost, s.unit_cost)) AS cost
@@ -20,7 +19,7 @@ public sealed partial class DepotReportRepository
                 SELECT e.batch_id, SUM(e.amount) AS amount FROM depot_batch_expenses e
                 JOIN inventory_batches b ON b.id = e.batch_id WHERE b.depot_id = {depotId} GROUP BY e.batch_id
             ), rows AS (
-                SELECT 'FACTORY' AS channel,
+                SELECT 'FACTORY' AS channel, b.id, COALESCE(b.code, b.id::text) AS label, COALESCE(b.settled_at, q.created_at) AS occurred, b.declared_weight_kg AS quantity, 'kg'::text AS unit, b.id AS batch_id, NULL::uuid AS receipt_id,
                     CASE WHEN b.settled_at IS NOT NULL THEN b.gross_amount ELSE q.gross_amount END AS gross,
                     CASE WHEN b.settled_at IS NOT NULL THEN b.net_amount ELSE q.net_amount END AS settlement,
                     CASE WHEN b.settled_at IS NOT NULL THEN COALESCE(b.vat_amount, 0) ELSE COALESCE(q.vat_amount, 0) END AS vat,
@@ -37,7 +36,7 @@ public sealed partial class DepotReportRepository
                          (b.settlement_workflow_version = 0 AND b.settled_at IS NULL AND b.status NOT IN ('CANCELLED', 'REJECTED') AND q.is_accepted AND q.payment_proof_url IS NOT NULL))
                     AND COALESCE(b.settled_at, q.created_at) >= {start} AND COALESCE(b.settled_at, q.created_at) < {end}
                 UNION ALL
-                SELECT 'REUSABLE', x.quantity * x.unit_price, x.quantity * x.unit_price, 0,
+                SELECT 'REUSABLE', x.id, l.name, x.created_at, x.quantity, l.unit, NULL::uuid, r.id, x.quantity * x.unit_price, x.quantity * x.unit_price, 0,
                        COALESCE(rc.unit_cost, x.unit_cost) * x.quantity, x.selling_cost,
                        EXISTS(SELECT 1 FROM depot_stock_cost_adjustments a WHERE a.line_id = x.line_id AND a.created_at > x.created_at
                               AND NOT EXISTS(SELECT 1 FROM depot_cost_reconciliations r WHERE r.adjustment_id = a.id AND r.reuse_sale_id = x.id))
@@ -46,6 +45,13 @@ public sealed partial class DepotReportRepository
                 JOIN depot_stock_receipts r ON r.id = l.receipt_id
                 WHERE r.depot_id = {depotId} AND x.created_at >= {start} AND x.created_at < {end}
             )
+            """;
+
+    private static FormattableString Append(FormattableString source, string sql) =>
+        FormattableStringFactory.Create(source.Format + sql, source.GetArguments());
+
+    public Task<List<CostChannelDto>> CostChannelsAsync(Guid depotId, DateTime start, DateTime end) =>
+        db.Database.SqlQuery<CostChannelDto>(Append(CostRows(depotId, start, end), """
             SELECT c.channel AS "Channel", COUNT(r.channel)::int AS "TransactionCount",
                 (COUNT(*) FILTER (WHERE r.channel IS NOT NULL AND (r.cost IS NULL OR r.settlement IS NULL OR r.needs_review)))::int AS "IncompleteCount",
                 CASE WHEN COUNT(*) FILTER (WHERE r.channel IS NOT NULL AND r.gross IS NULL) > 0 THEN NULL ELSE COALESCE(SUM(r.gross), 0) END AS "GrossRevenue",
@@ -57,6 +63,30 @@ public sealed partial class DepotReportRepository
                 CASE WHEN COUNT(*) FILTER (WHERE r.channel IS NOT NULL AND r.settlement IS NULL) > 0 THEN NULL ELSE COALESCE(SUM(r.settlement), 0) END AS "SettlementAmount"
             FROM (VALUES ('FACTORY'), ('REUSABLE')) AS c(channel) LEFT JOIN rows r ON r.channel = c.channel
             GROUP BY c.channel ORDER BY c.channel
-            """).ToListAsync();
+            """)).ToListAsync();
+
+    public async Task<PagedResult<CostTransactionDto>> CostTransactionsAsync(Guid depotId, DateTime start, DateTime end, DepotQuery query)
+    {
+        var source = Append(CostRows(depotId, start, end), """
+            SELECT id AS "Id", channel AS "Channel", label AS "Label", occurred AS "Date",
+                quantity AS "Quantity", unit AS "Unit", batch_id AS "BatchId", receipt_id AS "ReceiptId",
+                settlement - vat AS "NetRevenue", cost AS "CostOfGoods", selling AS "SellingCosts",
+                CASE WHEN cost IS NULL OR settlement IS NULL OR needs_review THEN NULL
+                     ELSE settlement - vat - cost - selling END AS "PretaxDifference",
+                needs_review AS "NeedsReconciliation"
+            FROM rows
+            """);
+        var rows = db.Database.SqlQuery<CostTransactionDto>(source);
+        if (!string.IsNullOrWhiteSpace(query.Search))
+        {
+            var search = query.Search.Trim().ToLower();
+            rows = rows.Where(x => x.Label.ToLower().Contains(search));
+        }
+        if (query.Status == "INCOMPLETE") rows = rows.Where(x => x.PretaxDifference == null);
+        if (query.Status == "COMPLETE") rows = rows.Where(x => x.PretaxDifference != null);
+        var total = await rows.CountAsync();
+        var items = await rows.OrderByDescending(x => x.Date).ThenBy(x => x.Id).ThenBy(x => x.Channel)
+            .Skip((query.Page - 1) * query.PageSize).Take(query.PageSize).ToListAsync();
+        return new() { Items = items, TotalCount = total, Page = query.Page, PageSize = query.PageSize };
     }
 }

@@ -14,6 +14,15 @@ public sealed class DepotReportService(IDepotReportRepository reports, IDepotSta
         await scope.RequireOwnerAsync(ownerId, depotId); var (start, end) = period.Bounds();
         return await reports.PerformanceSummaryAsync(depotId, start, end);
     }
+    public async Task<PagedResult<CostTransactionDto>> CostTransactionsAsync(Guid ownerId, Guid depotId, PeriodQuery period, DepotQuery query)
+    {
+        await scope.RequireOwnerAsync(ownerId, depotId);
+        var (start, end) = period.Bounds();
+        if (query.Page < 1 || query.Page > 1000000 || query.PageSize < 1 || query.PageSize > 100 || query.Search?.Length > 255 ||
+            query.Status is not (null or "" or "COMPLETE" or "INCOMPLETE"))
+            throw new ArgumentException("Bộ lọc hoặc phân trang báo cáo không hợp lệ.");
+        return await reports.CostTransactionsAsync(depotId, start, end, query);
+    }
     public async Task<CostReportDto> CostReportAsync(Guid ownerId, Guid depotId, PeriodQuery period)
     {
         await scope.RequireOwnerAsync(ownerId, depotId);
