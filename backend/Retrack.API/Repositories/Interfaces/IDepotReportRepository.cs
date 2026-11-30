@@ -15,10 +15,4 @@ public interface IDepotReportRepository
     Task<PagedResult<StaffPerformanceDto>> PerformanceAsync(Guid depotId, DateTime start, DateTime end, DepotQuery query);
     Task<StaffPerformanceSummaryDto> PerformanceSummaryAsync(Guid depotId, DateTime start, DateTime end);
     Task<PagedResult<StaffHistoryDto>> HistoryAsync(Guid depotId, DepotStaff staff, DateTime start, DateTime end, DepotQuery query);
-    Task<PagedResult<FeeEntryDto>> FeesAsync(Guid depotId, DateTime start, DateTime end, DepotQuery query);
-    Task<FeeSummaryDto> FeeSummaryAsync(Guid ownerId, Guid depotId, DateTime start, DateTime end);
-    Task<PagedResult<FeeInvoiceDto>> InvoicesAsync(Guid ownerId, DepotQuery query);
-    Task<PlatformInvoice?> LockInvoiceAsync(Guid id);
-    Task<PlatformInvoice?> LockInvoiceByPayosOrderAsync(long orderCode);
-    Task<List<Guid>> PendingPayosInvoiceIdsAsync(int take);
 }

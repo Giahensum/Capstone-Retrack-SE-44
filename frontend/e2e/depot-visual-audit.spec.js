@@ -4,7 +4,7 @@ const screens = [
   ['dashboard', 'Tổng quan'], ['profile', 'Hồ sơ kho'], ['inventory', 'Tồn kho'],
   ['batches', 'Lô xuất'], ['partners', 'Đối tác'], ['staff', 'Nhân sự'],
   ['staff/performance', 'Hiệu suất'], ['payments', 'Thanh toán'],
-  ['payments/fees', 'Phí'], ['reports', 'Doanh thu'],
+  ['reports', 'Doanh thu'],
 ];
 
 async function login(page) {
@@ -17,7 +17,7 @@ async function login(page) {
   await expect(page).toHaveURL(/\/depot/);
 }
 
-test('kiểm tra thị giác 10 màn Depot ở desktop và mobile', async ({ page }) => {
+test('kiểm tra thị giác 9 màn Depot ở desktop và mobile', async ({ page }) => {
   test.setTimeout(180_000);
   await login(page);
   for (const [width, height, label] of [[1440, 900, 'desktop'], [390, 844, 'mobile']]) {
@@ -69,13 +69,6 @@ test('popup, tab và nút tìm đối tác hoạt động trên mobile', async (
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
 
-  await page.goto('/depot/payments/fees');
-  await page.getByLabel('Kho đang quản lý').selectOption(process.env.E2E_DEPOT_ID);
-  const invoices = page.getByRole('button', { name: 'Hóa đơn hàng tháng' });
-  await invoices.click();
-  await expect(invoices).toHaveAttribute('aria-current', 'page');
-  await expect(page.getByRole('button', { name: 'Chi tiết phí' })).not.toHaveAttribute('aria-current', 'page');
-
   await page.goto('/depot/partners');
   await page.getByLabel('Kho đang quản lý').selectOption(process.env.E2E_DEPOT_ID);
   await page.getByRole('button', { name: 'Tìm đối tác mới' }).click();
@@ -112,7 +105,7 @@ test('popup hồ sơ, nhân sự và chi tiết lô mở được, cuộn đư�
   await expect(detail).toHaveCount(0);
 });
 
-test('10 màn Depot dùng cùng chiều rộng và lề ở màn hình lớn', async ({ page }) => {
+test('9 màn Depot dùng cùng chiều rộng và lề ở màn hình lớn', async ({ page }) => {
   test.setTimeout(90_000);
   await login(page);
   await page.setViewportSize({ width: 1920, height: 900 });
@@ -138,14 +131,8 @@ test('10 màn Depot dùng cùng chiều rộng và lề ở màn hình lớn', a
   await expect(page.getByRole('button', { name: 'Sau' })).toBeVisible();
 });
 
-test('phí, doanh thu và điểm nhà máy nêu rõ ý nghĩa dữ liệu', async ({ page }) => {
+test('doanh thu và điểm nhà máy nêu rõ ý nghĩa dữ liệu', async ({ page }) => {
   await login(page);
-  await page.goto('/depot/payments/fees');
-  await page.getByLabel('Kho đang quản lý').selectOption(process.env.E2E_DEPOT_ID);
-  await expect(page.getByText('Khoảng ngày chỉ lọc phí của kho đang chọn.')).toBeVisible();
-  await expect(page.getByText('Admin chưa xác nhận đã thanh toán.')).toBeVisible();
-  await expect(page.getByLabel('Nhóm theo')).toHaveCount(0);
-
   await page.goto('/depot/reports');
   await page.getByLabel('Kho đang quản lý').selectOption(process.env.E2E_DEPOT_ID);
   await expect(page.getByText('Giá trị lô đã quyết toán', { exact: true })).toBeVisible();

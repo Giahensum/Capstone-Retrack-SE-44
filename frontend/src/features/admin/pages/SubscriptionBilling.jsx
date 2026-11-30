@@ -113,7 +113,7 @@ function RefundsPanel() {
   </Panel>;
 }
 
-export default function SubscriptionBilling({ onLegacy }) {
+export default function SubscriptionBilling() {
   const client = useQueryClient();
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState('');
@@ -145,8 +145,7 @@ export default function SubscriptionBilling({ onLegacy }) {
     </section>
     <RefundsPanel />
     {refundOrder && <AdminRefundRequest order={refundOrder} onClose={() => setRefundOrder(null)} />}
-    <p className="text-sm text-d-on-surface-variant">Phiếu mua gói chưa thay thế hóa đơn điện tử hợp pháp. Dữ liệu hoa hồng cũ giữ riêng để đối soát.</p>
-    <button className="min-h-11 text-d-primary underline" onClick={onLegacy}>Xem lịch sử phí và hóa đơn cũ</button>
+    <p className="text-sm text-d-on-surface-variant">Phiếu mua gói chưa thay thế hóa đơn điện tử hợp pháp.</p>
     {selected && <ApproveOrder order={selected} onClose={() => setSelected(null)} />}
   </div></AdminLayout>;
 }

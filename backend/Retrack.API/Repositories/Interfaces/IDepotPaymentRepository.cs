@@ -5,6 +5,6 @@ namespace Retrack.API.Repositories.Interfaces;
 public interface IDepotPaymentRepository
 {
     Task<PickupRequest?> LockAsync(Guid requestId);
-    void AddFee(PlatformTransaction fee);
+    void AddTransaction(PlatformTransaction transaction);
     void AddNotice(Notification notice);
 }

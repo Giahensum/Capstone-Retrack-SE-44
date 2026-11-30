@@ -58,7 +58,7 @@ public sealed class DepotPaymentReadRepository(AppDbContext db) : IDepotPaymentR
     private static IQueryable<DepotPaymentDto> Project(IQueryable<PickupRequest> source) => source.Select(p =>
         new DepotPaymentDto(p.Id, p.TargetDepotId!.Value, p.Seller.FullName, p.Seller.Phone,
             p.AcceptedCollector == null ? null : p.AcceptedCollector.FullName,
-            p.Address, p.Status, p.GrossAmount, p.PlatformFeePercentage, p.PlatformFeeAmount, p.NetAmount,
+            p.Address, p.Status, p.GrossAmount, p.NetAmount,
             p.PaymentProofUrl, p.CheckinImageUrl, p.CreatedAt,
-            p.Items.OrderBy(i => i.Id).Select(i => new PaymentItemDto(i.MaterialType, i.WeightKg, i.PricePerKg, i.SubTotal)).ToList(), p.FeePolicy, p.NetAmount + p.PlatformFeeAmount, p.PaymentMethod, p.PaymentReference));
+            p.Items.OrderBy(i => i.Id).Select(i => new PaymentItemDto(i.MaterialType, i.WeightKg, i.PricePerKg, i.SubTotal)).ToList(), p.PaymentMethod, p.PaymentReference));
 }

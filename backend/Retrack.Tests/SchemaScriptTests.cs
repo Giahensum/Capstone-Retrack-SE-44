@@ -48,6 +48,56 @@ public sealed class SchemaScriptTests
     }
 
     [Fact]
+    public async Task Liquidation_deadline_constraint_is_inclusive_and_upgrades_the_old_strict_one()
+    {
+        var connection = Environment.GetEnvironmentVariable("RETRACK_TEST_CONNECTION")
+            ?? throw new InvalidOperationException("Cần RETRACK_TEST_CONNECTION.");
+        if (new NpgsqlConnectionStringBuilder(connection).Database != "Retrack_TV2_test")
+            throw new InvalidOperationException("Chỉ chạy trên Retrack_TV2_test.");
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory != null && !File.Exists(Path.Combine(directory.FullName, "db", "bootstrap", "retrack-system.sql")))
+            directory = directory.Parent;
+        if (directory == null) throw new FileNotFoundException("Không tìm thấy SQL tổng hợp.");
+        var sql = WithoutTransaction(await File.ReadAllTextAsync(Path.Combine(directory.FullName, "db", "bootstrap", "retrack-system.sql")));
+
+        await using var db = new NpgsqlConnection(connection);
+        await db.OpenAsync();
+        await using var tx = await db.BeginTransactionAsync();
+        var schema = $"bootstrap_test_{Guid.NewGuid():N}";
+        async Task Run(string text)
+        {
+            await using var command = new NpgsqlCommand(text, db, tx) { CommandTimeout = 120 };
+            await command.ExecuteNonQueryAsync();
+        }
+        async Task<string> Definitions()
+        {
+            await using var command = new NpgsqlCommand("""
+                SELECT string_agg(pg_get_constraintdef(oid), ' | ') FROM pg_constraint
+                WHERE conrelid='liquidation_lots'::regclass AND contype='c' AND pg_get_constraintdef(oid) LIKE '%collection_deadline%'
+                """, db, tx);
+            return (string)(await command.ExecuteScalarAsync())!;
+        }
+        await Run($"CREATE SCHEMA \"{schema}\"; SET LOCAL search_path TO \"{schema}\", public;");
+        await Run(sql);
+        Assert.Contains("<= collection_deadline", await Definitions());
+
+        // Giả lập DB cũ dùng dấu < rồi chạy lại script: phải được thay bằng ràng buộc mới.
+        await Run("""
+            DO $old$ DECLARE n text; BEGIN
+              FOR n IN SELECT conname FROM pg_constraint WHERE conrelid='liquidation_lots'::regclass AND contype='c' AND pg_get_constraintdef(oid) LIKE '%collection_deadline%'
+              LOOP EXECUTE format('ALTER TABLE liquidation_lots DROP CONSTRAINT %I', n); END LOOP;
+              ALTER TABLE liquidation_lots ADD CHECK (original_end + INTERVAL '10 minutes' < collection_deadline);
+            END $old$;
+            """);
+        Assert.DoesNotContain("<= collection_deadline", await Definitions());
+        await Run(sql);
+        var upgraded = await Definitions();
+        Assert.Contains("<= collection_deadline", upgraded);
+        Assert.DoesNotContain(" | ", upgraded);
+        await tx.RollbackAsync();
+    }
+
+    [Fact]
     public async Task UnifiedSqlAndDemoSeedInitializeUsableDataForEveryRole()
     {
         var connection = Environment.GetEnvironmentVariable("RETRACK_TEST_CONNECTION")

@@ -35,9 +35,7 @@ public sealed class FactoryReportRepository(AppDbContext db, IFactoryOrderReadRe
                 PeriodGrossAmount = g.Sum(x => ((x.Status == "COMPLETED" && x.SettlementWorkflowVersion == 0) || x.Status == "PAID") && x.SettledAt >= periodStart
                     ? x.GrossAmount ?? 0 : 0),
                 PeriodNetPayment = g.Sum(x => ((x.Status == "COMPLETED" && x.SettlementWorkflowVersion == 0) || x.Status == "PAID") && x.SettledAt >= periodStart
-                    ? x.NetAmount ?? 0 : 0),
-                PeriodFeeAmount = g.Sum(x => ((x.Status == "COMPLETED" && x.SettlementWorkflowVersion == 0) || x.Status == "PAID") && x.SettledAt >= periodStart
-                    ? x.PlatformFeeAmount ?? 0 : 0)
+                    ? x.NetAmount ?? 0 : 0)
             })
             .SingleOrDefaultAsync(ct);
         var counts = await db.Factories.AsNoTracking().Where(x => x.Id == factoryId)
@@ -68,7 +66,6 @@ public sealed class FactoryReportRepository(AppDbContext db, IFactoryOrderReadRe
             PeriodPurchasedKg = summary?.PeriodPurchasedKg ?? 0,
             PeriodGrossAmount = summary?.PeriodGrossAmount ?? 0,
             PeriodNetPayment = summary?.PeriodNetPayment ?? 0,
-            PeriodFeeAmount = summary?.PeriodFeeAmount ?? 0,
             MaterialVolumes = materialVolumes,
             SixMonthPayments = sixMonths,
             PriorityOrders = priority.Select(FactoryOrderMapper.Map).ToList(),

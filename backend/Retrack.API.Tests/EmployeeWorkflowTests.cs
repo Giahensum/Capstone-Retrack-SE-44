@@ -22,7 +22,7 @@ public sealed partial class EmployeeCollectionTests
         await PrepareSubmission();
         var result = await Transition("SUBMITTED");
         Assert.Equal("WEIGHED", result.Status); Assert.False(result.CanEdit);
-        Assert.Equal(20000m, pickup.GrossAmount); Assert.Equal(600m, pickup.PlatformFeeAmount); Assert.Equal(19400m, pickup.NetAmount);
+        Assert.Equal(20000m, pickup.GrossAmount); Assert.Equal(20000m, pickup.NetAmount);
         var audit = await db.EmployeeCollectionEvents.SingleAsync();
         Assert.Contains("PET", audit.SnapshotJson); Assert.Equal(employee.Id, audit.EmployeeId);
         var count = await db.Notifications.CountAsync();

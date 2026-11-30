@@ -2,7 +2,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useQuery } from '@tanstack/react-query';
 import {
-  LayoutDashboard, ScanLine, SquarePlus, ReceiptText, Gavel, Bell, BarChart3, Wallet, UserRound, Plus,
+  LayoutDashboard, ScanLine, SquarePlus, ReceiptText, Gavel, Bell, BarChart3, UserRound, Plus,
 } from 'lucide-react';
 import AppShell from '@/components/layout/AppShell';
 import { useAuth } from '@/hooks/useAuth';
@@ -41,7 +41,6 @@ export default function SellerLayout({ children }) {
       title: 'Thu nhập',
       items: [
         { icon: BarChart3, label: 'Thống kê thu nhập', to: '/seller/income' },
-        { icon: Wallet, label: 'Thu nhập & chi trả', to: '/seller/earnings' },
       ],
     },
     { title: 'Tài khoản', items: [{ icon: UserRound, label: 'Hồ sơ cá nhân', to: '/seller/profile' }] },

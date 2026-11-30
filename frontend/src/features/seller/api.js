@@ -33,16 +33,6 @@ export const sellerApi = {
   getProfile: () => api.get('/seller/profile').then(r => r.data.data),
   updateProfile: (data) => api.put('/seller/profile', data).then(r => r.data),
 
-  // ── Lô thanh lý / đấu giá trọn lô ──
-  getLiquidations: (params) => api.get('/seller/liquidations', { params }).then(r => r.data.data),
-  getLiquidation: (id) => api.get(`/seller/liquidations/${id}`).then(r => r.data.data),
-  getLiquidationBids: (id, page = 1) => api.get(`/seller/liquidations/${id}/bids`, { params: { page } }).then(r => r.data.data),
-  createLiquidation: (data) => api.post('/seller/liquidations', data).then(r => r.data.data),
-  cancelLiquidation: (id, reason) => api.post(`/seller/liquidations/${id}/cancel`, { reason }).then(r => r.data),
-  confirmLiquidationPayment: (agreementId) => api.patch(`/seller/liquidations/agreements/${agreementId}/confirm-payment`).then(r => r.data.data),
-  confirmLiquidationHandover: (agreementId) => api.patch(`/seller/liquidations/agreements/${agreementId}/confirm-handover`).then(r => r.data.data),
-  signLiquidation: (agreementId) => api.patch(`/seller/liquidations/agreements/${agreementId}/sign`).then(r => r.data.data),
-  confirmLiquidationDeposit: (agreementId) => api.patch(`/seller/liquidations/agreements/${agreementId}/confirm-deposit`).then(r => r.data.data),
   // Phiên thanh lý nhiều hạng mục (V2): tiền theo policy công bố, phiên mới cần chốt cân bàn giao; hai bên tự thanh toán.
   getLiquidationsV2: (params) => api.get('/seller/liquidations/v2', { params }).then(r => r.data.data),
   getLiquidationV2: (id) => api.get(`/seller/liquidations/v2/${id}`).then(r => r.data.data),

@@ -16,11 +16,10 @@ Tài liệu này là danh sách còn việc, không phải chứng nhận hệ t
 | # | Việc | Người chủ trì | Xác minh | Chi tiết |
 |---|---|---|---|---|
 | A1 | Đồng bộ chính sách phí mới/cũ giữa DB và client | TV2, cả nhóm | Theo danh sách nhóm | Đọc bàn giao 15/11. Không tự tính phí ở từng role, không hồi tố đơn cũ. |
-| A2 | Hóa đơn phí phát sinh giữa kỳ | TV5 | **Đã xác nhận trong source** | `AdminService.GenerateMonthlyInvoicesAsync` (dòng ~462-497) gặp payer/kỳ đã có hóa đơn thì `continue`. Phí phát sinh sau khi phát hành sẽ không vào hóa đơn nào. Cần khóa kỳ đã đóng hoặc làm hóa đơn điều chỉnh bổ sung, không sửa hóa đơn đã nộp. Test hiện chỉ kiểm tra việc bỏ qua kỳ đã có. |
 | A3 | Mobile typecheck lỗi | TV1, TV3 hỗ trợ | **Đã xác nhận trong source** | `npm run typecheck` báo đúng 4 lỗi: `SellerNavigator.jsx` dòng 17 và 41 (thiếu prop `id` ở navigator), dòng 29 (gán chuỗi cho tên icon), `SellerHomeScreen.jsx` dòng 22 (route `CreateRequest` chưa khai báo kiểu). Đều là lỗi kiểu, có sẵn trên `develop`. |
-| A4 | PayOS thật, đối soát mất callback/retry | TV2, TV5 | Một phần | Có `PayOsReconciliationWorker` (poll mỗi 5-600 giây, thử lại khi lỗi, tự tắt nếu chưa có key). Chưa có bằng chứng chạy với PayOS thật hoặc webhook HTTPS. |
+| A4 | PayOS thật, đối soát mất callback/retry | TV2, TV5 | Một phần | Tiền gói kho có `SubscriptionReconciliationWorker` (poll mỗi 5-600 giây, thử lại khi lỗi, tự tắt nếu chưa có key). Chưa có bằng chứng chạy với PayOS thật hoặc webhook HTTPS. |
 | A5 | GPS, ca/tải xe, hủy chuyến/ngoại lệ giao nhận | TV3, TV2/TV4 | Một phần | `DriverDeliveryService` có kiểm ảnh, tọa độ, khoảng cách và các hành động cancel/reject/incident. Cần thử trên thiết bị thật. Chưa chốt việc trả hàng QC bị từ chối trước khi cộng tồn. |
-| A6 | Phí/VAT dịch vụ và chủ thể vận hành | Cả nhóm, TV5 | **Đã xác nhận trong source** | Source chỉ có VAT đầu ra của lô và báo cáo kho. Hóa đơn nền tảng chỉ lưu `TotalFeeAmount`, không có logic VAT cho phí dịch vụ. Chưa chốt chủ thể thu phí và xuất hóa đơn. Không gọi chứng từ nội bộ là hóa đơn thuế hợp pháp. |
+| A6 | VAT dịch vụ gói và chủ thể vận hành | Cả nhóm, TV5 | Chưa chốt | Chưa chốt chủ thể thu tiền gói và xuất hóa đơn. Không gọi chứng từ nội bộ là hóa đơn thuế hợp pháp. |
 | A7 | Bộ kịch bản demo liên role dùng chung dữ liệu | TV1-TV5 | Một phần | Có seed trong `db/bootstrap/retrack-system.sql`. Cần chạy và chốt từng luồng: Seller-Employee-Depot, Depot-Driver-Factory, lô lớn giao nhận rồi nhập kho 1 lần, đồ cũ ghi bán ngoài, hồ sơ Owner-Admin. Xem mục E về khoảng trống dữ liệu seed. |
 | A8 | Đồng bộ usecase/workflow/test report với source | TV2 tổng hợp | Theo danh sách nhóm | Phân biệt tính năng đã test thật, fixture, giả lập và chưa triển khai. Không báo toàn hệ thống 100%. |
 

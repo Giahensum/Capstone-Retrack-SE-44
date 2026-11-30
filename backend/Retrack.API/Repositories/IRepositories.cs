@@ -34,15 +34,6 @@ namespace Retrack.API.Repositories
         Task<(List<AuditLog> Items, int Total)> SearchAsync(string? entityName, Guid? userId, int page, int pageSize);
     }
 
-    public interface IPlatformInvoiceRepository
-    {
-        Task<PlatformInvoice?> GetByIdAsync(Guid id);
-        Task<PlatformInvoice?> GetByPayerAndPeriodAsync(Guid payerId, int year, int month);
-        Task<(List<PlatformInvoice> Items, int Total)> SearchAsync(string? status, int page, int pageSize);
-        Task<PlatformInvoice> CreateAsync(PlatformInvoice invoice);
-        Task<PlatformInvoice> UpdateAsync(PlatformInvoice invoice);
-    }
-
     public interface IPickupRequestRepository
     {
         Task<PickupRequest?> GetByIdAsync(Guid id);

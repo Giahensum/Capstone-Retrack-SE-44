@@ -23,7 +23,7 @@ export default function BatchSettlementPanel({ detail, id }) {
       validate={settlementProblems}
       onSubmit={event => { event.preventDefault(); const accept = event.nativeEvent.submitter?.value === 'accept'; if (!decision.isPending && (accept ? checked : reason.trim())) decide(accept); }}>
       <p className="font-semibold">Số tiền nhà máy sẽ chuyển cho kho: {money(settlement.netAmount)}</p>
-      <p className="text-sm">Đối chiếu khối lượng thực cân, KCS, đơn giá và VAT ở bảng phía trên. Phí bên Factory trả riêng không trừ vào số tiền này.</p>
+      <p className="text-sm">Đối chiếu khối lượng thực cân, KCS, đơn giá và VAT ở bảng phía trên.</p>
       <label className="block text-sm">Lý do / nội dung đề nghị điều chỉnh<Textarea name="reason" maxLength={2000} className={inputClass} value={reason} disabled={decision.isPending} onChange={e => setReason(e.target.value)} /></label>
       <label className="flex gap-2 text-sm"><Input name="confirmation" data-field-label="Xác nhận đối chiếu giá và số tiền" type="checkbox" checked={checked} disabled={decision.isPending} onChange={e => setChecked(e.target.checked)} />{detail.quality?.isAccepted === false ? "Tôi đồng ý bán lô theo hiện trạng KCS không đạt, với khối lượng, đơn giá và số tiền của phiên bản này." : "Tôi đồng ý khối lượng, đơn giá và số tiền của phiên bản này."}</label>
       <div className="flex flex-wrap gap-3">

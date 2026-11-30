@@ -8,10 +8,10 @@ export default function CostReportPanel({ period }) {
   const d = query.data;
   return <QueryState query={query}>{d && <div className="space-y-5">
     <Cards items={[
-      { label: 'Tiền hàng sau phí, chưa VAT', value: amount(d.netRevenue), icon: 'payments', description: 'Tiền theo quyết toán trừ VAT đầu ra đã khai, cộng tiền bán đồ cũ ghi ngoài hệ thống.' },
+      { label: 'Tiền hàng, chưa VAT', value: amount(d.netRevenue), icon: 'payments', description: 'Tiền theo quyết toán trừ VAT đầu ra đã khai, cộng tiền bán đồ cũ ghi ngoài hệ thống.' },
       { label: 'Giá vốn đã xác định', value: money(d.knownCostOfGoods), icon: 'inventory_2', description: d.incompleteCount ? 'Mới là phần xác định được; còn giao dịch thiếu nguồn vốn hoặc quyết toán.' : 'Nguồn FIFO của lô xuất và phần giá vốn đồ cũ đã bán.' },
       { label: 'Chi phí bán đã ghi', value: money(d.sellingCosts), icon: 'receipt_long', description: 'Chi phí giao/bán gắn với giao dịch, gồm cả khoản bổ sung sau kỳ.' },
-      { label: 'Chênh lệch tiền hàng', value: amount(d.pretaxDifference), icon: 'analytics', description: 'Tiền hàng sau phí, chưa VAT − giá vốn − chi phí bán. Chưa tính thuế thu nhập.' }
+      { label: 'Chênh lệch tiền hàng', value: amount(d.pretaxDifference), icon: 'analytics', description: 'Tiền hàng, chưa VAT − giá vốn − chi phí bán. Chưa tính thuế thu nhập.' }
     ]} />
     <p className="text-sm text-d-on-surface-variant">Chênh lệch chỉ tính theo dữ liệu đã ghi; chưa bao gồm lương, chi phí vận hành và các khoản chưa nhập.</p>
     <section className="rounded-2xl border border-d-border-subtle bg-white p-4 sm:p-6 space-y-4" aria-labelledby="cost-report-title">
@@ -24,7 +24,7 @@ export default function CostReportPanel({ period }) {
         {d.channels.map(x => <tr key={x.channel}>
           <td className={cellClass}>{x.channel === 'FACTORY' ? 'Lô xuất nhà máy' : 'Đồ tái sử dụng bán ngoài'}</td>
           <td className={cellClass}><p>{number(x.transactionCount)}</p>{x.incompleteCount > 0 && <p className="text-xs text-d-on-surface-variant mt-1">{number(x.incompleteCount)} chưa đủ dữ liệu</p>}</td>
-          <td className={cellClass}><p className="font-semibold">Doanh thu thuần, chưa VAT {amount(x.netRevenue)}</p><p className="text-xs text-d-on-surface-variant mt-1">Tiền hàng {amount(x.grossRevenue)}</p><p className="text-xs text-d-on-surface-variant mt-1">Phí kho chịu khi bán {amount(x.platformFees)} · VAT {amount(x.outputVat)}</p><p className="text-xs text-d-on-surface-variant mt-1">Thanh toán theo quyết toán {amount(x.settlementAmount)}</p></td>
+          <td className={cellClass}><p className="font-semibold">Doanh thu thuần, chưa VAT {amount(x.netRevenue)}</p><p className="text-xs text-d-on-surface-variant mt-1">Tiền hàng {amount(x.grossRevenue)}</p><p className="text-xs text-d-on-surface-variant mt-1">VAT {amount(x.outputVat)}</p><p className="text-xs text-d-on-surface-variant mt-1">Thanh toán theo quyết toán {amount(x.settlementAmount)}</p></td>
           {[x.knownCostOfGoods, x.sellingCosts, x.pretaxDifference].map((value, i) => <td key={i} className={cellClass}>{amount(value)}</td>)}
         </tr>)}
       </GridTable>

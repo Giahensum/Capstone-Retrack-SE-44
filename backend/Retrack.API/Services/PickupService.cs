@@ -28,16 +28,13 @@ namespace Retrack.API.Services
         private readonly IPickupRequestRepository _repo;
         private readonly AppDbContext _db;
         private readonly Interfaces.IDepotPaymentService _payments;
-        private readonly Money.PlatformMoneyHooks? _money;
         private readonly Interfaces.IDepotSubscriptionService? _subscriptions;
 
-        // money: tùy chọn (null = LEGACY) để không đổi nơi khởi tạo hiện có.
-        public PickupService(IPickupRequestRepository repo, AppDbContext db, Interfaces.IDepotPaymentService payments, Money.PlatformMoneyHooks? money = null, Interfaces.IDepotSubscriptionService? subscriptions = null)
+        public PickupService(IPickupRequestRepository repo, AppDbContext db, Interfaces.IDepotPaymentService payments, Interfaces.IDepotSubscriptionService? subscriptions = null)
         {
             _repo = repo;
             _db = db;
             _payments = payments;
-            _money = money;
             _subscriptions = subscriptions;
         }
 
@@ -86,11 +83,6 @@ namespace Retrack.API.Services
             // Đơn linh hoạt tạo ngoài giờ được lên lịch vào ngày hoạt động tiếp theo.
             if(!dto.CollectionDate.HasValue && !dto.PreferredDatetime.HasValue && DateTime.UtcNow.AddHours(7).Hour>=19)
                 collectionDate=collectionDate.AddDays(1);
-            // Get platform fee from system config
-            var feeConfig = await _db.SystemConfigs.FindAsync("PLATFORM_FEE_PERCENTAGE");
-            var feePercent = await BusinessModel.IsSubscriptionAsync(_db) ? 0m : PlatformFees.Rate(feeConfig?.ConfigValue);
-            if (feePercent is < 0 or > 100) throw new InvalidOperationException("Cấu hình phí nền tảng không hợp lệ.");
-
             var request = new PickupRequest
             {
                 SellerId = sellerId,
@@ -103,8 +95,6 @@ namespace Retrack.API.Services
                 PreferredEndDatetime = collectionEnd,
                 CollectionDate = collectionDate,
                 RequestImageUrl = dto.RequestImageUrl,
-                PlatformFeePercentage = feePercent,
-                FeePolicy = PlatformFees.BuyerSeparate,
                 Status = "PENDING"
             };
 
@@ -237,9 +227,7 @@ namespace Retrack.API.Services
             }
 
             req.GrossAmount = gross;
-            var money = PlatformFees.Pickup(gross, req.PlatformFeePercentage, req.FeePolicy);
-            req.PlatformFeeAmount = money.Fee;
-            req.NetAmount = money.SellerReceives;
+            req.NetAmount = gross;
             // Bằng chứng check-in chỉ được ghi bởi luồng camera + GPS, không lấy URL từ request cân.
             req.Status = "WEIGHED";
             req.UpdatedAt = DateTime.UtcNow;
@@ -253,7 +241,7 @@ namespace Retrack.API.Services
                 PickupRequestId = requestId, EmployeeId = collectorId, Kind = "SUBMITTED",
                 Revision = checkin.Revision, FromStatus = "IN_PROGRESS", ToStatus = "WEIGHED",
                 SnapshotJson = JsonSerializer.Serialize(new Employee.CollectionSubmissionSnapshot(snapshotItems,
-                    req.GrossAmount, req.PlatformFeePercentage, req.PlatformFeeAmount, req.NetAmount, req.FeePolicy))
+                    req.GrossAmount, req.NetAmount))
             });
 
             _db.Notifications.Add(new Notification
@@ -315,8 +303,6 @@ namespace Retrack.API.Services
                 $"Bạn đã xác nhận nhận tiền cho đơn #{req.Id.ToString()[..8].ToUpper()}. Đơn thu gom đã hoàn tất.", "PAYMENT"));
             req.StockReceivedAt ??= DateTime.UtcNow;
             req.UpdatedAt = DateTime.UtcNow;
-            // PLATFORM (money.mode): đơn DONE sinh dòng SALE cho Seller trong cùng transaction. LEGACY: không làm gì.
-            if (_money != null) await _money.OnPickupDoneAsync(req, req.UpdatedAt);
             if (req.TargetDepotId.HasValue)
             {
                 var owner = await _db.Depots.Where(x => x.Id == req.TargetDepotId.Value).Select(x => (Guid?)x.OwnerId).SingleOrDefaultAsync();
@@ -364,10 +350,6 @@ namespace Retrack.API.Services
                 Status = r.Status,
                 GrossAmount = r.GrossAmount,
                 NetAmount = r.NetAmount,
-                FeePolicy = r.FeePolicy,
-                PlatformFeePercentage = r.PlatformFeePercentage,
-                PlatformFeeAmount = r.PlatformFeeAmount,
-                BuyerTotalAmount = r.NetAmount + r.PlatformFeeAmount,
                 PaymentProofUrl = r.PaymentProofUrl,
                 PaymentMethod = r.PaymentMethod, PaymentReference = r.PaymentReference,
                 CreatedAt = r.CreatedAt,

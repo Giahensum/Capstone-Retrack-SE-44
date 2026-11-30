@@ -3,9 +3,7 @@ import { useState } from 'react';
 import { useDepotMutation, useDepotQuery, money, date } from './depotApi';
 import { buttonClass, inputClass, MutationError, Pager, QueryState } from './components/DepotUI';
 import ProofUpload from './components/ProofUpload';
-import PlatformFees from './PlatformFees';
-import { Link } from 'react-router-dom';
-import { PageHeader, Badge, buttonClass as kitButton } from '@/components/ui/kit';
+import { PageHeader, Badge } from '@/components/ui/kit';
 import SubscriptionRefundForm from './components/SubscriptionRefundForm';
 import { REFUND_KINDS, REFUND_STATUS, REFUND_TONE, refundKindsFor } from './subscriptionRefunds';
 
@@ -78,7 +76,6 @@ function ManualPaymentAccount({ account }) {
     : <p role="status" className="text-sm text-d-error">Chưa có tài khoản nhận tiền dịch vụ. Liên hệ Admin trước khi chuyển khoản.</p>}</QueryState>;
 }
 export default function Subscription() {
-  const [legacy, setLegacy] = useState(false);
   const [page, setPage] = useState(1);
   const [operationId, setOperationId] = useState(() => crypto.randomUUID());
   const [refundOrder, setRefundOrder] = useState(null);
@@ -89,9 +86,8 @@ export default function Subscription() {
   const d = q.data;
   const pending = orders.data?.items.find(x => x.status === 'PENDING');
   const busy = trial.isPending || buy.isPending;
-  if (legacy) return <><button type="button" className={kitButton({ variant: 'secondary', className: 'm-4' })} onClick={() => setLegacy(false)}>← Quay lại gói dịch vụ</button><PlatformFees /></>;
   return <div className="mx-auto w-full max-w-7xl space-y-6 p-4 md:p-6">
-    <PageHeader title="Gói quản lý kho" description="Thanh toán cho phần mềm quản lý của kho đang chọn. RETRACK không thu hoa hồng giao dịch mới; tiền hàng do các bên tự thanh toán." />
+    <PageHeader title="Gói quản lý kho" description="Thanh toán cho phần mềm quản lý của kho đang chọn. RETRACK không thu hoa hồng giao dịch; tiền hàng do các bên tự thanh toán." />
     <QueryState query={q}>{d && <section className="rounded-2xl border border-d-border-subtle bg-white p-5 shadow-sm space-y-4">
       <div className="flex flex-wrap justify-between gap-4"><div><h2 className="text-lg font-bold">RETRACK Quản lý kho</h2><p className="mt-2 text-2xl font-bold text-d-primary">{money(d.monthlyPrice)} <span className="text-base font-normal">/ kho / tháng</span></p></div><span className="self-start rounded-full bg-d-surface-accent px-4 py-2 font-semibold">{labels[d.status]}</span></div>
       <p>Thu mua, nhập–xuất–tồn, đồ tái sử dụng, chi phí, báo cáo và quản lý đội ngũ. Seller, Factory, Employee và Driver không mua gói riêng.</p>
@@ -108,7 +104,5 @@ export default function Subscription() {
     <Refunds />
     {refundOrder && <RefundRequest order={refundOrder} onClose={() => setRefundOrder(null)} />}
     <p className="text-sm text-d-on-surface-variant">Lịch sử mua gói là ghi nhận dịch vụ, chưa thay thế hóa đơn điện tử hợp pháp. Hoàn tiền gói tách riêng với tiền hàng; tiền hàng do các bên tự thanh toán và hoàn trả.</p>
-    <button className="min-h-11 text-sm underline text-d-primary" onClick={() => setLegacy(true)}>Xem phí giao dịch và hóa đơn cũ</button>
-    <p><Link className="min-h-11 inline-flex items-center text-sm underline text-d-primary" to="/depot/earnings">Đối soát tiền hàng đã thu/chi qua sàn trước đây</Link></p>
   </div>;
 }

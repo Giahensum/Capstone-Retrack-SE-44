@@ -18,7 +18,7 @@ public sealed class BatchReturnService(IDepotBatchRepository repository, IDepotU
         if (input.ReceivedKg != batch.DeclaredWeightKg)
             throw new DepotConflictException("Lượng nhận chưa khớp toàn bộ lượng đã xuất. Chưa hoàn tồn; cần đối soát sai lệch riêng, không nhập số giả để xác nhận.");
         if (batch.SettledAt != null || batch.SettlementApprovedAt != null || batch.DepotPaymentConfirmedAt != null ||
-            !string.IsNullOrWhiteSpace(batch.PaymentReference) || !string.IsNullOrWhiteSpace(batch.QualityCheck?.PaymentProofUrl) || await repository.FindFeeAsync(id) != null)
+            !string.IsNullOrWhiteSpace(batch.PaymentReference) || !string.IsNullOrWhiteSpace(batch.QualityCheck?.PaymentProofUrl) || await repository.FindTransactionAsync(id) != null)
             throw new DepotConflictException("Lô đã có xác nhận tiền; không hoàn tồn qua luồng trả hàng chưa thanh toán.");
         if (batch.Status == "RETURNED")
         {

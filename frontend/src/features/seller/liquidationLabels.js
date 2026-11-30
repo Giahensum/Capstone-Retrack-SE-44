@@ -29,14 +29,3 @@ export const AGREEMENT_STAGE_LABEL = {
   WAITING_OWNER_COLLECT: 'Đã bàn giao — chờ chủ kho xác nhận thu gom',
   COMPLETED: 'Hoàn tất',
 };
-
-export const LIQUIDATION_FILTERS = [
-  { key: '', label: 'Tất cả' },
-  { key: 'SURVEY', label: 'Đang khảo sát' },
-  { key: 'UPCOMING', label: 'Sắp mở' },
-  { key: 'BIDDING', label: 'Đang trả giá' },
-  { key: 'CLOSING', label: 'Đang chốt' },
-  { key: 'AWARDED', label: 'Đã có người trúng' },
-  { key: 'NO_SALE', label: 'Không bán được' },
-  { key: 'CANCELLED', label: 'Đã hủy' },
-];

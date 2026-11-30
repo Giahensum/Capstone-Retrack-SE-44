@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useMutation } from '@tanstack/react-query';
 import { GoogleLogin } from '@react-oauth/google';
 import toast from 'react-hot-toast';
@@ -22,14 +22,12 @@ const ROLE_HOME = {
 const SEED_ACCOUNTS = [
     { role: 'SELLER', email: 'seller@retrack.vn', pass: 'Seller@123' },
     { role: 'DEPOT_OWNER', email: 'depot@retrack.vn', pass: 'Depot@123' },
-    { role: 'EMPLOYEE', email: 'employee@retrack.vn', pass: 'Employee@123' },
     { role: 'DRIVER', email: 'driver@retrack.vn', pass: 'Driver@123' },
     { role: 'FACTORY', email: 'factory@retrack.vn', pass: 'Factory@123' },
     { role: 'ADMIN', email: 'admin@retrack.vn', pass: 'Admin@123' },
 ];
 export default function LoginPage() {
     const navigate = useNavigate();
-    const location = useLocation();
     const { login } = useAuth();
     const [showPass, setShowPass] = useState(false);
     const [showForgotPassword, setShowForgotPassword] = useState(false);
@@ -47,8 +45,7 @@ export default function LoginPage() {
             return;
         }
         toast.success(`Xin chào, ${data.fullName}!`);
-        const back = location.state?.from;
-        navigate(typeof back === 'string' && back.startsWith('/pay/return') ? back : (ROLE_HOME[data.role] ?? '/'));
+        navigate(ROLE_HOME[data.role] ?? '/');
     };
     // ── Email/Password login ──────────────────────────────
     const loginMutation = useMutation({
@@ -182,7 +179,8 @@ export default function LoginPage() {
             }}
           />
 
-          {/* Dev hint - seed accounts */}
+          {/* Dev hint - seed accounts: chỉ hiện khi chạy môi trường dev, không đưa mật khẩu demo vào bản production */}
+          {import.meta.env.DEV && (
           <details className="mt-8 border border-[#e5e7eb] rounded-2xl overflow-hidden">
             <summary className="px-4 py-3 text-xs font-bold text-[#9ca3af] cursor-pointer hover:bg-[#f3f4f6] select-none uppercase tracking-wide">
               🔧 Tài khoản demo (Development)
@@ -199,6 +197,7 @@ export default function LoginPage() {
                 </button>))}
             </div>
           </details>
+          )}
         </div>
       </div>
     </div>);

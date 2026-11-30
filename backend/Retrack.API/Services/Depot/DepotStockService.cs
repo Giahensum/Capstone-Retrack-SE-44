@@ -11,7 +11,7 @@ using Retrack.API.Services.Shared;
 namespace Retrack.API.Services.Depot;
 
 public sealed partial class DepotStockService(IDepotStockRepository repository, IDepotBatchRepository batches,
-    IDepotUnitOfWork work, IDepotService scope, Retrack.API.Services.Money.PlatformMoneyHooks? money = null,
+    IDepotUnitOfWork work, IDepotService scope,
     IDepotSubscriptionService? subscriptions = null) : IDepotStockService
 {
     private static void ValidatePage(DepotQuery query)
@@ -92,7 +92,6 @@ public sealed partial class DepotStockService(IDepotStockRepository repository, 
         {
             receivedAgreement.OwnerCollectedAt = receipt.PostedAt;
             if(receipt.SourceRevision!=null)receipt.SourceRevision=Retrack.API.Helpers.LiquidationSourceRevision.For(receivedAgreement);
-            if (money != null) await money.OnLiquidationCollectedAsync(receivedAgreement, receipt.PostedAt!.Value);
             var notice = Notification.ForLiquidation(receivedAgreement.Lot.SellerId, receivedAgreement.LotId,
                 "Chủ kho đã nhận đủ lô và nhập kho", $"Kho xác nhận nhận đủ lô {receivedAgreement.Lot.Title} và đã ghi nhận hàng vào kho.");
             if (receivedAgreement.FormatVersion == 2) notice.TargetType = "LIQUIDATION_V2";
@@ -240,7 +239,7 @@ public sealed partial class DepotStockService(IDepotStockRepository repository, 
         var outputVat = batch.VatAmount ?? 0;
         var late = await repository.HasLateCostsAsync(batchId);
         return new(sources, expenses, complete, cost, selling, settled ? batch.GrossAmount : null,
-            settled ? batch.FeePolicy == Retrack.API.Services.Shared.PlatformFees.BuyerSeparate ? 0 : batch.PlatformFeeAmount : null, settled && !late ? batch.NetAmount - outputVat - adjustedCost - selling : null, settled,
+            settled && !late ? batch.NetAmount - outputVat - adjustedCost - selling : null, settled,
             "FIFO theo nguồn nhận; nguồn pickup cũ thiếu nhật ký dùng mốc ước tính. Snapshot ban đầu giữ nguyên. Vốn sau đối soát cộng các bút toán bổ sung theo tỷ lệ lượng hàng từ nguồn; không thay đổi tiền mua/bán đã thỏa thuận. Chưa gồm thuế thu nhập/hàng trả/chi phí chưa ghi.", late, adjustedCost,
             totals.SourceCount, totals.ExpenseCount, totals.HasReconciliation,
             settled ? batch.VatAmount : null, settled ? batch.NetAmount : null);

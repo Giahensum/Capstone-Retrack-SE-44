@@ -11,7 +11,6 @@ public sealed record DashboardResponse
     public required decimal PeriodPurchasedKg { get; init; }
     public required decimal PeriodGrossAmount { get; init; }
     public required decimal PeriodNetPayment { get; init; }
-    public required decimal PeriodFeeAmount { get; init; }
     public required int PendingSettlementCount { get; init; }
     public required IReadOnlyList<MaterialVolumeResponse> MaterialVolumes { get; init; }
     public required IReadOnlyList<MonthlyPaymentResponse> SixMonthPayments { get; init; }

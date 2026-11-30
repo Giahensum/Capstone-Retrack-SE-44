@@ -58,7 +58,6 @@ public sealed class InventoryBatchTests : IAsyncLifetime
         var staffUsers = await db.DepotStaffs.Where(s => s.DepotId == depotId).Select(s => s.UserId).ToListAsync();
         await db.DepotStaffs.Where(s => s.DepotId == depotId).ExecuteDeleteAsync();
         await db.Users.Where(u => staffUsers.Contains(u.Id)).ExecuteDeleteAsync();
-        await db.PlatformInvoices.Where(i => i.PayerId == ownerId).ExecuteDeleteAsync();
         await db.Depots.Where(d => d.Id == depotId).ExecuteDeleteAsync();
         await db.Users.Where(u => u.Id == ownerId || u.Id == sellerId || u.Id == factoryOwnerId).ExecuteDeleteAsync();
     }
@@ -450,18 +449,6 @@ public sealed class InventoryBatchTests : IAsyncLifetime
     public async Task Depot_factory_batch_settlement_roundtrips_weight_qc_invoice_and_payment_details()
     {
         await using var db = Open();
-        var previousFee = await db.SystemConfigs.AsNoTracking()
-            .Where(x => x.ConfigKey == "PLATFORM_FEE_PERCENTAGE")
-            .Select(x => x.ConfigValue)
-            .SingleOrDefaultAsync();
-        var feeConfig = await db.SystemConfigs.SingleOrDefaultAsync(x => x.ConfigKey == "PLATFORM_FEE_PERCENTAGE");
-        if (feeConfig is null)
-            db.SystemConfigs.Add(new SystemConfig { ConfigKey = "PLATFORM_FEE_PERCENTAGE", ConfigValue = "5.00" });
-        else
-            feeConfig.ConfigValue = "5.00";
-        await db.SaveChangesAsync();
-        try
-        {
         db.Users.Add(new User { Id = factoryOwnerId, Email = $"roundtrip-{factoryOwnerId}@test.invalid", Role = "FACTORY", FullName = "Nhà máy thử" });
         var factory = new Factory { OwnerId = factoryOwnerId, Name = "Nhà máy thử", Address = "Đà Nẵng", MinimumPurityPercent = 80, AcceptedMaterialsCsv = "PET" };
         db.Factories.Add(factory);
@@ -503,10 +490,7 @@ public sealed class InventoryBatchTests : IAsyncLifetime
         Assert.Equal(720000m, settled.Data!.TotalAmount);
         Assert.Equal(0m, settled.Data.VatAmount);
         Assert.Equal(720000m, settled.Data.InvoiceTotalAmount);
-        Assert.Equal(0m, settled.Data.FeeAmount);
         Assert.Equal(720000m, settled.Data.NetPayableAmount);
-        Assert.Equal(720000m, settled.Data.BuyerTotalAmount);
-        Assert.Equal(Retrack.API.Services.Shared.PlatformFees.BuyerSeparate, settled.Data.FeePolicy);
         Assert.Equal("SETTLEMENT_PENDING", settled.Data.Status);
         Assert.Null((await orders.GetAsync(factoryOwnerId, first.Id, default)).Data!.SettledAt);
         Assert.False(await db.PlatformTransactions.AnyAsync(x => x.SourceId == first.Id));
@@ -546,7 +530,6 @@ public sealed class InventoryBatchTests : IAsyncLifetime
         Assert.Equal(0m, detail.Settlement.VatPercentage);
         Assert.Equal(settled.Data.VatAmount, detail.Settlement.VatAmount);
         Assert.Equal(settled.Data.InvoiceTotalAmount, detail.Settlement.InvoiceTotalAmount);
-        Assert.Equal(settled.Data.FeeAmount, detail.Settlement.FeeAmount);
         Assert.Equal(settled.Data.NetPayableAmount, detail.Settlement.NetAmount);
         Assert.Equal("SIM-FACTORY-001", detail.Settlement.PaymentReference);
 
@@ -572,7 +555,7 @@ public sealed class InventoryBatchTests : IAsyncLifetime
         var platformTransaction = Assert.Single(await db.PlatformTransactions.Where(x => x.SourceType == "BATCH_ORDER" && x.SourceId == first.Id).ToListAsync());
         Assert.Equal(factoryOwnerId, platformTransaction.PayerId);
         Assert.Equal(720000m, platformTransaction.TransactionAmount);
-        Assert.Equal(0m, platformTransaction.FeePercentage);
+        Assert.Equal(0m, platformTransaction.FeeAmount);
         var history = await db.BatchWorkflowEvents.Where(x => x.BatchId == first.Id).OrderBy(x => x.CreatedAt).Select(x => x.Action).ToListAsync();
         Assert.Equal(new[] { "QC_ACCEPTED", "PRICE_PROPOSED", "PRICE_ACCEPTED", "PAYMENT_REPORTED", "PAYMENT_CONFIRMED" }, history);
         db.ChangeTracker.Clear();
@@ -597,11 +580,9 @@ public sealed class InventoryBatchTests : IAsyncLifetime
         Assert.Equal(Retrack.API.Services.Shared.ServiceOutcome.Success, (await orders.ReceiveAsync(factoryOwnerId, nextBatch.Id, default)).Outcome);
         Assert.Equal(Retrack.API.Services.Shared.ServiceOutcome.Success, (await qc.WeighAsync(factoryOwnerId, nextBatch.Id, new() { GrossWeightKg = 45, TareWeightKg = 5, TicketNumber = "VE-TEST-002" }, default)).Outcome);
         Assert.Equal(Retrack.API.Services.Shared.ServiceOutcome.Success, (await qc.QualityAsync(factoryOwnerId, nextBatch.Id, new() { Accept = true, PurityPercent = 95, Grade = "A" }, default)).Outcome);
-        await db.SystemConfigs.Where(x => x.ConfigKey == "PLATFORM_FEE_PERCENTAGE").ExecuteUpdateAsync(x => x.SetProperty(p => p.ConfigValue, "7.00"));
         var secondSettlement = await orders.SettleAsync(factoryOwnerId, nextBatch.Id, new() { AgreedPricePerKg = 12000 }, default);
         Assert.Equal("SETTLEMENT_PENDING", secondSettlement.Data!.Status);
-        Assert.Equal(0m, secondSettlement.Data!.FeePercentage);
-        Assert.Equal(0m, (await db.PlatformTransactions.SingleAsync(x => x.SourceId == first.Id)).FeePercentage);
+        Assert.Equal(0m, (await db.PlatformTransactions.SingleAsync(x => x.SourceId == first.Id)).FeeAmount);
         Assert.Equal("SETTLEMENT_PENDING", (await orders.GetAsync(factoryOwnerId, nextBatch.Id, default)).Data!.Status);
         Assert.False(await db.PlatformTransactions.AnyAsync(x => x.SourceId == nextBatch.Id));
         Assert.Equal(Retrack.API.Services.Shared.ServiceOutcome.Success, (await orders.InvoiceAsync(factoryOwnerId, nextBatch.Id,
@@ -613,24 +594,8 @@ public sealed class InventoryBatchTests : IAsyncLifetime
         Assert.Equal("PAYMENT_REPORTED", reported.Data!.Status);
         Assert.False(await db.PlatformTransactions.AnyAsync(x => x.SourceId == nextBatch.Id));
         await Batches(db).ConfirmPaymentAsync(ownerId, depotId, nextBatch.Id, secondSettlement.Data.NetPayableAmount, "ACTUAL-TRANSFER-002");
-        var secondFee = Assert.Single(await db.PlatformTransactions.Where(x => x.SourceId == nextBatch.Id).ToListAsync());
-        Assert.Equal(0m, secondFee.FeePercentage);
-        Assert.Equal(0m, secondFee.FeeAmount);
-        }
-        finally
-        {
-        db.ChangeTracker.Clear();
-        feeConfig = await db.SystemConfigs.SingleOrDefaultAsync(x => x.ConfigKey == "PLATFORM_FEE_PERCENTAGE");
-        if (previousFee is null)
-        {
-            if (feeConfig is not null) db.SystemConfigs.Remove(feeConfig);
-        }
-        else if (feeConfig is not null)
-        {
-            feeConfig.ConfigValue = previousFee;
-        }
-        await db.SaveChangesAsync();
-        }
+        var secondLine = Assert.Single(await db.PlatformTransactions.Where(x => x.SourceId == nextBatch.Id).ToListAsync());
+        Assert.Equal(0m, secondLine.FeeAmount);
     }
 
     [Fact]
@@ -770,72 +735,6 @@ public sealed class InventoryBatchTests : IAsyncLifetime
         public Task MarkAsReadAsync(Guid notificationId) => Task.CompletedTask;
     }
 
-    [Fact]
-    public async Task Concurrent_invoice_generation_is_unique_and_uses_Vietnam_period_on_Postgres()
-    {
-        Guid sourceId;
-        await using (var db = Open())
-        {
-            sourceId = await db.PickupRequests.Where(p => p.TargetDepotId == depotId).Select(p => p.Id).SingleAsync();
-            db.PlatformTransactions.Add(new PlatformTransaction { SourceType = "PICKUP_REQUEST", SourceId = sourceId,
-                FeeAmount = 123, CreatedAt = new DateTime(1980, 8, 31, 17, 0, 0, DateTimeKind.Utc) });
-            await db.SaveChangesAsync();
-        }
-        try
-        {
-            var results = await Task.WhenAll(Enumerable.Range(0, 2).Select(async _ => {
-                await using var db = Open();
-                var admin = new Retrack.API.Services.AdminService(new Retrack.API.Repositories.UserRepository(db), new Retrack.API.Repositories.MarketPriceRepository(db), new Retrack.API.Repositories.AuditLogRepository(db), new Retrack.API.Repositories.PlatformInvoiceRepository(db), new NoNotifications(), db, new global::Retrack.API.Repositories.DepotStaffRepository(db));
-                return await admin.GenerateMonthlyInvoicesAsync(1980, 9, ownerId);
-            }));
-            Assert.Single(results.SelectMany(x => x), i => i.PayerId == ownerId);
-            await using var verify = Open();
-            var invoice = Assert.Single(await verify.PlatformInvoices.Where(i => i.PayerId == ownerId).ToListAsync());
-            Assert.Equal(123, invoice.TotalFeeAmount);
-        }
-        finally
-        {
-            await using var db = Open();
-            await db.PlatformTransactions.Where(t => t.SourceId == sourceId).ExecuteDeleteAsync();
-            await db.AuditLogs.Where(a => a.UserId == ownerId).ExecuteDeleteAsync();
-        }
-    }
-
-    [Fact]
-    public async Task Depot_reads_admin_invoice_and_submits_proof_for_admin_reconciliation()
-    {
-        await using var db = Open();
-        var invoice = new PlatformInvoice { PayerId = ownerId, PeriodYear = 2026, PeriodMonth = 9, TotalFeeAmount = 5000 };
-        db.PlatformInvoices.Add(invoice);
-        await db.SaveChangesAsync();
-        try
-        {
-            var service = new DepotReportService(new Retrack.API.Repositories.DepotUnitOfWork(db), new Retrack.API.Repositories.DepotReportRepository(db), new Retrack.API.Repositories.DepotStaffRepository(db), new DepotService(new Retrack.API.Repositories.DepotOwnerRepository(db), new Retrack.API.Repositories.DepotPaymentReadRepository(db)), new InventoryService(new Retrack.API.Repositories.DepotInventoryRepository(db), new DepotService(new Retrack.API.Repositories.DepotOwnerRepository(db), new Retrack.API.Repositories.DepotPaymentReadRepository(db))));
-            Assert.Equal(invoice.Id, Assert.Single((await service.InvoicesAsync(ownerId, depotId, new())).Items).Id);
-            var proof = new PaymentProofDto { PaymentProofUrl = "https://example.com/local-invoice-test.png" };
-            await service.ConfirmInvoiceAsync(ownerId, depotId, invoice.Id, proof);
-            await service.ConfirmInvoiceAsync(ownerId, depotId, invoice.Id, proof);
-            Assert.Equal("SUBMITTED", (await db.PlatformInvoices.AsNoTracking().SingleAsync(i => i.Id == invoice.Id)).Status);
-            Assert.Equal(5000, (await service.FeeSummaryAsync(ownerId, depotId, new())).SubmittedInvoiceAmount);
-            await Assert.ThrowsAsync<DepotForbiddenException>(() => service.ConfirmInvoiceAsync(sellerId, depotId, invoice.Id, proof));
-            var admin = new Retrack.API.Services.AdminService(new Retrack.API.Repositories.UserRepository(db), new Retrack.API.Repositories.MarketPriceRepository(db), new Retrack.API.Repositories.AuditLogRepository(db), new Retrack.API.Repositories.PlatformInvoiceRepository(db), new Retrack.API.Services.Shared.NotificationService(new Retrack.API.Repositories.NotificationRepository(db)), db, new global::Retrack.API.Repositories.DepotStaffRepository(db));
-            var paid = await admin.MarkInvoicePaidAsync(invoice.Id, ownerId);
-            var persistedPaidAt = await db.PlatformInvoices.AsNoTracking().Where(i => i.Id == invoice.Id).Select(i => i.PaidAt).SingleAsync();
-            var repeated = await admin.MarkInvoicePaidAsync(invoice.Id, ownerId);
-            Assert.NotNull(paid.PaidAt);
-            Assert.Equal(persistedPaidAt, repeated.PaidAt);
-            var displayed = Assert.Single((await service.InvoicesAsync(ownerId, depotId, new())).Items);
-            Assert.Equal("PAID", displayed.Status);
-            Assert.Equal(proof.PaymentProofUrl, displayed.PaymentProofUrl);
-            Assert.Equal(0, (await service.FeeSummaryAsync(ownerId, depotId, new())).SubmittedInvoiceAmount);
-        }
-        finally
-        {
-            await db.AuditLogs.Where(a => a.UserId == ownerId).ExecuteDeleteAsync();
-            await db.PlatformInvoices.Where(i => i.Id == invoice.Id).ExecuteDeleteAsync();
-        }
-    }
-
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -933,7 +832,7 @@ public sealed class InventoryBatchTests : IAsyncLifetime
         db.InventoryBatches.Add(new InventoryBatch { DepotId = depotId, MaterialType = "PET", DeclaredWeightKg = 10,
             Status = "COMPLETED", NetAmount = 950, SettledAt = date });
         await db.SaveChangesAsync();
-        var service = new DepotReportService(new Retrack.API.Repositories.DepotUnitOfWork(db), new Retrack.API.Repositories.DepotReportRepository(db), new Retrack.API.Repositories.DepotStaffRepository(db), new DepotService(new Retrack.API.Repositories.DepotOwnerRepository(db), new Retrack.API.Repositories.DepotPaymentReadRepository(db)), new InventoryService(new Retrack.API.Repositories.DepotInventoryRepository(db), new DepotService(new Retrack.API.Repositories.DepotOwnerRepository(db), new Retrack.API.Repositories.DepotPaymentReadRepository(db))));
+        var service = new DepotReportService(new Retrack.API.Repositories.DepotReportRepository(db), new Retrack.API.Repositories.DepotStaffRepository(db), new DepotService(new Retrack.API.Repositories.DepotOwnerRepository(db), new Retrack.API.Repositories.DepotPaymentReadRepository(db)), new InventoryService(new Retrack.API.Repositories.DepotInventoryRepository(db), new DepotService(new Retrack.API.Repositories.DepotOwnerRepository(db), new Retrack.API.Repositories.DepotPaymentReadRepository(db))));
         var report = await service.RevenueAsync(ownerId, depotId, new() { From = new(2026, 9, 28), To = new(2026, 9, 28) });
         Assert.Equal(950, report.Revenue);
         Assert.Equal(new DateOnly(2026, 9, 28), Assert.Single(report.Points).Date);
@@ -989,47 +888,13 @@ public sealed class InventoryBatchTests : IAsyncLifetime
         await using var db = Open(); var scope = new DepotService(new Retrack.API.Repositories.DepotOwnerRepository(db), new Retrack.API.Repositories.DepotPaymentReadRepository(db));
         var staff = new DepotStaff { DepotId = depotId, UserId = sellerId, StaffType = "DEPOT_EMPLOYEE" };
         db.DepotStaffs.Add(staff); await db.SaveChangesAsync();
-        var service = new DepotReportService(new Retrack.API.Repositories.DepotUnitOfWork(db), new Retrack.API.Repositories.DepotReportRepository(db), new Retrack.API.Repositories.DepotStaffRepository(db), scope, new InventoryService(new Retrack.API.Repositories.DepotInventoryRepository(db), scope));
+        var service = new DepotReportService(new Retrack.API.Repositories.DepotReportRepository(db), new Retrack.API.Repositories.DepotStaffRepository(db), scope, new InventoryService(new Retrack.API.Repositories.DepotInventoryRepository(db), scope));
         Assert.Equal(100, (await service.DashboardAsync(ownerId, depotId)).AvailableKg);
         Assert.Equal(0, (await service.RevenueAsync(ownerId, depotId, new())).Revenue);
         Assert.Single((await service.PerformanceAsync(ownerId, depotId, new(), new())).Items);
         Assert.Empty((await service.HistoryAsync(ownerId, depotId, staff.Id, new(), new())).Items);
-        Assert.Empty((await service.FeesAsync(ownerId, depotId, new(), new())).Items);
         await Assert.ThrowsAsync<DepotForbiddenException>(() => service.DashboardAsync(sellerId, depotId));
         await Assert.ThrowsAsync<ArgumentException>(() => service.RevenueAsync(ownerId, depotId, new() { From = new(2026, 2, 1), To = new(2026, 1, 1) }));
-    }
-    [Fact] public async Task Invoice_confirmation_waits_for_admin_and_is_idempotent()
-    {
-        await using var db = Open(); var scope = new DepotService(new Retrack.API.Repositories.DepotOwnerRepository(db), new Retrack.API.Repositories.DepotPaymentReadRepository(db));
-        var invoice = new PlatformInvoice { PayerId = ownerId, PeriodYear = 2026, PeriodMonth = 8, TotalFeeAmount = 100 };
-        db.PlatformInvoices.Add(invoice); await db.SaveChangesAsync();
-        var service = new DepotReportService(new Retrack.API.Repositories.DepotUnitOfWork(db), new Retrack.API.Repositories.DepotReportRepository(db), new Retrack.API.Repositories.DepotStaffRepository(db), scope, new InventoryService(new Retrack.API.Repositories.DepotInventoryRepository(db), scope));
-        await service.ConfirmInvoiceAsync(ownerId, depotId, invoice.Id, new() { PaymentProofUrl = "https://example.com/test.png" });
-        await service.ConfirmInvoiceAsync(ownerId, depotId, invoice.Id, new() { PaymentProofUrl = "https://example.com/test.png" });
-        Assert.Equal("SUBMITTED", (await db.PlatformInvoices.FindAsync(invoice.Id))!.Status);
-        Assert.Equal(100, (await service.FeeSummaryAsync(ownerId, depotId, new())).SubmittedInvoiceAmount);
-        Assert.Single((await service.InvoicesAsync(ownerId, depotId, new())).Items);
-        await Assert.ThrowsAsync<DepotConflictException>(() => service.ConfirmInvoiceAsync(ownerId, depotId, invoice.Id, new() { PaymentProofUrl = "https://example.com/other.png" }));
-    }
-
-    [Fact] public async Task Payos_simulation_submits_a_clearly_fake_receipt_and_never_marks_invoice_paid()
-    {
-        await using var db = Open(); var scope = new DepotService(new Retrack.API.Repositories.DepotOwnerRepository(db), new Retrack.API.Repositories.DepotPaymentReadRepository(db));
-        var invoice = new PlatformInvoice { PayerId = ownerId, PeriodYear = 2026, PeriodMonth = 9, TotalFeeAmount = 250 };
-        db.PlatformInvoices.Add(invoice); await db.SaveChangesAsync();
-        var service = new DepotReportService(new Retrack.API.Repositories.DepotUnitOfWork(db), new Retrack.API.Repositories.DepotReportRepository(db), new Retrack.API.Repositories.DepotStaffRepository(db), scope, new InventoryService(new Retrack.API.Repositories.DepotInventoryRepository(db), scope));
-
-        await service.SimulatePaymentAsync(ownerId, depotId, invoice.Id);
-        await service.SimulatePaymentAsync(ownerId, depotId, invoice.Id);
-
-        var saved = await db.PlatformInvoices.AsNoTracking().SingleAsync(i => i.Id == invoice.Id);
-        Assert.Equal("SUBMITTED", saved.Status);
-        Assert.StartsWith("https://payos-mock.invalid/", saved.PaymentProofUrl);
-        Assert.Contains("SIM-PAYOS-", saved.PaymentProofUrl);
-        Assert.Null(saved.PaidAt);
-        Assert.NotNull(saved.SubmittedAt);
-        Assert.Equal(250, (await service.FeeSummaryAsync(ownerId, depotId, new())).SubmittedInvoiceAmount);
-        await Assert.ThrowsAsync<DepotForbiddenException>(() => service.SimulatePaymentAsync(sellerId, depotId, invoice.Id));
     }
     [Fact] public async Task Concurrent_exports_cannot_reserve_more_than_available_stock()
     {

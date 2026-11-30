@@ -168,49 +168,6 @@ namespace Retrack.API.Repositories
         }
     }
 
-    public class PlatformInvoiceRepository : IPlatformInvoiceRepository
-    {
-        private readonly AppDbContext _db;
-
-        public PlatformInvoiceRepository(AppDbContext db) => _db = db;
-
-        public async Task<PlatformInvoice?> GetByIdAsync(Guid id)
-            => await _db.PlatformInvoices.Include(i => i.Payer).FirstOrDefaultAsync(i => i.Id == id);
-
-        public async Task<PlatformInvoice?> GetByPayerAndPeriodAsync(Guid payerId, int year, int month)
-            => await _db.PlatformInvoices.FirstOrDefaultAsync(i => i.PayerId == payerId && i.PeriodYear == year && i.PeriodMonth == month && i.Revision == 0);
-
-        public async Task<(List<PlatformInvoice> Items, int Total)> SearchAsync(string? status, int page, int pageSize)
-        {
-            var query = _db.PlatformInvoices.Include(i => i.Payer).AsQueryable();
-            if (!string.IsNullOrWhiteSpace(status))
-                query = query.Where(i => i.Status == status);
-
-            var total = await query.CountAsync();
-            var items = await query
-                .OrderByDescending(i => i.PeriodYear).ThenByDescending(i => i.PeriodMonth).ThenByDescending(i => i.Revision).ThenBy(i => i.Id)
-                .Skip((page - 1) * pageSize)
-                .Take(pageSize)
-                .ToListAsync();
-
-            return (items, total);
-        }
-
-        public async Task<PlatformInvoice> CreateAsync(PlatformInvoice invoice)
-        {
-            _db.PlatformInvoices.Add(invoice);
-            await _db.SaveChangesAsync();
-            return invoice;
-        }
-
-        public async Task<PlatformInvoice> UpdateAsync(PlatformInvoice invoice)
-        {
-            _db.PlatformInvoices.Update(invoice);
-            await _db.SaveChangesAsync();
-            return invoice;
-        }
-    }
-
     public class PickupRequestRepository : IPickupRequestRepository
     {
         private readonly AppDbContext _db;

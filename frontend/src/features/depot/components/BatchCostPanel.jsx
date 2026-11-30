@@ -40,7 +40,7 @@ export default function BatchCostPanel({ id, quantity }) {
         <p className="text-sm">Tính trên {number(quantity)} kg khai báo của lô. Giá tham khảo không thay đổi giá thỏa thuận hoặc số tiền nhà máy phải trả.</p>
         <label className="block">Biên lợi nhuận mong muốn trên doanh thu (%)<Input type="number" min="0" max="99.99" step="0.01" className={inputClass} value={margin} onChange={e => setMargin(e.target.value)} /></label>
         <label className="block">Khoản khấu trừ doanh thu khác giả định (%)<Input type="number" min="0" max="99.99" step="0.01" className={inputClass} value={fee} onChange={e => setFee(e.target.value)} /></label>
-        <p className="text-sm">Mặc định 0%. Với chính sách Factory chịu phí nền tảng riêng, không nhập phí đó vào ô này. Đây không phải ô khai VAT.</p>
+        <p className="text-sm">Mặc định 0%. Đây không phải ô khai VAT.</p>
         <p aria-live="polite">Giá {Number(margin || 0) > 0 ? 'đạt biên mục tiêu' : 'hòa vốn'} dự kiến: <strong>{suggestion == null ? 'Các tỷ lệ phải không âm và có tổng nhỏ hơn 100%.' : `${money(suggestion)} / kg`}</strong></p>
         <p className="rounded-xl bg-d-surface-accent p-3 text-sm">Công thức: (giá vốn sau đối soát + chi phí giao/bán) ÷ [khối lượng khai báo × (1 − tỷ lệ khấu trừ − biên lợi nhuận)]. Tỷ lệ tính dưới dạng thập phân, ví dụ 10% = 0,1. Giá làm tròn lên đến đồng; chưa gồm khoản chưa ghi và không phải báo giá đã gồm VAT.</p>
       </BatchDetailSection>}

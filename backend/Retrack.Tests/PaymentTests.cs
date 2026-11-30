@@ -99,7 +99,7 @@ public sealed class PaymentTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Owner_payment_persists_proof_status_and_exactly_one_fee()
+    public async Task Owner_payment_persists_proof_status_and_exactly_one_ledger_line()
     {
         var seed = await Seed();
         await using (var db = Open())
@@ -108,12 +108,11 @@ public sealed class PaymentTests : IAsyncLifetime
         var request = await verify.PickupRequests.FindAsync(seed.Request);
         Assert.Equal("PAYMENT_SENT", request!.Status);
         Assert.Equal(Proof, request.PaymentProofUrl);
-        var fee = Assert.Single(await verify.PlatformTransactions.Where(t => t.SourceId == seed.Request).ToListAsync());
-        Assert.Equal("PICKUP_REQUEST", fee.SourceType);
-        Assert.Equal(10m, fee.FeeAmount);
-        Assert.Equal(seed.Owner, fee.PayerId);
-        Assert.Equal(1000m, fee.TransactionAmount);
-        Assert.Equal(1m, fee.FeePercentage);
+        var line = Assert.Single(await verify.PlatformTransactions.Where(t => t.SourceId == seed.Request).ToListAsync());
+        Assert.Equal("PICKUP_REQUEST", line.SourceType);
+        Assert.Equal(0m, line.FeeAmount);
+        Assert.Equal(seed.Owner, line.PayerId);
+        Assert.Equal(1000m, line.TransactionAmount);
         var notice = Assert.Single(await verify.Notifications.Where(n => n.PickupRequestId == seed.Request).ToListAsync());
         Assert.Equal(request.SellerId, notice.UserId);
         Assert.Equal("PAYMENT", notice.Category);

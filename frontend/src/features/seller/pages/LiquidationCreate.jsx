@@ -8,6 +8,7 @@ import { formatCurrency } from '@/lib/utils';
 import VietnamAreaPicker from '@/components/ui/VietnamAreaPicker';
 import StreetAddressSelect from '@/components/ui/StreetAddressSelect';
 import { GOONG_ENABLED } from '@/lib/goongPlaces';
+import { IMAGE_TOO_LARGE_MESSAGE, splitBySize } from '../imageRules';
 
 /*
  * Đăng phiên thanh lý nhiều hạng mục (V2): lịch khảo sát/trả giá/hạn thu gom nhập một lần cho cả phiên;
@@ -91,8 +92,10 @@ export default function LiquidationCreate() {
   });
 
   const handleFiles = async (e) => {
-    const files = Array.from(e.target.files ?? []);
+    const { accepted: files, oversized } = splitBySize(Array.from(e.target.files ?? []));
     e.target.value = '';
+    if (oversized.length) toast.error(IMAGE_TOO_LARGE_MESSAGE);
+    if (!files.length) return;
     if (images.length + files.length > 10) return toast.error('Tối đa 10 ảnh.');
     setUploading(true);
     try {

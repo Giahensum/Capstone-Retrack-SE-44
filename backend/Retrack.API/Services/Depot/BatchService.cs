@@ -120,9 +120,7 @@ public sealed class BatchService(IDepotBatchRepository batches, IDepotUnitOfWork
             TargetFactoryId = isApproved ? dto.TargetFactoryId : null,
             DirectOfferFactoryId = !isApproved && dto.TargetFactoryId.HasValue ? dto.TargetFactoryId : null,
             Status = status, ImageUrls = imageUrls.ToArray(),
-            FeePolicy = Retrack.API.Services.Shared.PlatformFees.BuyerSeparate,
             SettlementWorkflowVersion = 1,
-            FeePercentageSnapshot = Retrack.API.Services.Shared.PlatformFees.Rate(await batches.FeeConfigurationAsync())
         };
         batches.AddBatch(batch);
         if (dto.TargetFactoryId is Guid recipientFactoryId)

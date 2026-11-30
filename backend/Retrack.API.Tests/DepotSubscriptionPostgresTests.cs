@@ -6,7 +6,6 @@ using Retrack.API.DTOs.Depot;
 using Retrack.API.Models;
 using Retrack.API.Repositories;
 using Retrack.API.Services.Depot;
-using Retrack.API.Services.Money;
 using Xunit;
 
 namespace Retrack.API.Tests;
@@ -161,24 +160,6 @@ public sealed class DepotSubscriptionPostgresTests
         await Assert.ThrowsAsync<DbUpdateException>(() => s.ApproveAsync(f.Admin, o.Id, "BANK"));
         await using var check = f.Db(); Assert.Equal("PENDING", (await check.DepotSubscriptionOrders.SingleAsync()).Status); Assert.Empty(await check.DepotSubscriptions.ToListAsync());
     }
-    [PostgresPickupFact]
-    public async Task SubscriptionStopsNewCommissionsAndKeepsExistingMoneyCollectionsRecognized()
-    {
-        await using var f = await Setup(); await using var db = f.Db();
-        db.SystemConfigs.Add(new() { ConfigKey = "money.mode", ConfigValue = "PLATFORM" });
-        db.PayeeCommissions.Add(new() { UserId = f.Owner, Flow = "BATCH", Rate = 9 }); await db.SaveChangesAsync();
-        var config = new MoneyConfigReader(db);
-        Assert.False(await config.UsesPlatformAsync("BATCH", Guid.NewGuid()));
-        Assert.Equal("0", await new DepotBatchRepository(db).FeeConfigurationAsync());
-        Assert.Equal(0, await new PayableLedgerService(db, config, f.Clock).ResolveRateAsync(f.Owner, "BATCH"));
-        var source = Guid.NewGuid();
-        db.MoneyCollections.Add(new() { Id = Guid.NewGuid(), SourceId = source, SourceType = "INVENTORY_BATCH", Flow = "BATCH", PayerId = f.Admin, PayeeId = f.Owner, Amount = 100000, Status = "PENDING" }); await db.SaveChangesAsync();
-        Assert.True(await config.UsesPlatformAsync("BATCH", source));
-        await db.SystemConfigs.Where(x => x.ConfigKey == "money.mode").ExecuteUpdateAsync(x => x.SetProperty(c => c.ConfigValue, "LEGACY"));
-        Assert.True(await config.UsesPlatformAsync("BATCH", source));
-        Assert.False(await config.UsesPlatformAsync("BATCH", Guid.NewGuid()));
-    }
-
     [PostgresPickupFact]
     public async Task AdminCanRequestProofCorrectionWithoutLosingAuditOrGrantingAccess()
     {

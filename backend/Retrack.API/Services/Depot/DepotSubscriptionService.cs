@@ -9,7 +9,6 @@ namespace Retrack.API.Services.Depot;
 public sealed partial class DepotSubscriptionService(IDepotSubscriptionRepository repository, IPayOsClient payos, TimeProvider clock) : IDepotSubscriptionService
 {
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
-    public async Task<bool> IsSubscriptionOnlyAsync() => SubscriptionRules.Enabled(await repository.SettingsAsync());
     public async Task<PublicDepotPlanDto> PublicPlanAsync()
     {
         var settings = await repository.SettingsAsync();

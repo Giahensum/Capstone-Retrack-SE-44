@@ -17,11 +17,10 @@ const screens = [
   ['staff', 'Quản Lý Nhân Sự', 'staff'],
   ['staff/performance', 'Hiệu suất nhân sự', 'reports/staff'],
   ['payments', 'Thanh toán chờ duyệt', 'payments'],
-  ['payments/fees', 'Phí nền tảng', 'reports/fees/summary'],
   ['reports', 'Báo cáo doanh thu', 'reports/revenue'],
 ];
 
-test('10 màn Depot tải dữ liệu thật theo kho đã chọn và giữ sau reload', async ({ page }) => {
+test('9 màn Depot tải dữ liệu thật theo kho đã chọn và giữ sau reload', async ({ page }) => {
   test.skip(!process.env.E2E_DEPOT_EMAIL || !process.env.E2E_DEPOT_PASSWORD || !process.env.E2E_DEPOT_ID,
     'Cần tài khoản Depot và UUID kho test có dữ liệu.');
   test.setTimeout(120_000);

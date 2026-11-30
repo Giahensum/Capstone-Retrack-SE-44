@@ -12,6 +12,15 @@ public sealed class AdminSubscriptionController(IDepotSubscriptionService servic
 {
     private Guid Actor => Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
     [HttpGet("summary")] public async Task<IActionResult> Summary() => Ok(ApiResponse<SubscriptionAdminSummaryDto>.Ok(await service.AdminSummaryAsync(Actor)));
+    [HttpGet("payment-account")]
+    public async Task<IActionResult> GetPaymentAccount([FromServices] Retrack.API.Services.IAdminService admin) =>
+        Ok(ApiResponse<PlatformPaymentAccountDto>.Ok(await admin.GetPaymentAccountAsync()));
+    [HttpPut("payment-account")]
+    public async Task<IActionResult> UpdatePaymentAccount([FromBody] PlatformPaymentAccountDto dto, [FromServices] Retrack.API.Services.IAdminService admin) =>
+        Ok(ApiResponse<PlatformPaymentAccountDto>.Ok(await admin.UpdatePaymentAccountAsync(dto, Actor), "Đã lưu tài khoản nhận tiền gói kho."));
+    [HttpGet("revenue")]
+    public async Task<IActionResult> Revenue([FromServices] Retrack.API.Services.IAdminService admin, DateTime? from = null, DateTime? to = null, string groupBy = "day") =>
+        Ok(ApiResponse<Retrack.API.DTOs.RevenueReportDto>.Ok(await admin.GetRevenueReportAsync(from ?? DateTime.UtcNow.AddMonths(-1), to ?? DateTime.UtcNow, groupBy)));
     [HttpPut("price")] public async Task<IActionResult> Price(SubscriptionPriceDto dto)
     { await service.SetPriceAsync(Actor, dto.MonthlyPrice); return Ok(ApiResponse<string>.Ok("Đã đổi giá cho đơn mua mới; đơn cũ giữ nguyên.")); }
     [HttpGet("orders")] public async Task<IActionResult> Orders(int page = 1, int pageSize = 20, string? status = null) => Ok(ApiResponse<PagedResult<SubscriptionOrderDto>>.Ok(await service.OrdersAsync(Actor, null, page, pageSize, status)));

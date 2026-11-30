@@ -18,10 +18,6 @@ public class FactoryProfileService(AppDbContext db, FactoryAttachmentService? at
         var current = await CurrentFactory(userId, ct);
         var snapshot = await profileReads.GetAsync(current.Id, ct);
         var factory = snapshot.Factory;
-        var feePercentage = decimal.TryParse(snapshot.FeeConfig, System.Globalization.NumberStyles.Number,
-            System.Globalization.CultureInfo.InvariantCulture, out var configuredFee) ? configuredFee : 5m;
-        if (feePercentage is < 0 or > 100) feePercentage = 5m;
-        if (snapshot.IsSubscription) feePercentage = 0;
         return ServiceResult<ProfileResponse>.Success(data: new ProfileResponse
         {
             Id = factory.Id,
@@ -34,7 +30,6 @@ public class FactoryProfileService(AppDbContext db, FactoryAttachmentService? at
             EnvironmentalLicenseUrl = factory.EnvironmentalLicenseUrl,
             CapacityKgPerMonth = factory.CapacityKgPerMonth,
             MinimumPurityPercent = factory.MinimumPurityPercent,
-            PlatformFeePercentage = feePercentage,
             Rating = factory.Rating,
             CreatedAt = factory.CreatedAt,
             AcceptedMaterials = factory.AcceptedMaterialsCsv.Split(',', StringSplitOptions.RemoveEmptyEntries),

@@ -5,9 +5,9 @@
 ## Mô hình dịch vụ trên develop từ 25/11/2026
 
 RETRACK bán gói quản lý cho từng kho Depot; các role khác miễn phí. Giao dịch
-hàng hóa mới do hai bên tự thanh toán, không thu hoa hồng mới. Owner cần mở
+hàng hóa do hai bên tự thanh toán, không thu phí hay hoa hồng. Owner cần mở
 dùng thử hoặc mua/gia hạn cho đúng kho đã xác minh. Kho hết hạn vẫn xem dữ liệu
-và hoàn tất nghĩa vụ đang có. Lịch sử tiền/phí cũ được giữ để đối soát.
+và hoàn tất nghĩa vụ đang có.
 Xem [quy tắc gói và tích hợp các role](docs/goi-quan-ly-depot.md).
 **DB cũ cần nâng schema trước khi chạy backend mới**, theo [db/README.md](db/README.md);
 không chạy lại seed trên DB đã có dữ liệu và không đổi thông tin kết nối local.
@@ -192,11 +192,11 @@ Capstone/
 ### Nhập kho đa nguồn và giá vốn Depot
 
 - Máy mới chạy **một file** `db/bootstrap/retrack-system.sql` trên database rỗng để dựng schema và seed demo. Máy đã có schema: trước backend mới, sao lưu và chạy **riêng khối từ `-- RETRACK_DEPOT_STOCK_V1` đến trước `-- RETRACK_SCHEMA_END`** trong Query Tool của đúng database; không chọn sang phần seed. Khối bổ sung này giữ nguyên đơn thu gom/lô cũ và có thể chạy lại. Ứng dụng không tự migrate.
-- Trong **Quản lý tồn kho**, tab **Phiếu nhập đa nguồn** ghi hàng mua ngoài/tồn đầu kỳ/lô thanh lý mua ngoài phiên giá. Lưu nháp → kiểm tra số thực, giá mua và chi phí → chủ kho duyệt ghi sổ. Không nhập lại đơn thu gom `DONE` vì đã được tính tồn. Phiếu còn nguyên, chưa giữ/xuất/bán có thể đảo toàn bộ với lý do; giữ lịch sử.
+- Trong **Quản lý tồn kho**, tab **Phiếu nhập đa nguồn** ghi hàng mua ngoài/tồn đầu kỳ/lô thanh lý mua ngoài hệ thống. Lưu nháp → kiểm tra số thực, giá mua và chi phí → chủ kho duyệt ghi sổ. Không nhập lại đơn thu gom `DONE` vì đã được tính tồn. Phiếu còn nguyên, chưa giữ/xuất/bán có thể đảo toàn bộ với lý do; giữ lịch sử.
 - Tab **Đồ tái sử dụng** theo cái/bộ, ghi bán ngoài sau giao thực tế và giảm đúng lượng. Nhân viên có API lập/gửi phiếu, chỉ chủ kho được chốt chi phí/ghi sổ/bán. Giao diện mobile nhận hàng cần TV3 tích hợp API mới.
 - Lô xuất mới có snapshot nguồn giá vốn FIFO, chi phí giao/bán và chênh lệch trước thuế trong **Chi tiết lô hàng**. Hàng trộn chỉ truy vết phân bổ chi phí; lô cũ thiếu snapshot/nguồn thiếu giá vốn sẽ hiện chưa đủ dữ liệu. Giá mua pickup cũ chưa bao gồm các chi phí đầu vào khác. Đây là sổ quản trị phục vụ giao dịch, chưa phải phần mềm kế toán thuế.
-- Trang **Báo cáo doanh thu → Giá vốn và chênh lệch** tổng hợp riêng Factory đã quyết toán và đồ cũ đã ghi bán. Chỉ trừ giá vốn phần bán, không trừ toàn bộ lô nhập chưa bán hết; tiền ròng đã trừ phí không bị trừ phí lần nữa. Kỳ theo ngày quyết toán/ngày ghi bán ở Việt Nam; chi phí bổ sung sau kỳ gắn với giao dịch vẫn được cập nhật. Giao dịch thiếu nguồn vốn hoặc tiền ròng không được tự tính thành lãi. Tab quyết toán/thu mua cũ giữ nguyên cơ sở tính. Phần báo cáo không thêm bảng/cột so với module nhập kho đa nguồn.
-- Feature này chưa gồm phiên đấu giá Seller, tin rao đồ cũ công khai, tự điều phối Employee, chuyển đồ cũ thành vật liệu hay xác minh giấy phép. Nguồn lô thanh lý nhập tay không được gắn nhãn đã trúng đấu giá trong app.
+- Trang **Báo cáo doanh thu → Giá vốn và chênh lệch** tổng hợp riêng Factory đã quyết toán và đồ cũ đã ghi bán. Chỉ trừ giá vốn phần bán, không trừ toàn bộ lô nhập chưa bán hết. Kỳ theo ngày quyết toán/ngày ghi bán ở Việt Nam; chi phí bổ sung sau kỳ gắn với giao dịch vẫn được cập nhật. Giao dịch thiếu nguồn vốn hoặc tiền ròng không được tự tính thành lãi. Tab quyết toán/thu mua cũ giữ nguyên cơ sở tính. Phần báo cáo không thêm bảng/cột so với module nhập kho đa nguồn.
+- Phần nhập kho này không gồm tin rao đồ cũ công khai, tự điều phối Employee, chuyển đồ cũ thành vật liệu hay xác minh giấy phép. Nguồn lô thanh lý nhập tay không được gắn nhãn đã trúng đấu giá trong app; phiên thanh lý nhiều hạng mục xem [bàn giao](docs/ban-giao-tv2-dau-gia-nhieu-hang-muc.md).
 
 ### 1. Yêu cầu hệ thống
 - **PostgreSQL** (đã kiểm thử local với PostgreSQL 17; dùng database riêng cho phát triển và test)

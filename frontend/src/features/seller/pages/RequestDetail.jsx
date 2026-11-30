@@ -270,11 +270,6 @@ export default function RequestDetail() {
           <div className="px-6 py-4 bg-d-surface-container-low border-t border-d-border-subtle flex justify-between items-center">
             <div>
               <span className="text-sm font-bold text-d-on-surface">Tổng tiền thanh toán</span>
-              {req.platformFeePercentage > 0 && (
-                <p className="text-xs text-d-on-surface-variant mt-0.5">
-                  {req.feePolicy === 'BUYER_SEPARATE_V1' ? `Phí dịch vụ (${req.platformFeePercentage}%) do kho vựa trả riêng; bạn nhận đủ tiền hàng.` : `Đơn cũ: phí dịch vụ ${req.platformFeePercentage}% được khấu trừ theo chính sách đã chốt.`}
-                </p>
-              )}
             </div>
             <span className="text-xl font-bold text-d-primary">
               {formatCurrency(req.netAmount)}

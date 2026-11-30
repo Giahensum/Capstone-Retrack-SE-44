@@ -112,7 +112,7 @@ public sealed partial class EmployeeCollectionService(IEmployeeCollectionReposit
             SubTotal = CollectionValidation.SubTotal(i.WeightKg, i.PricePerKg) }));
         evidence.Revision++;
         pickup.UpdatedAt = DateTime.UtcNow;
-        // Chỉ lưu bản nháp; chưa chốt tiền, phí, trạng thái WEIGHED hoặc tồn kho.
+        // Chỉ lưu bản nháp; chưa chốt tiền, trạng thái WEIGHED hoặc tồn kho.
         await work.SaveAsync(ct);
         var result = await Snapshot(pickup, ct);
         await transaction.CommitAsync(ct);
@@ -123,13 +123,14 @@ public sealed partial class EmployeeCollectionService(IEmployeeCollectionReposit
     {
         var checkIn = await repository.ReadCheckInAsync(pickup.Id, ct);
         var items = await repository.ReadItemsAsync(pickup.Id, ct);
-        var money = Retrack.API.Services.Shared.PlatformFees.Pickup(items.Sum(i => i.SubTotal), pickup.PlatformFeePercentage, pickup.FeePolicy);
+        // Chưa gửi cân thì hiển thị tạm theo bản nháp; đã gửi thì dùng số tiền đã chốt trên đơn.
+        var netAmount = pickup.Status is "SCHEDULED" or "IN_PROGRESS" ? items.Sum(i => i.SubTotal) : pickup.NetAmount;
         return new(pickup.Id, pickup.Status, pickup.Address, pickup.Latitude, pickup.Longitude,
             checkIn == null ? null : new(checkIn.ImageUrl, checkIn.Latitude, checkIn.Longitude,
                 checkIn.AccuracyMeters, checkIn.DistanceMeters, checkIn.CheckedInAt), checkIn?.Revision ?? 0,
             pickup.Status == "IN_PROGRESS" && checkIn != null, items, items.Sum(i => i.WeightKg), items.Sum(i => i.SubTotal),
             new(CollectionValidation.RadiusMeters, CollectionValidation.MaxAccuracyMeters, CollectionValidation.MaxLocationAgeSeconds),
-            pickup.PlatformFeePercentage, money.Fee, money.SellerReceives, pickup.FeePolicy, money.BuyerTotal);
+            netAmount);
     }
 
     public async Task<IReadOnlyList<MaterialReferenceDto>> MaterialsAsync(Guid userId, CancellationToken ct)

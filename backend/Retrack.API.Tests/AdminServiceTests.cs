@@ -17,7 +17,7 @@ public class AdminServiceTests
     private static AppDbContext NewDb() => new(new DbContextOptionsBuilder<AppDbContext>()
         .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
 
-    private static AdminService NewService(AppDbContext db) => new(new UserRepository(db), new MarketPriceRepository(db), new AuditLogRepository(db), new PlatformInvoiceRepository(db), new Retrack.API.Services.Shared.NotificationService(new Retrack.API.Repositories.NotificationRepository(db)), db, new global::Retrack.API.Repositories.DepotStaffRepository(db));
+    private static AdminService NewService(AppDbContext db) => new(new UserRepository(db), new MarketPriceRepository(db), new AuditLogRepository(db), db, new global::Retrack.API.Repositories.DepotStaffRepository(db));
 
     private static DateTime Utc(int year, int month, int day) => new(year, month, day, 12, 0, 0, DateTimeKind.Utc);
 
@@ -58,8 +58,10 @@ public class AdminServiceTests
         Source = "Test"
     };
 
-    private static PlatformTransaction Tx(DateTime at, decimal fee, Guid sourceId, string sourceType = "PICKUP_REQUEST")
-        => new() { SourceType = sourceType, SourceId = sourceId, FeeAmount = fee, CreatedAt = at };
+    // Doanh thu nền tảng chỉ đến từ đơn gói quản lý kho đã thanh toán.
+    private static DepotSubscriptionOrder Paid(DateTime at, decimal amount)
+        => new() { Id = Guid.NewGuid(), DepotId = Guid.NewGuid(), PayerId = Guid.NewGuid(), OrderCode = Random.Shared.NextInt64(1, long.MaxValue),
+            Amount = amount, Status = "PAID", PaidAt = at, CreatedAt = at };
 
     // ── Bảng giá thị trường: enum ↔ string ────────────────────────
 
@@ -152,10 +154,10 @@ public class AdminServiceTests
     public async Task RevenueReportGroupsByIsoWeek()
     {
         await using var db = NewDb();
-        db.PlatformTransactions.AddRange(
-            Tx(Utc(2026, 1, 1), 100m, Guid.NewGuid()),   // thứ Năm — ISO 2026-W01
-            Tx(Utc(2026, 1, 2), 50m, Guid.NewGuid()),    // thứ Sáu — cùng tuần
-            Tx(Utc(2026, 1, 8), 25m, Guid.NewGuid()));   // thứ Năm — ISO 2026-W02
+        db.DepotSubscriptionOrders.AddRange(
+            Paid(Utc(2026, 1, 1), 100m),   // thứ Năm — ISO 2026-W01
+            Paid(Utc(2026, 1, 2), 50m),    // thứ Sáu — cùng tuần
+            Paid(Utc(2026, 1, 8), 25m));   // thứ Năm — ISO 2026-W02
         await db.SaveChangesAsync();
         var service = NewService(db);
 
@@ -175,7 +177,7 @@ public class AdminServiceTests
     public async Task RevenueReportLabelsPeriodPerGrouping(string? groupBy, string expectedLabel)
     {
         await using var db = NewDb();
-        db.PlatformTransactions.Add(Tx(Utc(2026, 1, 8), 40m, Guid.NewGuid()));
+        db.DepotSubscriptionOrders.Add(Paid(Utc(2026, 1, 8), 40m));
         await db.SaveChangesAsync();
         var service = NewService(db);
 
@@ -326,148 +328,5 @@ public class AdminServiceTests
         var dto = new CreateUserDto { Email = "x@retrack.vn", Password = "Pass@123", FullName = "X", Phone = "0900000000", Role = "SUPER_ADMIN" };
 
         await Assert.ThrowsAsync<ArgumentException>(() => service.CreateUserAsync(dto, Guid.NewGuid()));
-    }
-
-    // ── Cấu hình phí ──────────────────────────────────────────────
-
-    [Theory]
-    [InlineData("-0.5")]
-    [InlineData("100.5")]
-    [InlineData("101")]
-    public async Task UpdateFeeConfigRejectsPercentageOutsideZeroToHundred(string percentage)
-    {
-        await using var db = NewDb();
-        var service = NewService(db);
-        var value = decimal.Parse(percentage, CultureInfo.InvariantCulture);
-
-        await Assert.ThrowsAsync<ArgumentException>(
-            () => service.UpdateFeeConfigAsync(new UpdateFeeConfigDto { PlatformFeePercentage = value }, Guid.NewGuid()));
-    }
-
-    [Fact]
-    public async Task UpdateFeeConfigPersistsInvariantDecimalAndIsReadBack()
-    {
-        await using var db = NewDb();
-        var service = NewService(db);
-
-        await service.UpdateFeeConfigAsync(new UpdateFeeConfigDto { PlatformFeePercentage = 2.5m }, Guid.NewGuid());
-
-        var stored = await db.SystemConfigs.SingleAsync(c => c.ConfigKey == "PLATFORM_FEE_PERCENTAGE");
-        Assert.Equal(2.5m, decimal.Parse(stored.ConfigValue, CultureInfo.InvariantCulture));
-        Assert.DoesNotContain(",", stored.ConfigValue);
-        Assert.Equal(2.5m, (await service.GetFeeConfigAsync()).PlatformFeePercentage);
-    }
-
-    [Fact]
-    public async Task GetFeeConfigFallsBackToOnePercentWhenUnset()
-    {
-        await using var db = NewDb();
-
-        Assert.Equal(5.00m, (await NewService(db).GetFeeConfigAsync()).PlatformFeePercentage);
-    }
-
-    // ── Hóa đơn phí nền tảng ──────────────────────────────────────
-
-    [Fact]
-    public async Task Invoice_month_uses_Vietnam_midnight_boundaries()
-    {
-        await using var db = NewDb();
-        var owner = new User { Role = "DEPOT_OWNER" };
-        var pickup = new PickupRequest { Seller = new User { Role = "SELLER" }, TargetDepot = new Depot { Owner = owner } };
-        db.PickupRequests.Add(pickup);
-        await db.SaveChangesAsync();
-        db.PlatformTransactions.AddRange(
-            Tx(new DateTime(2026, 8, 31, 16, 59, 59, DateTimeKind.Utc), 1, pickup.Id),
-            Tx(new DateTime(2026, 8, 31, 17, 0, 0, DateTimeKind.Utc), 10, pickup.Id),
-            Tx(new DateTime(2026, 9, 30, 16, 59, 59, DateTimeKind.Utc), 100, pickup.Id),
-            Tx(new DateTime(2026, 9, 30, 17, 0, 0, DateTimeKind.Utc), 1000, pickup.Id));
-        await db.SaveChangesAsync();
-        Assert.Equal(110, Assert.Single(await NewService(db).GenerateMonthlyInvoicesAsync(2026, 9, Guid.NewGuid())).TotalFeeAmount);
-    }
-
-    [Fact]
-    public async Task GenerateMonthlyInvoicesAggregatesPerDepotOwnerAndSkipsExistingPeriod()
-    {
-        await using var db = NewDb();
-        var depotOwner = new User { Email = "depot@retrack.vn", Role = "DEPOT_OWNER", FullName = "Chủ kho" };
-        var seller = new User { Email = "seller@retrack.vn", Role = "SELLER" };
-        var depot = new Depot { Owner = depotOwner, Name = "Kho A", Address = "HCM" };
-        var first = new PickupRequest { Seller = seller, TargetDepot = depot, Address = "A" };
-        var second = new PickupRequest { Seller = seller, TargetDepot = depot, Address = "B" };
-        db.PickupRequests.AddRange(first, second);
-        await db.SaveChangesAsync();
-
-        db.PlatformTransactions.AddRange(
-            Tx(Utc(2026, 1, 10), 30_000m, first.Id),
-            Tx(Utc(2026, 1, 20), 20_000m, second.Id),
-            Tx(Utc(2026, 2, 5), 99_000m, first.Id));   // ngoài kỳ, không được tính
-        await db.SaveChangesAsync();
-        var service = NewService(db);
-
-        var created = await service.GenerateMonthlyInvoicesAsync(2026, 1, Guid.NewGuid());
-
-        var invoice = Assert.Single(created);
-        Assert.Equal(depotOwner.Id, invoice.PayerId);
-        Assert.Equal(50_000m, invoice.TotalFeeAmount);
-        Assert.Equal("PENDING", invoice.Status);
-        Assert.Equal("Chủ kho", invoice.PayerName);
-        Assert.Single(await db.Notifications.Where(n => n.UserId == depotOwner.Id).ToListAsync());
-
-        // Chạy lại cùng kỳ không được tạo hóa đơn trùng
-        Assert.Empty(await service.GenerateMonthlyInvoicesAsync(2026, 1, Guid.NewGuid()));
-        Assert.Single(await db.PlatformInvoices.ToListAsync());
-    }
-
-    [Fact]
-    public async Task MarkInvoicePaidStampsPaidAtAndLogs()
-    {
-        await using var db = NewDb();
-        var payer = new User { Email = "p@retrack.vn", Role = "FACTORY", FullName = "Nhà máy" };
-        var invoice = new PlatformInvoice { Payer = payer, PeriodYear = 2026, PeriodMonth = 1, TotalFeeAmount = 10_000m };
-        db.PlatformInvoices.Add(invoice);
-        await db.SaveChangesAsync();
-        var service = NewService(db);
-
-        var result = await service.MarkInvoicePaidAsync(invoice.Id, Guid.NewGuid());
-
-        Assert.Equal("PAID", result.Status);
-        Assert.NotNull(result.PaidAt);
-        Assert.Equal("Nhà máy", result.PayerName);
-        Assert.Contains(await db.AuditLogs.ToListAsync(), a => a.Action == "MARK_PAID");
-        Assert.Single(await db.Notifications.Where(x => x.UserId == payer.Id && x.TargetType == "FEES").ToListAsync());
-        await service.MarkInvoicePaidAsync(invoice.Id, Guid.NewGuid());
-        Assert.Single(await db.Notifications.Where(x => x.UserId == payer.Id && x.TargetType == "FEES").ToListAsync());
-    }
-
-    [Fact]
-    public async Task ResendInvoiceReminderNotifiesPayer()
-    {
-        await using var db = NewDb();
-        var payer = new User { Email = "p@retrack.vn", Role = "DEPOT_OWNER" };
-        var invoice = new PlatformInvoice { Payer = payer, PeriodYear = 2026, PeriodMonth = 1, TotalFeeAmount = 10_000m };
-        db.PlatformInvoices.Add(invoice);
-        await db.SaveChangesAsync();
-        var service = NewService(db);
-
-        await service.ResendInvoiceReminderAsync(invoice.Id);
-
-        Assert.Single(await db.Notifications.Where(n => n.UserId == payer.Id).ToListAsync());
-    }
-
-    [Fact]
-    public async Task GetTransactionsLeavesPayerNameNullWhenPickupHasNoTargetDepot()
-    {
-        await using var db = NewDb();
-        var seller = new User { Email = "seller@retrack.vn", Role = "SELLER" };
-        var orphan = new PickupRequest { Seller = seller, Address = "A" }; // không có kho vựa đích
-        db.PickupRequests.Add(orphan);
-        await db.SaveChangesAsync();
-        db.PlatformTransactions.Add(Tx(Utc(2026, 1, 10), 5_000m, orphan.Id));
-        await db.SaveChangesAsync();
-        var service = NewService(db);
-
-        var page = await service.GetTransactionsAsync(null, null, null, 1, 20);
-
-        Assert.Null(Assert.Single(page.Items).PayerName);
     }
 }

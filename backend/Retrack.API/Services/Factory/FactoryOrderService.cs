@@ -112,10 +112,9 @@ public class FactoryOrderService(AppDbContext db, FactoryAttachmentService? atta
                 Id = batch.Id, Status = FactoryOrderMapper.Status(batch), TotalAmount = batch.GrossAmount ?? 0,
                 PriceIncludesVat = batch.PriceIncludesVat, VatTreatment = batch.VatTreatment ?? "NOT_APPLICABLE",
                 VatPercentage = batch.VatPercentage ?? 0, VatAmount = batch.VatAmount ?? 0,
-                InvoiceTotalAmount = batch.InvoiceTotalAmount ?? 0, FeeAmount = batch.PlatformFeeAmount ?? 0,
+                InvoiceTotalAmount = batch.InvoiceTotalAmount ?? 0,
                 NetPayableAmount = batch.NetAmount ?? 0, PaymentReference = batch.PaymentReference,
-                SettledAt = batch.SettledAt, FeePercentage = existing!.FeePercentage ?? 0,
-                FeePolicy = batch.FeePolicy, BuyerTotalAmount = (batch.NetAmount ?? 0) + (batch.PlatformFeeAmount ?? 0)
+                SettledAt = batch.SettledAt
             }, message: "Đơn hàng đã được quyết toán; trả lại kết quả đã lưu.");
         }
         var qc = batch.QualityCheck;
@@ -132,19 +131,15 @@ public class FactoryOrderService(AppDbContext db, FactoryAttachmentService? atta
             return ServiceResult<OrderSettlementResponse>.Invalid("Chưa có chứng từ chuyển khoản; hãy gửi ở bước xác nhận đã chuyển tiền.");
         var vatTreatment = request.VatTreatment.Trim().ToUpperInvariant();
         if (vatTreatment != "NOT_CALCULATED" || request.VatPercentage != 0 || request.PriceIncludesVat)
-            return ServiceResult<OrderSettlementResponse>.Invalid("Quyết toán Factory hiện chỉ ghi nhận khối lượng nhân đơn giá, không cộng VAT hoặc phí nền tảng.");
+            return ServiceResult<OrderSettlementResponse>.Invalid("Quyết toán Factory hiện chỉ ghi nhận khối lượng nhân đơn giá, không cộng VAT.");
         if (request.InvoiceDate > DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7)))
             return ServiceResult<OrderSettlementResponse>.Invalid("Ngày hóa đơn không được ở tương lai.");
-        // Lô quyết toán từ phiên bản này chỉ ghi nhận tiền hàng; dữ liệu lô cũ giữ nguyên.
-        var feePercent = 0m;
         var quotedTotal = decimal.Round(qc.ActualWeightKg * request.AgreedPricePerKg, 0, MidpointRounding.AwayFromZero);
         var total = quotedTotal;
         var invoiceTotal = quotedTotal;
         var vat = invoiceTotal - total;
         if (invoiceTotal > 1_000_000_000_000m)
             return ServiceResult<OrderSettlementResponse>.Invalid("Tổng giá trị lô tối đa 1.000 tỷ đồng. Hãy kiểm tra lại đơn giá và khối lượng.");
-        var money = PlatformFees.Settlement(total, invoiceTotal, feePercent, batch.FeePolicy);
-        var fee = money.Fee;
         qc.AgreedPricePerKg = request.AgreedPricePerKg;
         qc.GrossAmount = total;
         qc.VatTreatment = vatTreatment;
@@ -156,9 +151,7 @@ public class FactoryOrderService(AppDbContext db, FactoryAttachmentService? atta
         qc.InvoiceDate = request.InvoiceDate;
         qc.SellerTaxCode = request.SellerTaxCode?.Trim();
         qc.VatLegalBasis = request.VatLegalBasis?.Trim();
-        qc.PlatformFeePercentage = feePercent;
-        qc.PlatformFeeAmount = fee;
-        qc.NetAmount = money.SellerReceives;
+        qc.NetAmount = invoiceTotal;
         qc.PaymentProofUrl = request.PaymentProofUrl?.Trim();
         batch.AgreedPricePerKg = request.AgreedPricePerKg;
         batch.GrossAmount = total;
@@ -167,8 +160,7 @@ public class FactoryOrderService(AppDbContext db, FactoryAttachmentService? atta
         batch.VatAmount = vat;
         batch.InvoiceTotalAmount = invoiceTotal;
         batch.PriceIncludesVat = request.PriceIncludesVat;
-        batch.PlatformFeeAmount = fee;
-        batch.NetAmount = money.SellerReceives;
+        batch.NetAmount = invoiceTotal;
         batch.QualityCheck = qc;
         batch.PaymentReference = request.PaymentReference?.Trim();
         var from = batch.Status;
@@ -185,9 +177,6 @@ public class FactoryOrderService(AppDbContext db, FactoryAttachmentService? atta
     public async Task<ServiceResult<OrderResponse>> ReportPaymentAsync(Guid userId, Guid id, BatchPaymentProofRequest request, CancellationToken ct)
     {
         var factory = await CurrentFactory(userId, ct);
-        // PLATFORM (money.mode): Factory trả tiền cho lô qua PayOS vào sàn, không nộp chứng từ chuyển khoản tay. LEGACY: không đổi.
-        if (await new Retrack.API.Services.Money.MoneyConfigReader(Db).UsesPlatformAsync("BATCH", id, ct))
-            return ServiceResult<OrderResponse>.Conflict("Thanh toán qua sàn đang bật: vui lòng thanh toán lô bằng PayOS thay vì tải chứng từ chuyển khoản.");
         var proofUrl = string.IsNullOrWhiteSpace(request.PaymentProofUrl) ? null : request.PaymentProofUrl.Trim();
         if (request.PaymentMethod is not ("BANK_TRANSFER" or "CASH" or "OTHER") || string.IsNullOrWhiteSpace(request.PaymentReference) ||
             request.PaymentMethod == "BANK_TRANSFER" && proofUrl == null || proofUrl != null && attachments is not null && !attachments.IsOwnedUrl(proofUrl, userId))
@@ -255,10 +244,8 @@ public class FactoryOrderService(AppDbContext db, FactoryAttachmentService? atta
     {
         Id = batch.Id, Status = FactoryOrderMapper.Status(batch), TotalAmount = batch.GrossAmount ?? 0, PriceIncludesVat = batch.PriceIncludesVat,
         VatTreatment = batch.VatTreatment ?? "NOT_APPLICABLE", VatPercentage = batch.VatPercentage ?? 0,
-        VatAmount = batch.VatAmount ?? 0, InvoiceTotalAmount = batch.InvoiceTotalAmount ?? 0, FeeAmount = batch.PlatformFeeAmount ?? 0,
-        NetPayableAmount = batch.NetAmount ?? 0, PaymentReference = batch.PaymentReference, SettledAt = batch.SettledAt,
-        FeePercentage = batch.QualityCheck?.PlatformFeePercentage ?? 0, FeePolicy = batch.FeePolicy,
-        BuyerTotalAmount = (batch.NetAmount ?? 0) + (batch.PlatformFeeAmount ?? 0)
+        VatAmount = batch.VatAmount ?? 0, InvoiceTotalAmount = batch.InvoiceTotalAmount ?? 0,
+        NetPayableAmount = batch.NetAmount ?? 0, PaymentReference = batch.PaymentReference, SettledAt = batch.SettledAt
     };
 
 }

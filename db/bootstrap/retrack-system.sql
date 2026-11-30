@@ -816,8 +816,23 @@ CREATE TABLE IF NOT EXISTS liquidation_lots (
     cancel_reason VARCHAR(1000), request_hash VARCHAR(64) NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CHECK (survey_start < survey_end AND survey_end <= bidding_start AND bidding_start < original_end
         AND original_end <= bidding_end AND bidding_end <= original_end + INTERVAL '10 minutes'
-        AND original_end + INTERVAL '10 minutes' < collection_deadline)
+        AND original_end + INTERVAL '10 minutes' <= collection_deadline)
 );
+-- DB tạo trước 28/11/2026 dùng dấu < (từ chối đúng mốc 10 phút): thay ràng buộc cũ, chạy lại nhiều lần vẫn an toàn.
+DO $liquidation_deadline$
+DECLARE old_name text;
+BEGIN
+    FOR old_name IN SELECT conname FROM pg_constraint
+        WHERE conrelid = 'liquidation_lots'::regclass AND contype = 'c'
+          AND pg_get_constraintdef(oid) LIKE '%< collection_deadline%'
+    LOOP
+        EXECUTE format('ALTER TABLE liquidation_lots DROP CONSTRAINT %I', old_name);
+        ALTER TABLE liquidation_lots ADD CONSTRAINT ck_liquidation_lots_schedule CHECK (survey_start < survey_end AND survey_end <= bidding_start
+            AND bidding_start < original_end AND original_end <= bidding_end AND bidding_end <= original_end + INTERVAL '10 minutes'
+            AND original_end + INTERVAL '10 minutes' <= collection_deadline);
+    END LOOP;
+END
+$liquidation_deadline$;
 CREATE INDEX IF NOT EXISTS ix_liquidation_closing ON liquidation_lots(status, bidding_end);
 CREATE INDEX IF NOT EXISTS ix_liquidation_seller ON liquidation_lots(seller_id, created_at DESC);
 CREATE TABLE IF NOT EXISTS liquidation_participations (
@@ -1067,7 +1082,7 @@ ALTER TABLE inventory_batches ADD CONSTRAINT ck_batch_return_receipt CHECK
 -- RETRACK_BATCH_QUALITY_RESOLUTION_V1_END
 
 -- RETRACK_MONEY_V1_BEGIN
--- Thu - chi qua sàn (giai đoạn 1: chỉ nền móng, chưa nối vào luồng hiện có). Xem docs/thiet-ke-thu-chi-qua-san.md.
+-- KHÔNG CÒN DÙNG: thu - chi qua sàn (luồng này đã gỡ khỏi ứng dụng; bảng được giữ để không mất dữ liệu cũ).
 -- Chạy lại nhiều lần an toàn. Tiền VND dùng DECIMAL(18,0).
 -- Quy ước dòng REFUND: gross và commission luôn >= 0 (độ lớn). Khi tính kỳ chi, dòng REFUND bị TRỪ khỏi gross
 -- và commission của nó được CỘNG LẠI (sàn hoàn hoa hồng tương ứng). Mỗi lần hoàn một phần có refund_key riêng.
@@ -1250,7 +1265,7 @@ CREATE INDEX IF NOT EXISTS ix_money_anomalies_open ON money_collection_anomalies
 -- RETRACK_MONEY_V3_END
 
 -- RETRACK_MONEY_V2_BEGIN
--- Thu - chi qua sàn (giai đoạn 3 và 5: engine chi). Chạy lại nhiều lần an toàn. Xem docs/thiet-ke-thu-chi-qua-san.md.
+-- KHÔNG CÒN DÙNG: engine chi qua sàn (luồng này đã gỡ khỏi ứng dụng; bảng được giữ để không mất dữ liệu cũ). Chạy lại nhiều lần an toàn.
 -- Thời điểm đổi tài khoản ngân hàng gần nhất: kỳ chi bị giữ (HELD) trong payout.bank_change_hold_hours sau khi đổi.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS bank_changed_at TIMESTAMPTZ;
 -- Số lần gửi lệnh chi của kỳ: khóa idempotency là code (lần 1) hoặc code-N (lần N, chỉ tăng sau lỗi rõ ràng).

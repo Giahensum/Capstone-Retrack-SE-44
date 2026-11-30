@@ -23,9 +23,9 @@ public record DepotSummaryDto(Guid Id, string Name);
 public record PaymentItemDto(string MaterialType, decimal WeightKg, decimal PricePerKg, decimal SubTotal);
 public record DepotPaymentDto(Guid Id, Guid DepotId, string SellerName, string SellerPhone,
     string? CollectorName, string Address, string Status, decimal GrossAmount,
-    decimal PlatformFeePercentage, decimal PlatformFeeAmount, decimal NetAmount,
+    decimal NetAmount,
     string? PaymentProofUrl, string? CheckinImageUrl, DateTime CreatedAt, List<PaymentItemDto> Items,
-    string FeePolicy = Retrack.API.Services.Shared.PlatformFees.Legacy, decimal BuyerTotalAmount = 0, string? PaymentMethod = null, string? PaymentReference = null);
+    string? PaymentMethod = null, string? PaymentReference = null);
 public record PaymentSummaryDto(int PendingCount, decimal PendingAmount, int SentTodayCount, decimal SentTodayAmount);
 
 public sealed class PaymentProofDto

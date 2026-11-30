@@ -22,7 +22,6 @@ const DepotInventory = lazy(() => import('@/features/depot/Inventory'));
 const DepotBatches = lazy(() => import('@/features/depot/Batches'));
 import DepotPartners from '@/features/depot/Partners';
 import DepotPayments from '@/features/depot/Payments';
-import DepotPlatformFees from '@/features/depot/PlatformFees';
 const DepotRevenueReport = lazy(() => import('@/features/depot/RevenueReport'));
 import DepotStaff from '@/features/depot/Staff';
 import DepotStaffPerformance from '@/features/depot/StaffPerformance';
@@ -33,8 +32,6 @@ const DepotDispatch = lazy(() => import('@/features/depot/dispatch/DispatchPage'
 const DepotBuyingPrices = lazy(() => import('@/features/depot/BuyingPrices'));
 const DepotSubscription = lazy(() => import('@/features/depot/Subscription'));
 import { DepotProvider } from '@/features/depot/DepotContext';
-// Thu nhập & chi trả của người nhận (Seller, Chủ kho, Nhà máy dùng chung một trang)
-const MoneyEarnings = lazy(() => import('@/features/money-payee/EarningsPage'));
 // Employee
 const StaffMobilePage = lazy(() => import('@/features/auth/pages/StaffMobilePage'));
 // Driver
@@ -42,7 +39,6 @@ const StaffMobilePage = lazy(() => import('@/features/auth/pages/StaffMobilePage
 const FactoryDashboard = lazy(() => import('@/features/factory/workspace/FactoryApp'));
 // Admin
 const AdminDashboard = lazy(() => import('@/features/admin/pages/AdminDashboard'));
-const PayReturnPage = lazy(() => import('@/features/money/PayReturnPage'));
 // Loading fallback
 const PageLoader = () => (<div role="status" aria-label="Đang tải" className="flex min-h-screen flex-col items-center justify-center gap-4 bg-d-background">
     <img src="/brand/logo_mark.png" alt="" aria-hidden="true" className="size-12 animate-pulse object-contain"/>
@@ -74,9 +70,7 @@ export function AppRoutes() {
               <Route path="batches" element={<DepotBatches />} />
               <Route path="partners" element={<DepotPartners />} />
               <Route path="payments" element={<DepotPayments />} />
-              <Route path="payments/fees" element={<DepotPlatformFees />} />
               <Route path="subscription" element={<DepotSubscription />} />
-              <Route path="earnings" element={<MoneyEarnings />} />
               <Route path="reports" element={<DepotRevenueReport />} />
               <Route path="staff" element={<DepotStaff />} />
               <Route path="staff/performance" element={<DepotStaffPerformance />} />
@@ -85,7 +79,7 @@ export function AppRoutes() {
               <Route path="notifications" element={<DepotNotifications />} />
               <Route path="dispatch" element={<DepotDispatch />} />
               <Route path="buying-prices" element={<DepotBuyingPrices />} />
-              <Route path="*" element={<Navigate to="dashboard" replace />} />
+              <Route path="*" element={<Navigate to="/depot/dashboard" replace />} />
           </Route>
 
           {/* Depot Employee */}
@@ -106,8 +100,6 @@ export function AppRoutes() {
                 <AdminDashboard />
               </PrivateRoute>}/>
 
-          {/* Kết quả thanh toán PayOS: mọi vai trò đã đăng nhập, không giới hạn vai trò */}
-          <Route path="/pay/return" element={<PrivateRoute><PayReturnPage /></PrivateRoute>}/>
 
           {/* Fallback */}
           <Route path="/unauthorized" element={<main className="flex min-h-screen flex-col items-center justify-center gap-4 bg-d-background p-6 text-center">

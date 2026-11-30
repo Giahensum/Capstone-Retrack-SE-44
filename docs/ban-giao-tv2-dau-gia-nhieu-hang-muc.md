@@ -120,7 +120,7 @@ Bất biến đang dựa vào: chỉ báo bỏ mua và Admin hủy được **tr
 | 404 | Không tìm thấy phiên/thỏa thuận |
 | 409 | Sai trạng thái (chưa nhận tiền, chưa bàn giao, đã có phiếu nhập, có báo bỏ mua, `operationId` dùng lại cho nội dung khác, giá mua khác `Amount`) |
 
-Ngoài ra, khi chọn V2 trong `MoneyCollectionService`, khoản thu hộ số dư bị chặn (V2 không có tiền qua sàn).
+Phiên nhiều hạng mục không có tiền đi qua RETRACK.
 
 ## 6. Kết quả tích hợp phía TV2 — 26/11/2026
 
