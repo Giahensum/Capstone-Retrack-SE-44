@@ -11,6 +11,9 @@ import { StatCard, Badge } from '@/components/ui/kit';
 import SubscriptionRefundForm from '@/features/depot/components/SubscriptionRefundForm';
 import { REFUND_KINDS, REFUND_STATUS, REFUND_TONE, refundKindsFor } from '@/features/depot/subscriptionRefunds';
 import { Dialog, buttonClass, MutationError, Pager, QueryState } from '@/features/depot/components/DepotUI';
+import toast from 'react-hot-toast';
+import { autoTransferDefault, bankStatusMeta, payoutActions, payoutStatusMeta, providerUsable } from '@/features/depot/subscriptionPayout';
+import { OwnerBanksPanel, PayoutSettingsPanel, RefundPayoutBox, usePayoutSettings } from './SubscriptionPayout';
 
 function ReceivingAccount() {
   const q = useQuery({ queryKey: ['admin', 'subscription-account'], queryFn: adminApi.getPaymentAccount });
@@ -58,12 +61,19 @@ function RefundAction({ refund, onClose }) {
   const [reference, setReference] = useState('');
   const [proof, setProof] = useState('');
   const [checked, setChecked] = useState(false);
-  const done = async () => { await client.invalidateQueries({ queryKey: ['admin', 'subscriptions'] }); onClose(); };
-  const decide = useMutation({ mutationFn: (approve) => api.post(`/admin/subscriptions/refunds/${refund.id}/decision`, { approve, amount: approve ? Number(amount) : null, note }), onSuccess: done });
-  const transfer = useMutation({ mutationFn: () => api.post(`/admin/subscriptions/refunds/${refund.id}/transferred`, { reference, proofUrl: proof || null }), onSuccess: done });
+  const [confirmRisk, setConfirmRisk] = useState(false);
+  const settings = usePayoutSettings();
+  const [auto, setAuto] = useState(null);
+  const canAuto = providerUsable(settings.data) && refund.payout?.ownerBankStatus === 'VERIFIED';
+  const autoChosen = canAuto && (auto ?? autoTransferDefault(refund, settings.data));
+  const actions = payoutActions(refund);
+  const done = async (res) => { if (res?.data?.message) toast.success(res.data.message); await client.invalidateQueries({ queryKey: ['admin', 'subscriptions'] }); onClose(); };
+  const decide = useMutation({ mutationFn: (approve) => api.post(`/admin/subscriptions/refunds/${refund.id}/decision`, { approve, amount: approve ? Number(amount) : null, note, autoTransfer: approve && autoChosen }), onSuccess: done });
+  const transfer = useMutation({ mutationFn: () => api.post(`/admin/subscriptions/refunds/${refund.id}/transferred`, { reference, proofUrl: proof || null, confirm: actions.manualNeedsConfirm && confirmRisk }), onSuccess: done });
   const busy = decide.isPending || transfer.isPending;
+  const ownerBank = bankStatusMeta(refund.payout?.ownerBankStatus);
   const safe = (url) => { try { return new URL(url).protocol === 'https:'; } catch { return false; } };
-  return <Dialog title={refund.status === 'REQUESTED' ? 'Xem xét yêu cầu hoàn tiền gói' : 'Ghi nhận đã chuyển tiền hoàn'} busy={busy} onClose={onClose}>
+  return <Dialog title={refund.status === 'REQUESTED' ? 'Xem xét yêu cầu hoàn tiền gói' : 'Chuyển tiền hoàn gói'} busy={busy} onClose={onClose}>
     <div className="space-y-1 text-sm">
       <p>Kho <strong>{refund.depotName}</strong> · đơn #{refund.orderCode} ({formatCurrency(refund.orderAmount)}) · {REFUND_KINDS[refund.kind]}</p>
       <p>Người gửi: {refund.requestedRole === 'ADMIN' ? 'Admin' : 'Chủ kho'} · {formatDate(refund.requestedAt)} · đề nghị <strong>{formatCurrency(refund.requestedAmount)}</strong></p>
@@ -75,19 +85,30 @@ function RefundAction({ refund, onClose }) {
       {refund.kind === 'UNUSED_PERIOD' && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Duyệt sẽ rút kỳ {refund.orderPeriodStart && formatDate(refund.orderPeriodStart)} – {refund.orderPeriodEnd && formatDate(refund.orderPeriodEnd)} khỏi hạn dùng của kho. Các kỳ khác giữ nguyên.</p>}
       <label className="block text-sm">Số tiền duyệt (đ, không vượt số đề nghị)<Input inputMode="numeric" className={inputClass} disabled={busy || refund.kind === 'UNUSED_PERIOD'} value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ''))} /></label>
       <label className="block text-sm">Ghi chú quyết định (gửi cho chủ kho, 5–1000 ký tự)<Textarea rows={3} maxLength={1000} className={inputClass} disabled={busy} value={note} onChange={(e) => setNote(e.target.value)} /></label>
+      <fieldset className="space-y-2 rounded-xl border border-d-border-subtle p-3 text-sm" disabled={busy}>
+        <legend className="px-1 font-semibold">Cách chuyển tiền khi duyệt</legend>
+        <p>Tài khoản chủ kho: <Badge tone={ownerBank.tone}>{ownerBank.label}</Badge>{refund.payout?.ownerAccountMasked && <> {refund.payout.ownerBankName} {refund.payout.ownerAccountMasked}</>}</p>
+        <label className="flex gap-2"><input type="radio" name="refund-transfer" checked={autoChosen} disabled={!canAuto} onChange={() => setAuto(true)} />Duyệt và chuyển tự động tới tài khoản đã duyệt của chủ kho</label>
+        <label className="flex gap-2"><input type="radio" name="refund-transfer" checked={!autoChosen} onChange={() => setAuto(false)} />Duyệt, chuyển tay rồi ghi nhận mã giao dịch</label>
+        {!canAuto && <p className="text-xs text-d-on-surface-variant">{refund.payout?.ownerBankStatus !== 'VERIFIED' ? 'Chủ kho chưa có tài khoản ngân hàng được duyệt nên chưa chuyển tự động được; vẫn có thể duyệt rồi chuyển tay.' : 'Kênh chi chưa dùng được (payOS thiếu khóa); vẫn có thể duyệt rồi chuyển tay.'}</p>}
+      </fieldset>
       <MutationError mutation={decide} />
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <button type="button" className="min-h-11 rounded-full border border-d-error/40 bg-white px-5 text-sm font-semibold text-d-error disabled:opacity-50" disabled={busy || note.trim().length < 5} onClick={() => decide.mutate(false)}>Từ chối</button>
-        <button className={buttonClass} disabled={busy || note.trim().length < 5}>Duyệt hoàn tiền</button>
+        <button className={buttonClass} disabled={busy || note.trim().length < 5}>{autoChosen ? 'Duyệt và chuyển tự động' : 'Duyệt hoàn tiền'}</button>
       </div>
-    </Form> : <Form className="mt-4 space-y-3" onSubmit={(e) => { e.preventDefault(); if (checked) transfer.mutate(); }}>
+    </Form> : <>
+    <RefundPayoutBox refund={refund} busy={busy} onDone={onClose} />
+    <details className="mt-4" open={!refund.payoutStatus && refund.payout?.ownerBankStatus !== 'VERIFIED'}><summary className="min-h-11 cursor-pointer py-3 font-semibold text-d-primary">Chuyển tay và ghi nhận (dự phòng)</summary>
+    <Form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (checked && (!actions.manualNeedsConfirm || confirmRisk)) transfer.mutate(); }}>
       <p className="text-sm">Đã duyệt hoàn <strong>{formatCurrency(refund.approvedAmount)}</strong>. Chỉ ghi nhận sau khi đã chuyển tiền thật cho chủ kho.</p>
+      {actions.manualNeedsConfirm && <label className="flex gap-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-900"><Input type="checkbox" checked={confirmRisk} disabled={busy} onChange={(e) => setConfirmRisk(e.target.checked)} />Lệnh tự động đang chạy hoặc chưa rõ kết quả, tiền có thể đã được chuyển. Tôi đã đối soát và chấp nhận rủi ro chi trùng khi ghi nhận chuyển tay.</label>}
       <label className="block text-sm">Mã giao dịch chuyển tiền hoàn<Input required maxLength={255} className={inputClass} disabled={busy} value={reference} onChange={(e) => setReference(e.target.value)} /></label>
       <label className="block text-sm">Đường dẫn chứng từ chuyển tiền (HTTPS, nếu có)<Input type="url" pattern="https://.+" className={inputClass} disabled={busy} value={proof} onChange={(e) => setProof(e.target.value.trim())} /></label>
       <label className="flex gap-2 text-sm"><Input type="checkbox" checked={checked} disabled={busy} onChange={(e) => setChecked(e.target.checked)} />Tôi đã chuyển đủ {formatCurrency(refund.approvedAmount)} cho chủ kho và kiểm tra giao dịch thành công.</label>
       <MutationError mutation={transfer} />
-      <div className="flex justify-end"><button className={buttonClass} disabled={busy || !checked || reference.trim().length < 3}>Ghi nhận đã chuyển tiền hoàn</button></div>
-    </Form>}
+      <div className="flex justify-end"><button className={buttonClass} disabled={busy || !checked || reference.trim().length < 3 || (actions.manualNeedsConfirm && !confirmRisk)}>Ghi nhận đã chuyển tiền hoàn</button></div>
+    </Form></details></>}
   </Dialog>;
 }
 
@@ -103,10 +124,10 @@ function RefundsPanel() {
         <td className="p-4"><strong>{r.depotName}</strong><p className="text-xs text-d-on-surface-variant">#{r.orderCode} · {r.requestedRole === 'ADMIN' ? 'Admin lập' : 'Chủ kho gửi'}</p></td>
         <td className="p-4">{REFUND_KINDS[r.kind]}</td><td className="p-4">{formatCurrency(r.requestedAmount)}</td>
         <td className="p-4">{r.approvedAmount != null ? formatCurrency(r.approvedAmount) : '—'}</td>
-        <td className="p-4"><Badge tone={REFUND_TONE[r.status]}>{REFUND_STATUS[r.status]}</Badge>{r.refundReference && <p className="mt-1 text-xs">Mã CK {r.refundReference}</p>}</td>
+        <td className="p-4"><Badge tone={REFUND_TONE[r.status]}>{REFUND_STATUS[r.status]}</Badge>{payoutStatusMeta(r.payoutStatus) && <p className="mt-1"><Badge tone={payoutStatusMeta(r.payoutStatus).tone}>{payoutStatusMeta(r.payoutStatus).label}</Badge></p>}{r.refundReference && <p className="mt-1 text-xs">Mã CK {r.refundReference}</p>}</td>
         <td className="p-4">{formatDate(r.requestedAt)}</td>
         <td className="p-4">{r.status === 'REQUESTED' ? <button className={buttonClass} onClick={() => setSelected(r)}>Xem xét</button>
-          : r.status === 'APPROVED' ? <button className={buttonClass} onClick={() => setSelected(r)}>Ghi nhận đã chuyển</button> : <span className="text-xs text-d-on-surface-variant">{r.decisionNote}</span>}</td>
+          : r.status === 'APPROVED' ? <button className={buttonClass} onClick={() => setSelected(r)}>{r.payoutStatus ? 'Xem lệnh chuyển' : 'Chuyển tiền hoàn'}</button> : <span className="text-xs text-d-on-surface-variant">{r.decisionNote}</span>}</td>
       </tr>)}</tbody></table>{q.data?.items.length === 0 && <p className="p-5">Không có yêu cầu hoàn tiền ở trạng thái này.</p>}</div>
       <div className="p-4"><Pager page={page} setPage={setPage} total={q.data?.totalCount} /></div></QueryState>
     {selected && <RefundAction refund={selected} onClose={() => setSelected(null)} />}
@@ -144,6 +165,8 @@ export default function SubscriptionBilling() {
       {sync.isSuccess && <p role="status">Đã kiểm tra PayOS và cập nhật khi có đủ tiền.</p>}
     </section>
     <RefundsPanel />
+    <PayoutSettingsPanel />
+    <OwnerBanksPanel />
     {refundOrder && <AdminRefundRequest order={refundOrder} onClose={() => setRefundOrder(null)} />}
     <p className="text-sm text-d-on-surface-variant">Phiếu mua gói chưa thay thế hóa đơn điện tử hợp pháp.</p>
     {selected && <ApproveOrder order={selected} onClose={() => setSelected(null)} />}

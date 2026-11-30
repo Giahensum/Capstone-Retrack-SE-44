@@ -6,10 +6,11 @@ import ProofUpload from './components/ProofUpload';
 import { PageHeader, Badge } from '@/components/ui/kit';
 import SubscriptionRefundForm from './components/SubscriptionRefundForm';
 import { REFUND_KINDS, REFUND_STATUS, REFUND_TONE, refundKindsFor } from './subscriptionRefunds';
+import OwnerBankAccount from './components/OwnerBankAccount';
 
 const labels = { ACTIVE: 'Đang sử dụng', TRIAL: 'Đang dùng thử', NOT_STARTED: 'Chưa bắt đầu', EXPIRED: 'Đã hết hạn', DISABLED: 'Chưa mở bán gói' };
 const orderLabels = { PENDING: 'Chờ thanh toán', PAID: 'Đã kích hoạt', CANCELLED: 'Đã đóng' };
-// Hoàn tiền gói: Chủ kho gửi yêu cầu, Admin duyệt rồi ghi nhận khi đã chuyển tiền thật.
+// Hoàn tiền gói: Chủ kho gửi yêu cầu, Admin duyệt; tiền chuyển tự động về tài khoản đã duyệt (hoặc Admin chuyển tay) rồi mới thành "Đã chuyển tiền hoàn".
 function RefundRequest({ order, onClose }) {
   const save = useDepotMutation('post', 'subscription/refunds', onClose);
   return <SubscriptionRefundForm order={order} onClose={onClose} pending={save.isPending} error={<MutationError mutation={save} />}
@@ -25,6 +26,7 @@ function Refunds() {
       <p className="mt-1">Đề nghị {money(r.requestedAmount)}{r.approvedAmount != null && <> · duyệt {money(r.approvedAmount)}</>} · gửi {date(r.requestedAt)}</p>
       <p className="mt-1 text-d-on-surface-variant">{r.reason}</p>
       {r.decisionNote && <p className="mt-1">Admin: {r.decisionNote}</p>}
+      {r.payoutNote && r.status !== 'REFUNDED' && <p role="status" className="mt-1 text-d-on-surface-variant">{r.payoutNote}</p>}
       {r.refundReference && <p className="mt-1 font-semibold text-d-primary">Đã chuyển hoàn {date(r.refundedAt)} · mã {r.refundReference}</p>}
       {r.periodRevoked && <p className="mt-1 text-xs">Kỳ của đơn này đã được rút khỏi hạn dùng.</p>}
     </article>)}</div>
@@ -102,6 +104,7 @@ export default function Subscription() {
       <section className="space-y-3"><h2 className="text-lg font-bold">Lịch sử mua và gia hạn</h2><div className="overflow-x-auto rounded-2xl border border-d-border-subtle bg-white shadow-sm"><table className="w-full min-w-[560px] text-left text-sm"><thead><tr>{['Mã đơn', 'Ngày lập', 'Số tiền', 'Trạng thái', 'Thời hạn được cộng', 'Thao tác'].map(x => <th key={x} className="p-4">{x}</th>)}</tr></thead><tbody>{orders.data?.items.map(o => <tr key={o.id} className="border-t border-d-border-subtle"><td className="p-4">#{o.orderCode}</td><td className="p-4">{date(o.createdAt)}</td><td className="p-4">{money(o.amount)}</td><td className="p-4">{o.status === 'PENDING' && o.proofUrl ? 'Chờ đối soát' : orderLabels[o.status] ?? o.status}</td><td className="p-4">{o.periodRevokedAt ? 'Đã hoàn kỳ này' : o.periodStart && o.periodEnd ? `${date(o.periodStart)} – ${date(o.periodEnd)}` : 'Chưa kích hoạt'}</td><td className="p-4">{refundKindsFor(o).length > 0 && <button type="button" className="min-h-11 text-sm font-semibold text-d-primary underline" onClick={() => setRefundOrder(o)}>Yêu cầu hoàn tiền</button>}</td></tr>)}</tbody></table>{orders.data?.items.length === 0 && <p className="p-5">Chưa có đơn mua gói.</p>}</div><Pager page={page} setPage={setPage} total={orders.data?.totalCount} /></section>
     </QueryState>
     <Refunds />
+    <OwnerBankAccount />
     {refundOrder && <RefundRequest order={refundOrder} onClose={() => setRefundOrder(null)} />}
     <p className="text-sm text-d-on-surface-variant">Lịch sử mua gói là ghi nhận dịch vụ, chưa thay thế hóa đơn điện tử hợp pháp. Hoàn tiền gói tách riêng với tiền hàng; tiền hàng do các bên tự thanh toán và hoàn trả.</p>
   </div>;
