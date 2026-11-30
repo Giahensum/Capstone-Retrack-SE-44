@@ -26,6 +26,10 @@ const SEED_ACCOUNTS = [
     { role: 'FACTORY', email: 'factory@retrack.vn', pass: 'Factory@123' },
     { role: 'ADMIN', email: 'admin@retrack.vn', pass: 'Admin@123' },
 ];
+// Danh sách tài khoản demo hiện cả trên bản build (Vercel) để giảng viên/nhóm đăng nhập nhanh khi demo.
+// Muốn ẩn ở môi trường thật: đặt biến môi trường VITE_SHOW_DEMO_ACCOUNTS=false rồi build lại.
+const SHOW_DEMO_ACCOUNTS = import.meta.env.DEV || import.meta.env.VITE_SHOW_DEMO_ACCOUNTS !== 'false';
+
 export default function LoginPage() {
     const navigate = useNavigate();
     const { login } = useAuth();
@@ -179,11 +183,11 @@ export default function LoginPage() {
             }}
           />
 
-          {/* Dev hint - seed accounts: chỉ hiện khi chạy môi trường dev, không đưa mật khẩu demo vào bản production */}
-          {import.meta.env.DEV && (
+          {/* Tài khoản demo: tắt bằng VITE_SHOW_DEMO_ACCOUNTS=false */}
+          {SHOW_DEMO_ACCOUNTS && (
           <details className="mt-8 border border-[#e5e7eb] rounded-2xl overflow-hidden">
             <summary className="px-4 py-3 text-xs font-bold text-[#9ca3af] cursor-pointer hover:bg-[#f3f4f6] select-none uppercase tracking-wide">
-              🔧 Tài khoản demo (Development)
+              🔧 Tài khoản demo
             </summary>
             <div className="p-4 space-y-2">
               {SEED_ACCOUNTS.map((a) => (<button key={a.role} onClick={() => fillAccount(a.email, a.pass)} className="w-full text-left flex items-center justify-between px-3 py-2 rounded-xl hover:bg-[#f3f4f6] transition-colors group">
