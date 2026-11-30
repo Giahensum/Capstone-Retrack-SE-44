@@ -5,6 +5,7 @@ namespace Retrack.API.Services.Interfaces;
 public interface IDepotReportService
 {
     Task<StaffPerformanceSummaryDto> PerformanceSummaryAsync(Guid ownerId, Guid depotId, PeriodQuery period);
+    Task<PagedResult<CostTransactionDto>> CostTransactionsAsync(Guid ownerId, Guid depotId, PeriodQuery period, DepotQuery query);
     Task<CostReportDto> CostReportAsync(Guid ownerId, Guid depotId, PeriodQuery period);
     Task<DashboardDto> DashboardAsync(Guid ownerId, Guid depotId);
     Task<RevenueReportDto> RevenueAsync(Guid ownerId, Guid depotId, PeriodQuery period);

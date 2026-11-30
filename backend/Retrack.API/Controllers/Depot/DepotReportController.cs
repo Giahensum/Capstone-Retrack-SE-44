@@ -11,6 +11,9 @@ namespace Retrack.API.Controllers.Depot;
 public sealed class DepotReportController(IDepotReportService service) : ControllerBase
 {
     private Guid OwnerId => Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+    [HttpGet("costs/transactions")]
+    public async Task<IActionResult> CostTransactions([FromQuery] Guid depotId, [FromQuery] PeriodQuery period, [FromQuery] DepotQuery query) =>
+        Ok(ApiResponse<PagedResult<CostTransactionDto>>.Ok(await service.CostTransactionsAsync(OwnerId, depotId, period, query)));
     [HttpGet("costs")]
     public async Task<IActionResult> Costs([FromQuery] Guid depotId, [FromQuery] PeriodQuery period) =>
         Ok(ApiResponse<CostReportDto>.Ok(await service.CostReportAsync(OwnerId, depotId, period)));
