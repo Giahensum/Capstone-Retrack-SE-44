@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useIsMutating, useQueryClient } from '@tanstack/react-query';
-import { Handshake, Banknote, PackageCheck, Warehouse, ReceiptText, ArrowRight, AlertTriangle, Flag, MapPin, Phone, Timer, Info, Scale } from 'lucide-react';
+import { Handshake, Banknote, PackageCheck, Warehouse, ReceiptText, ArrowRight, AlertTriangle, Flag, MapPin, Phone, Timer, Info, Scale, FileSignature } from 'lucide-react';
 import { Form, Input, Textarea } from '@/components/forms/ValidatedForm';
 import { QueryState, MutationError, inputClass } from '@/features/depot/components/DepotUI';
 import { money } from '@/features/depot/depotApi';
@@ -12,6 +12,7 @@ import StockReceiptForm from '@/features/depot/components/StockReceiptForm';
 import { Modal, Section, Tile, Notice, Steps, Badge } from '@/components/liquidation/LiquidationUI';
 import { localTime } from '../liquidationApi';
 import { useV2Query, useV2Mutation, useV2Scope, AGREEMENT_STAGE } from './liquidationV2Api';
+import { LiquidationEsignPanel, LiquidationEsignSignButton, useLiquidationEsign } from '@/features/esign/LiquidationEsign';
 
 const primaryBtn = 'inline-flex items-center justify-center gap-2 min-h-11 rounded-full bg-d-primary px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#385500] active:scale-[.98] disabled:pointer-events-none disabled:opacity-50';
 const ghostBtn = 'inline-flex items-center justify-center gap-2 min-h-11 rounded-full border border-d-border-subtle bg-white px-5 py-2.5 text-sm font-semibold text-d-on-surface transition hover:bg-d-surface-container disabled:opacity-50';
@@ -33,6 +34,10 @@ export default function LiquidationV2Agreement({ id, onClose }) {
   const closeIntake = () => { setReceiving(false); void client.invalidateQueries({ queryKey: ['liquidation-v2', scope.userId, scope.depotId] }); };
   const report = useV2Mutation('patch', `/agreements/${id}/report-payment`, () => { setReference(''); setConfirmed(false); });
   const received = useV2Mutation('patch', `/agreements/${id}/confirm-received`);
+  // Ký DocuSign: chỉ hỏi trạng thái khi máy chủ báo thỏa thuận cần ký hoặc đã có hợp đồng ký điện tử.
+  const withEsign = !!d && (d.esignRequired || !!d.esignStatus);
+  const esign = useLiquidationEsign(id, scope.depotId, { enabled: withEsign });
+  const onEsignChanged = () => client.invalidateQueries({ queryKey: ['liquidation-v2', scope.userId, scope.depotId] });
 
   if (receiving && d) {
     if (intake.data?.readyForIntake && !intake.isError) return <StockReceiptForm agreement={{ id: intake.data.agreementId, title: d.title, amount: intake.data.finalPurchaseAmount }}
@@ -47,7 +52,8 @@ export default function LiquidationV2Agreement({ id, onClose }) {
   const measured = d && usesConfirmedQuantity(d);
   const steps = d && [
     ...(measured ? [{ key: 'quantity', label: 'Chốt cân bàn giao', icon: Scale, state: d.handoverStatus === 'CONFIRMED' ? 'done' : 'current' }] : []),
-    { key: 'pay', label: 'Kho thanh toán', icon: Banknote, state: d.paymentReportedAt ? 'done' : !measured || d.handoverStatus === 'CONFIRMED' ? 'current' : 'todo' },
+    ...(withEsign ? [{ key: 'sign', label: 'Hai bên ký hợp đồng', icon: FileSignature, state: d.esignStatus === 'COMPLETED' || d.paymentReportedAt ? 'done' : d.stage === 'WAITING_BUYER_PAYMENT' ? 'current' : 'todo' }] : []),
+    { key: 'pay', label: 'Kho thanh toán', icon: Banknote, state: d.paymentReportedAt ? 'done' : !d.esignRequired && (!measured || d.handoverStatus === 'CONFIRMED') ? 'current' : 'todo' },
     { key: 'confirm', label: 'Seller xác nhận tiền', icon: Handshake, state: d.paymentConfirmedAt ? 'done' : d.paymentReportedAt ? 'current' : 'todo' },
     { key: 'handover', label: 'Seller bàn giao', icon: PackageCheck, state: d.sellerHandedOverAt ? 'done' : d.paymentConfirmedAt ? 'current' : 'todo' },
     { key: 'receive', label: 'Kho nhận & nhập kho', icon: Warehouse, state: d.receiptStatus === 'POSTED' ? 'done' : d.sellerHandedOverAt ? 'current' : 'todo' },
@@ -55,6 +61,10 @@ export default function LiquidationV2Agreement({ id, onClose }) {
 
   let action = null;
   if (d && ['WAITING_BUYER_QUANTITY', 'WAITING_SELLER_QUANTITY'].includes(d.stage)) action = <div className="flex justify-end"><button type="button" className={primaryBtn} disabled={busy} onClick={() => setEditingQuantity(true)}><Scale size={16} />{d.stage === 'WAITING_SELLER_QUANTITY' ? 'Chỉnh và gửi lại bảng cân' : 'Nhập cân / kiểm đếm bàn giao'}</button></div>;
+  else if (d && d.stage === 'WAITING_BUYER_PAYMENT' && d.esignRequired) action = d.nextAction === 'SIGN_CONTRACT'
+    ? (esign.isError ? <p role="alert" className="text-right text-sm font-semibold text-d-error">Không tải được trạng thái ký hợp đồng. Hãy tải lại trang.</p>
+      : <LiquidationEsignSignButton agreementId={id} depotId={scope.depotId} status={esign.data} />)
+    : null;
   else if (d && d.stage === 'WAITING_BUYER_PAYMENT') action = <Form className="space-y-2.5" onSubmit={(e) => { e.preventDefault(); if (confirmed && reference.trim()) report.mutate({ reference: reference.trim() }); }}>
     <label className="block text-xs font-semibold text-d-on-surface-variant">Tham chiếu / nội dung đã thanh toán đủ {money(d.totalAmount)} trực tiếp cho Seller
       <Input required disabled={busy} maxLength={255} className={inputClass} value={reference} onChange={(e) => setReference(e.target.value)} placeholder="VD: CK Vietcombank 12/11, tiền mặt có biên nhận…" />
@@ -70,16 +80,19 @@ export default function LiquidationV2Agreement({ id, onClose }) {
   </div>;
   else if (d && d.stage === 'COMPLETED' && !d.receiptId) action = <div className="flex justify-end"><button type="button" className={primaryBtn} onClick={() => setReceiving(true)}><Warehouse size={16} />Nhập kho lượng thực tế sau phân loại</button></div>;
   else if (d?.receiptId) action = <div className="flex justify-end"><Link to={`/depot/inventory?tab=receipts&receiptId=${d.receiptId}`} className={primaryBtn}><ReceiptText size={16} />{d.receiptStatus === 'POSTED' ? 'Xem phiếu đã ghi sổ' : 'Đến phiếu nhập để kiểm tra'}<ArrowRight size={15} /></Link></div>;
-  const waiting = d && ({ WAITING_SELLER_QUANTITY: 'Đã gửi bảng cân / kiểm đếm. Chờ Seller kiểm tra và xác nhận trước khi thanh toán.', WAITING_SELLER_CONFIRM: 'Đã báo thanh toán. Chờ Seller đối chiếu và xác nhận nhận đủ tiền.',
+  const waiting = d && d.stage === 'WAITING_BUYER_PAYMENT' && d.esignRequired
+    ? (d.nextAction === 'SIGN_CONTRACT' ? 'Hai bên ký hợp đồng mua bán qua DocuSign trước; ký xong kho mới báo thanh toán được.' : 'Bạn đã ký hợp đồng. Chờ Seller ký để chuyển sang bước thanh toán.')
+    : d && ({ WAITING_SELLER_QUANTITY: 'Đã gửi bảng cân / kiểm đếm. Chờ Seller kiểm tra và xác nhận trước khi thanh toán.', WAITING_SELLER_CONFIRM: 'Đã báo thanh toán. Chờ Seller đối chiếu và xác nhận nhận đủ tiền.',
     WAITING_HANDOVER: 'Seller đã nhận tiền. Chờ Seller xác nhận đã bàn giao đủ các hạng mục.',
     DISPUTED: 'Thỏa thuận đang tạm dừng chờ Admin xử lý báo bỏ mua.', CANCELLED: 'Admin đã hủy thỏa thuận. Tiền đã giao (nếu có) do hai bên tự hoàn trả.' })[d.stage];
 
   return <Modal icon={Handshake} tone="teal" size="lg" title={d ? `Thỏa thuận: ${d.title}` : 'Thỏa thuận mua hạng mục'} onClose={onClose} busy={busy}
-    badge={d && <Badge tone={stageTone[d.stage] ?? 'blue'}>{AGREEMENT_STAGE[d.stage] ?? d.stage}</Badge>}
+    badge={d && <Badge tone={stageTone[d.stage] ?? 'blue'}>{d.esignRequired ? 'Chờ hai bên ký hợp đồng' : AGREEMENT_STAGE[d.stage] ?? d.stage}</Badge>}
     subtitle={d && `Kho ${d.depotName} · tạo ${localTime(d.createdAt)}`}
     footer={d && (action || waiting) ? <div className="space-y-2">{waiting && <p className="text-sm text-d-on-surface-variant">{waiting}</p>}{action}</div> : null}>
     <QueryState query={query}>{d && <>
       <Steps steps={steps} />
+      {withEsign && <LiquidationEsignPanel agreementId={id} depotId={scope.depotId} status={esign.data} onChanged={onEsignChanged} />}
       {d.resolution && <Notice tone={d.resolution === 'CANCELLED' ? 'red' : 'primary'} icon={Info}>Admin: {d.resolution === 'CANCELLED' ? 'đã hủy thỏa thuận' : 'quyết định tiếp tục thực hiện'}. {d.resolutionNote}</Notice>}
       {d.abandonReportedAt && <Notice tone="amber" icon={AlertTriangle}>{d.abandonReporterRole === 'SELLER' ? 'Seller' : 'Kho'} báo bỏ mua lúc {localTime(d.abandonReportedAt)}: {d.abandonReason}</Notice>}
       <Section icon={Scale} title="Hạng mục đã thắng">

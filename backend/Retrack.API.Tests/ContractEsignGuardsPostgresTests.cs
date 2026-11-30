@@ -119,6 +119,24 @@ public sealed class ContractEsignGuardsPostgresTests : IAsyncLifetime
     }
 
     [PostgresPickupFact]
+    public async Task UnsignedEnvelopeWithOldRenderHashIsReplacedAndVoidedButCompletedOneIsNeverTouched()
+    {
+        await Start();var old=client.LastEnvelope;
+        await using(var edit=Open()){var p=await edit.FactoryDepotPartnerships.SingleAsync();p.EsignTermsHash=new('d',64);await edit.SaveChangesAsync();} // như envelope gửi trước khi đổi cách dựng PDF
+        client.Reply=new("sent",null,[]);await Start();
+        Assert.Equal(2,client.Created);Assert.NotEqual(old,client.LastEnvelope);Assert.Equal([old!],client.Voided);
+        await using(var check=Open()){var saved=await check.FactoryDepotPartnerships.SingleAsync();Assert.Equal(client.LastEnvelope,saved.EsignEnvelopeId);Assert.Equal("SENT",saved.EsignStatus);}
+
+        // Đã ký xong: dù mã băm khác, lần ký kế tiếp không tạo/hủy envelope nào và không đổi dữ liệu ký.
+        await using(var edit=Open()){var p=await edit.FactoryDepotPartnerships.SingleAsync();p.ContractStatus="PENDING_DEPOT";p.EsignStatus="COMPLETED";p.EsignTermsHash=new('e',64);await edit.SaveChangesAsync();}
+        var done=client.LastEnvelope;
+        await using(var db=Open())await Record.ExceptionAsync(()=>Service(db).CreateSigningUrlAsync(owner,partnerId,default));
+        Assert.Equal(2,client.Created);Assert.Single(client.Voided);
+        await using var final=Open();var kept=await final.FactoryDepotPartnerships.SingleAsync();
+        Assert.Equal(done,kept.EsignEnvelopeId);Assert.Equal("COMPLETED",kept.EsignStatus);
+    }
+
+    [PostgresPickupFact]
     public async Task ProposalChangedDuringEnvelopeCreationIsNotOverwrittenByOldProviderResult()
     {
         client.OnCreate=Renew;
@@ -153,8 +171,11 @@ public sealed class ContractEsignGuardsPostgresTests : IAsyncLifetime
         public EnvelopeState Reply{get;set;}=new("sent",null,[]);
         public Func<Task>? OnRead{get;set;}
         public Func<Task>? OnCreate{get;set;}
-        public async Task<string> CreateEnvelopeAsync(string subject,string documentName,string html,IReadOnlyList<EnvelopeSigner> signers,CancellationToken ct)
-        {Created++;LastEnvelope=Guid.NewGuid().ToString();var hook=OnCreate;OnCreate=null;if(hook!=null)await hook();return LastEnvelope;}
+        public byte[] LastPdf{get;private set;}=[];
+        public List<string> Voided{get;}=[];
+        public async Task<string> CreateEnvelopeFromPdfAsync(string subject,string documentName,byte[] pdf,IReadOnlyList<EnvelopeSigner> signers,CancellationToken ct)
+        {Created++;LastPdf=pdf;LastEnvelope=Guid.NewGuid().ToString();var hook=OnCreate;OnCreate=null;if(hook!=null)await hook();return LastEnvelope;}
+        public Task VoidEnvelopeAsync(string envelopeId,string reason,CancellationToken ct){Voided.Add(envelopeId);return Task.CompletedTask;}
         public Task<string> CreateSigningUrlAsync(string envelopeId,EnvelopeSigner signer,string returnUrl,CancellationToken ct)=>Task.FromResult("https://example.invalid/sign/"+envelopeId);
         public async Task<EnvelopeState> GetEnvelopeAsync(string envelopeId,CancellationToken ct)
         {var result=Reply;var hook=OnRead;OnRead=null;if(hook!=null)await hook();return result;}

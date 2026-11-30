@@ -15,12 +15,6 @@ public class NotificationService : INotificationService
         _repository.Add(new Notification { UserId = userId, Title = title, Message = message });
         await _repository.SaveAsync();
     }
-    public async Task SendInvoiceAsync(Guid userId, string title, string message)
-    {
-        _repository.Add(new Notification { UserId = userId, Title = title, Message = message, Category = "PAYMENT", TargetType = "FEES" });
-        await _repository.SaveAsync();
-    }
-
     public async Task SendPickupAsync(Guid userId, Guid pickupId, string title, string message)
     {
         _repository.Add(Notification.ForPickup(userId, pickupId, title, message));

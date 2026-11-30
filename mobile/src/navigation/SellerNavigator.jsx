@@ -15,6 +15,7 @@ function SellerTabs() {
   const { colors } = useTheme();
   return (
     <Tab.Navigator
+      id="SellerTabs"
       screenOptions={({ route }) => ({
         headerShown: true,
         headerStyle: { backgroundColor: '#fff' },
@@ -23,6 +24,7 @@ function SellerTabs() {
         tabBarActiveTintColor: '#22c55e',
         tabBarInactiveTintColor: '#94a3b8',
         tabBarIcon: ({ focused, color, size }) => {
+          /** @type {keyof typeof Ionicons.glyphMap} */
           let iconName;
           if (route.name === 'Home') iconName = focused ? 'home' : 'home-outline';
           else if (route.name === 'ProfileTab') iconName = focused ? 'person' : 'person-outline';
@@ -38,7 +40,7 @@ function SellerTabs() {
 
 export default function SellerNavigator() {
   return (
-    <Stack.Navigator screenOptions={{ headerShown: false }}>
+    <Stack.Navigator id="SellerStack" screenOptions={{ headerShown: false }}>
       <Stack.Screen name="SellerTabs" component={SellerTabs} />
       <Stack.Screen name="CreateRequest" component={CreateRequestScreen} options={{ headerShown: true, title: 'Tạo đơn thu gom', headerBackTitle: 'Quay lại' }} />
     </Stack.Navigator>

@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Retrack.API.DTOs;
+using OtpAttemptLimiter = Retrack.API.Helpers.OtpAttemptLimiter;
 using Retrack.API.Services;
 
 namespace Retrack.API.Controllers
@@ -11,11 +12,17 @@ namespace Retrack.API.Controllers
         private readonly IAuthService _authService;
         private readonly ILogger<AuthController> _logger;
 
-        public AuthController(IAuthService authService, ILogger<AuthController> logger)
+        private readonly OtpAttemptLimiter _otpLimiter;
+
+        public AuthController(IAuthService authService, ILogger<AuthController> logger, OtpAttemptLimiter otpLimiter)
         {
             _authService = authService;
             _logger = logger;
+            _otpLimiter = otpLimiter;
         }
+
+        private ObjectResult TooManyOtpAttempts() => StatusCode(StatusCodes.Status429TooManyRequests,
+            ApiResponse<string>.Fail("Bạn thử mã OTP quá nhiều lần. Vui lòng đợi 10 phút rồi thử lại."));
 
         /// <summary>Đăng nhập bằng Email/Password</summary>
         [HttpPost("login")]
@@ -157,6 +164,9 @@ namespace Retrack.API.Controllers
             if (string.IsNullOrWhiteSpace(dto.Email) || string.IsNullOrWhiteSpace(dto.Otp))
                 return BadRequest(ApiResponse<string>.Fail("Email và mã OTP không được để trống."));
 
+            if (!_otpLimiter.TryAcquire(dto.Email))
+                return TooManyOtpAttempts();
+
             var isValid = await _authService.VerifyOtpAsync(dto.Email, dto.Otp);
             if (!isValid)
                 return BadRequest(ApiResponse<string>.Fail("Mã OTP không chính xác hoặc đã hết hạn."));
@@ -170,6 +180,10 @@ namespace Retrack.API.Controllers
         {
             if (string.IsNullOrWhiteSpace(dto.Email) || string.IsNullOrWhiteSpace(dto.Otp) || string.IsNullOrWhiteSpace(dto.NewPassword))
                 return BadRequest(ApiResponse<string>.Fail("Vui lòng nhập đầy đủ email, mã OTP và mật khẩu mới."));
+
+            // reset-password cũng kiểm tra OTP nên dùng chung giới hạn, tránh dò mã qua đường này.
+            if (!_otpLimiter.TryAcquire(dto.Email))
+                return TooManyOtpAttempts();
 
             if (dto.NewPassword.Length < 6)
                 return BadRequest(ApiResponse<string>.Fail("Mật khẩu mới phải có ít nhất 6 ký tự."));

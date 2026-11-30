@@ -67,8 +67,6 @@ const DepotLayout = () => {
     },
   ];
 
-  // Trang không nằm trong menu (lịch sử chi trả, phí cũ) vẫn có breadcrumb rõ ràng.
-  const extraCrumbs = { '/depot/earnings': 'Lịch sử chi trả qua sàn', '/depot/payments/fees': 'Phí nền tảng cũ' };
 
   const handleLogout = () => {
     logout();
@@ -86,7 +84,6 @@ const DepotLayout = () => {
       eyebrow="Chủ kho vựa"
       homeTo="/depot/dashboard"
       homeLabel="Kho vựa"
-      crumb={extraCrumbs[location.pathname]}
       roleLabel="Chủ kho vựa"
       roleBadge="DEPOT OWNER"
       user={user}

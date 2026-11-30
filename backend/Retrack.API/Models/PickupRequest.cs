@@ -47,7 +47,7 @@ namespace Retrack.API.Models
         public string? CheckinImageUrl { get; set; }
 
         [Column("fee_policy"), MaxLength(40)]
-        public string FeePolicy { get; set; } = Retrack.API.Services.Shared.PlatformFees.Legacy;
+        public string FeePolicy { get; set; } = "LEGACY_SELLER_DEDUCTION_V1";
 
         // Financial
         [Column("gross_amount")]

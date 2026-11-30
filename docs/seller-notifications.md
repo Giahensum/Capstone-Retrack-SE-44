@@ -6,14 +6,6 @@ Nhánh: `feature/TV1-seller-notifications`. Phạm vi: backend dùng chung cho S
 
 | Luồng | Mốc | Người nhận |
 |---|---|---|
-| Thanh lý | Tạo lô `PUBLISHED`, hủy lô `CANCELLED` | Seller; khi hủy vẫn giữ thông báo cho kho tham gia |
-| Thanh lý | Kho đăng ký và lần đầu xác nhận khảo sát | Seller |
-| Thanh lý | Lượt trả giá hợp lệ mới | Seller; giữ thông báo bị vượt giá cho kho trước đó |
-| Thanh lý | Chốt `AWARDED` hoặc `NO_SALE` | Seller; giữ thông báo kết quả cho kho theo luồng hiện có |
-| Thỏa thuận | Kho ký hợp đồng, báo chuyển cọc | Seller, giữ hành vi đã có |
-| Thỏa thuận | Kho báo chuyển phần tiền thanh toán | Seller, yêu cầu đối chiếu tiền thực nhận |
-| Thỏa thuận | Kho xác nhận thu gom | Seller; việc hoàn tất vẫn cần cả hai mốc giao nhận |
-| Thỏa thuận | Seller ký, xác nhận cọc, xác nhận đủ tiền, bàn giao | Giữ thông báo cho kho theo luồng hiện có |
 | Thu gom | Tạo đơn, nhận/phân công đơn | Seller |
 | Thu gom | Check-in, kết quả cân, chờ chủ kho thanh toán | Seller; bổ sung đủ nhóm và liên kết đơn cho thông báo mới |
 | Thu gom | Seller đồng ý kết quả cân | Nhân viên được giao đơn |
@@ -22,14 +14,14 @@ Nhánh: `feature/TV1-seller-notifications`. Phạm vi: backend dùng chung cho S
 | Thu gom | Kho báo chuyển tiền `PAYMENT_SENT` | Seller |
 | Thu gom | Seller xác nhận nhận tiền, đơn `DONE` | Seller và chủ kho |
 
-Lượt trả giá mới kèm thời gian đóng phiên hiện tại sau khi áp dụng quy tắc gia hạn. Chưa bổ sung lịch nhắc trước giờ mở/đóng phiên, quá hạn thanh toán hoặc quá hạn thu gom vì chưa có chính sách thời điểm/tần suất nhắc. Tạo lô không phát thông báo đại trà cho tất cả kho.
+Thông báo của phiên thanh lý nhiều hạng mục: xem [bàn giao](ban-giao-tv2-dau-gia-nhieu-hang-muc.md). Chưa bổ sung lịch nhắc trước giờ mở/đóng phiên, quá hạn thanh toán hoặc quá hạn thu gom vì chưa có chính sách thời điểm/tần suất nhắc. Tạo lô không phát thông báo đại trà cho tất cả kho.
 
 ## Tính nhất quán
 
-- Thông báo được ghi cùng transaction với thay đổi nghiệp vụ. Lỗi ghi thông báo thanh toán phải rollback cả trạng thái, chứng từ và phí.
+- Thông báo được ghi cùng transaction với thay đổi nghiệp vụ. Lỗi ghi thông báo thanh toán phải rollback cả trạng thái, chứng từ và dòng sổ giao dịch.
 - Giữ khóa dòng khi tạo/chốt lô và thao tác thỏa thuận; thêm khóa đơn cho quyết định cân và hủy đơn Seller để tránh cập nhật đồng thời ghi đè nhau.
 - Retry có cùng mã thao tác tạo lô/trả giá, báo chuyển tiền hoặc xác nhận thu gom không sinh thông báo trùng. Quyết định cân/hủy đơn lặp lại bị chặn khi trạng thái đã đổi; không phát thêm thông báo.
-- `LIQUIDATION` dùng `TargetType=LIQUIDATION`, `TargetId=lotId`. Thu gom dùng `PickupRequestId`, `TargetType=PICKUP_REQUEST`, `TargetId=requestId`.
+- Thu gom dùng `PickupRequestId`, `TargetType=PICKUP_REQUEST`, `TargetId=requestId`.
 - Giao diện chỉ tạo đường dẫn nội bộ từ loại đích đã hỗ trợ và UUID hợp lệ. Giữ bộ lọc, phân trang và quyền sở hữu của API thông báo hiện có.
 - Chuông, danh sách và số chưa đọc dùng React Query, đồng bộ sau mutation; khi đang mở trang, tải lại theo chu kỳ 30 giây. Đây là thông báo trong ứng dụng, chưa có push/SignalR/email.
 - Thay đổi metadata áp dụng cho thông báo mới, không sửa dữ liệu thông báo cũ.

@@ -23,8 +23,5 @@ public record DashboardDto(int NewRequestsToday, decimal AvailableKg, int Active
 public record StaffPerformanceDto(Guid Id, string FullName, string Role, int CompletedCount, decimal WeightKg, decimal PurchaseAmount);
 public record StaffHistoryDto(Guid Id, string Type, string Status, decimal WeightKg, decimal Amount, DateTime Date);
 public record StaffPerformanceSummaryDto(int StaffCount, int CompletedCount, decimal WeightKg, decimal PurchaseAmount, List<StaffPerformanceDto> TopStaff);
-public record FeeEntryDto(Guid Id, Guid SourceId, decimal FeeAmount, DateTime Date);
-public record FeeSummaryDto(decimal AccruedAmount, decimal UnpaidInvoiceAmount, decimal SubmittedInvoiceAmount);
-public record FeeInvoiceDto(Guid Id, DateOnly PeriodStart, decimal Amount, string Status, string? PaymentProofUrl, DateTime? SubmittedAt, int Revision = 0, Guid? AdjustmentOfId = null, long? PayOsOrderCode = null);
 
 public record PayOsLinkDto(string CheckoutUrl, long OrderCode);

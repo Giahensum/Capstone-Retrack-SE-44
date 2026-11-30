@@ -43,8 +43,8 @@ public sealed class EmployeeDispatchPostgresTests
             Assert.Equal(160,await fixtureOrders.CountAsync());
             Assert.Equal(160,await fixtureOrders.Select(p=>new{p.Latitude,p.Longitude}).Distinct().CountAsync());
             Assert.Equal(20,await fixtureOrders.Select(p=>p.SellerId).Distinct().CountAsync());
-            Assert.Equal(10,await db.Users.CountAsync(u=>u.Role=="DEPOT_EMPLOYEE"));
-            Assert.Equal(10,await db.Users.CountAsync(u=>u.Role=="DEPOT_EMPLOYEE" && u.IsActive));
+            Assert.Equal(20,await db.Users.CountAsync(u=>u.Role=="DEPOT_EMPLOYEE"));
+            Assert.Equal(20,await db.Users.CountAsync(u=>u.Role=="DEPOT_EMPLOYEE" && u.IsActive));
             Assert.Equal(40,await fixtureOrders.CountAsync(p=>p.PreferredDatetime==null && p.CollectionDate==demoDate));
             foreach(var hour in new[]{7,9,11,13,15,17}) Assert.Equal(20,await fixtureOrders.CountAsync(p=>p.PreferredDatetime==PickupSchedule.At(demoDate,hour) && p.PreferredEndDatetime==PickupSchedule.At(demoDate,hour+2)));
             Assert.Empty(await db.EmployeeDispatchShifts.ToListAsync());

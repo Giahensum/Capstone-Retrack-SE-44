@@ -58,9 +58,9 @@ public class FactoryResponseContractTests
             "depotId", "depotName", "depotAddress", "depotPhone", "agreedPrice", "totalAmount", "status",
             "vatTreatment", "vatPercentage", "vatAmount", "invoiceTotalAmount",
             "priceIncludesVat", "invoiceDate", "sellerTaxCode", "vatLegalBasis",
-            "receivedAt", "decidedAt", "rejectionReason", "settledAt", "feeAmount", "netPayableAmount",
+            "receivedAt", "decidedAt", "rejectionReason", "settledAt", "netPayableAmount",
             "paymentReference", "paymentProofUrl", "paymentMethod", "depotPaymentConfirmedAt", "settlementWorkflowVersion", "settlementRevision",
-            "settlementProposedAt", "settlementApprovedAt", "settlementDecisionReason", "return", "platformFeePercentage", "feePolicy", "buyerTotalAmount", "createdAt", "transport", "weightVerification", "weightTicket", "invoice");
+            "settlementProposedAt", "settlementApprovedAt", "settlementDecisionReason", "return", "createdAt", "transport", "weightVerification", "weightTicket", "invoice");
         Assert.Equal(0, json.GetProperty("settlementWorkflowVersion").GetInt32());
         Assert.Equal(0, json.GetProperty("settlementRevision").GetInt32());
         Assert.Equal(JsonValueKind.Null, json.GetProperty("settlementProposedAt").ValueKind);
@@ -206,7 +206,6 @@ public class FactoryResponseContractTests
         Assert.Equal(80m, result.Data.PeriodPurchasedKg);
         Assert.Equal(1_000m, result.Data.PeriodGrossAmount);
         Assert.Equal(950m, result.Data.PeriodNetPayment);
-        Assert.Equal(50m, result.Data.PeriodFeeAmount);
         Assert.Equal(new MaterialVolumeResponse("PET", 80m), Assert.Single(result.Data.MaterialVolumes));
         Assert.Equal(new MonthlyPaymentResponse(settledAt.Year, settledAt.Month, 950m), Assert.Single(result.Data.SixMonthPayments));
         Assert.Equal(2, result.Data.PriorityOrders.Count);

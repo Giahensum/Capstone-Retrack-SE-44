@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Retrack.API.Services.Shared;
 using Retrack.API.DTOs.Employee;
 using Retrack.API.Models;
 using Retrack.API.Services.Depot;
@@ -34,12 +33,8 @@ public sealed partial class EmployeeCollectionService
             if (from != "IN_PROGRESS" || snapshot.Items.Count == 0 || string.IsNullOrWhiteSpace(pickup.CheckinImageUrl))
                 throw new DepotConflictException("Cần check-in và lưu ít nhất một dòng cân hợp lệ trước khi gửi.");
             var items = CollectionValidation.Items(snapshot.Items.Select(i => new ClassificationItemInput(i.MaterialType, i.WeightKg, i.PricePerKg)).ToList());
-            if (pickup.PlatformFeePercentage is < 0 or > 100) throw new DepotConflictException("Mức phí của đơn không hợp lệ. Liên hệ chủ kho.");
             pickup.GrossAmount = items.Sum(i => CollectionValidation.SubTotal(i.WeightKg, i.PricePerKg));
-            // Dùng chính sách/mức phí đã chốt của đơn, không đọc lại cấu hình khi gửi cân.
-            var money = PlatformFees.Pickup(pickup.GrossAmount, pickup.PlatformFeePercentage, pickup.FeePolicy);
-            pickup.PlatformFeeAmount = money.Fee;
-            pickup.NetAmount = money.SellerReceives;
+            pickup.NetAmount = pickup.GrossAmount;
             pickup.Status = "WEIGHED";
             Notify(pickup.SellerId, "Kết quả cân chờ xác nhận", $"Đơn {pickup.Id}: nhân viên đã gửi kết quả cân phiên bản {revision}. Vui lòng xem và xác nhận giá.", pickup.Id);
         }
@@ -57,9 +52,7 @@ public sealed partial class EmployeeCollectionService
                 throw new DepotConflictException("Chỉ bàn giao khi người bán đã xác nhận kết quả cân được gửi từ ứng dụng.");
             var sent = JsonSerializer.Deserialize<CollectionSubmissionSnapshot>(submitted.SnapshotJson)
                 ?? throw new DepotConflictException("Thiếu dữ liệu đối soát kết quả cân.");
-            if (sent.GrossAmount != pickup.GrossAmount || sent.NetAmount != pickup.NetAmount
-                || sent.PlatformFeeAmount != pickup.PlatformFeeAmount || sent.PlatformFeePercentage != pickup.PlatformFeePercentage
-                || sent.FeePolicy != pickup.FeePolicy || !sent.Items.SequenceEqual(snapshot.Items))
+            if (sent.GrossAmount != pickup.GrossAmount || sent.NetAmount != pickup.NetAmount || !sent.Items.SequenceEqual(snapshot.Items))
                 throw new DepotConflictException("Kết quả cân không còn khớp bản đã gửi. Liên hệ chủ kho để kiểm tra.");
             pickup.Status = "AWAITING_PAYMENT";
             pickup.StockReceivedAt ??= DateTime.UtcNow;
@@ -73,7 +66,7 @@ public sealed partial class EmployeeCollectionService
             PickupRequestId = pickupId, EmployeeId = userId, Kind = action, Revision = revision,
             FromStatus = from, ToStatus = pickup.Status,
             SnapshotJson = JsonSerializer.Serialize(new CollectionSubmissionSnapshot(snapshot.Items,
-                pickup.GrossAmount, pickup.PlatformFeePercentage, pickup.PlatformFeeAmount, pickup.NetAmount, pickup.FeePolicy))
+                pickup.GrossAmount, pickup.NetAmount))
         });
         Notify(userId, action == "SUBMITTED" ? "Đã gửi kết quả cân" : action == "REOPENED" ? "Đã mở lại kết quả cân" : "Đã bàn giao cho chủ kho",
             $"Đơn {pickup.Id} · phiên bản {revision} · {pickup.Status}. Bạn không thực hiện thanh toán cho người bán.", pickup.Id);
@@ -88,5 +81,4 @@ public sealed partial class EmployeeCollectionService
 }
 
 public sealed record CollectionSubmissionSnapshot(IReadOnlyList<ClassificationItemDto> Items,
-    decimal GrossAmount, decimal PlatformFeePercentage, decimal PlatformFeeAmount, decimal NetAmount,
-    string FeePolicy = PlatformFees.Legacy);
+    decimal GrossAmount, decimal NetAmount);

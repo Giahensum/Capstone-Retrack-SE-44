@@ -71,7 +71,7 @@ public record BatchCostSourceDto(string SourceType, string SourceLabel, decimal 
 public record CreateBatchExpenseDto(Guid OperationId, [Required, StringLength(255)] string Description, decimal Amount);
 public record BatchExpenseDto(Guid Id, string Description, decimal Amount, DateTime CreatedAt);
 public record BatchCostDto(List<BatchCostSourceDto> Sources, List<BatchExpenseDto> Expenses, bool HasCompleteCost,
-    decimal? CostOfGoods, decimal SellingCosts, decimal? Revenue, decimal? PlatformFee,
+    decimal? CostOfGoods, decimal SellingCosts, decimal? Revenue,
     decimal? PretaxDifference, bool IsSettled, string Note, bool NeedsCostReconciliation = false, decimal? AdjustedCostOfGoods = null,
     int SourceCount = 0, int ExpenseCount = 0, bool HasReconciliation = false,
     decimal? OutputVat = null, decimal? SettlementAmount = null);

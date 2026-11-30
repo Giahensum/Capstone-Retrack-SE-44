@@ -41,7 +41,6 @@ namespace Retrack.API.Data
         public DbSet<MarketPrice> MarketPrices { get; set; }
         // Admin DbSets
         public DbSet<AuditLog> AuditLogs { get; set; }
-        public DbSet<PlatformInvoice> PlatformInvoices { get; set; }
         public DbSet<Notification> Notifications { get; set; }
         public DbSet<PasswordResetOtp> PasswordResetOtps { get; set; }
         public DbSet<DepotBuyingPrice> DepotBuyingPrices { get; set; }
@@ -68,17 +67,6 @@ namespace Retrack.API.Data
         public DbSet<LiquidationHandover> LiquidationHandovers { get; set; }
         public DbSet<LiquidationHandoverLine> LiquidationHandoverLines { get; set; }
 
-        // Thu/chi qua sàn (RETRACK_MONEY_V1)
-        public DbSet<MoneyCollection> MoneyCollections { get; set; }
-        public DbSet<PayableLine> PayableLines { get; set; }
-        public DbSet<PayoutRun> PayoutRuns { get; set; }
-        public DbSet<MoneyRefund> MoneyRefunds { get; set; }
-        public DbSet<PayeeCommission> PayeeCommissions { get; set; }
-        public DbSet<PayeePayoutSetting> PayeePayoutSettings { get; set; }
-        // Thu vào sàn giai đoạn 2 (RETRACK_MONEY_V3)
-        public DbSet<MoneyCollectionOrder> MoneyCollectionOrders { get; set; }
-        public DbSet<MoneyCollectionAnomaly> MoneyCollectionAnomalies { get; set; }
-
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             modelBuilder.Entity<BatchWorkflowEvent>().HasIndex(x => new { x.BatchId, x.CreatedAt });
@@ -91,7 +79,6 @@ namespace Retrack.API.Data
             modelBuilder.Entity<ExternalShipment>().HasOne<ShippingQuote>().WithMany().HasForeignKey(s => s.QuoteId).OnDelete(DeleteBehavior.Restrict);
             modelBuilder.Entity<ShippingEvent>().HasOne<ExternalShipment>().WithMany().HasForeignKey(s => s.ShipmentId).OnDelete(DeleteBehavior.Restrict);
 
-            modelBuilder.Entity<PayeeCommission>().HasKey(x => new { x.UserId, x.Flow });
             modelBuilder.Entity<DepotBuyingPrice>().HasKey(x => new { x.DepotId, x.MaterialType });
             modelBuilder.Entity<DepotBuyingPrice>().HasOne(x => x.Depot).WithMany().HasForeignKey(x => x.DepotId).OnDelete(DeleteBehavior.Cascade);
             modelBuilder.Entity<EmployeeCollectionArea>().HasOne<Depot>().WithMany().HasForeignKey(a => a.DepotId).OnDelete(DeleteBehavior.Restrict);
@@ -165,7 +152,6 @@ namespace Retrack.API.Data
             modelBuilder.Ignore<WeightVerification>();
             modelBuilder.Ignore<WeightTicket>();
             modelBuilder.Ignore<Partnership>();
-            modelBuilder.Ignore<PlatformFeeLog>();
             modelBuilder.Ignore<EprCertificate>();
 
             modelBuilder.Entity<EmployeeCollectionEvent>().HasOne(e => e.Employee).WithMany()
@@ -241,19 +227,6 @@ namespace Retrack.API.Data
                 .HasOne(f => f.Owner)
                 .WithMany(u => u.OwnedFactories)
                 .HasForeignKey(f => f.OwnerId)
-                .OnDelete(DeleteBehavior.Restrict);
-
-            // Mỗi kỳ có một bản gốc và các hóa đơn bổ sung, không sửa bản đã thanh toán.
-            modelBuilder.Entity<PlatformInvoice>()
-                .HasOne(i => i.Payer)
-                .WithMany()
-                .HasForeignKey(i => i.PayerId)
-                .OnDelete(DeleteBehavior.Restrict);
-
-            modelBuilder.Entity<PlatformInvoice>()
-                .HasIndex(i => new { i.PayerId, i.PeriodYear, i.PeriodMonth, i.Revision }).IsUnique();
-            modelBuilder.Entity<PlatformInvoice>()
-                .HasOne<PlatformInvoice>().WithMany().HasForeignKey(i => i.AdjustmentOfId)
                 .OnDelete(DeleteBehavior.Restrict);
 
             // AuditLog -> User (nullable, keep log if user is deleted)

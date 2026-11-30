@@ -3,8 +3,7 @@ using Retrack.API.Repositories.Interfaces;
 using Retrack.API.Services.Interfaces;
 namespace Retrack.API.Services.Depot;
 
-public sealed class DepotPaymentService(IDepotOwnerRepository owners, IDepotPaymentRepository payments, IDepotUnitOfWork work,
-    Retrack.API.Services.Money.PlatformMoneyHooks? money = null) : IDepotPaymentService
+public sealed class DepotPaymentService(IDepotOwnerRepository owners, IDepotPaymentRepository payments, IDepotUnitOfWork work) : IDepotPaymentService
 {
     public async Task<PickupRequest> MarkSentAsync(Guid requestId, Guid ownerId, string? paymentProofUrl, string paymentMethod = "BANK_TRANSFER", string? reference = null)
     {
@@ -24,9 +23,6 @@ public sealed class DepotPaymentService(IDepotOwnerRepository owners, IDepotPaym
             ?? throw new KeyNotFoundException("Không tìm thấy yêu cầu.");
         if (req.TargetDepotId is null || !await owners.OwnsAsync(ownerId, req.TargetDepotId.Value))
             throw new DepotForbiddenException();
-        // Kiểm quyền trước khi trả thông tin về khoản tiền đã thu qua sàn của đơn cũ.
-        if (money != null && await money.IsPlatformAsync("PICKUP", requestId))
-            throw new DepotConflictException("Đơn cũ đã có khoản thu qua sàn: hãy đối soát PayOS thay vì báo trả tiền trực tiếp.");
         if (req.Status is "PAYMENT_SENT" or "DONE")
         {
             if (req.PaymentProofUrl != paymentProofUrl || (req.PaymentMethod ?? "BANK_TRANSFER") != paymentMethod || req.PaymentReference != reference?.Trim())
@@ -44,17 +40,15 @@ public sealed class DepotPaymentService(IDepotOwnerRepository owners, IDepotPaym
         payments.AddNotice(Notification.ForPickup(req.SellerId, req.Id, "Kho báo đã thanh toán",
             $"Kho báo đã trả tiền cho đơn #{req.Id.ToString()[..8].ToUpper()}. Kiểm tra tiền thực nhận trước khi xác nhận.", "PAYMENT"));
 
-        // Ghi nhận phí cùng giao dịch với trạng thái và chứng từ.
-        payments.AddFee(new PlatformTransaction
+        // Ghi sổ khoản đã trả cùng giao dịch với trạng thái và chứng từ (mỗi đơn đúng một dòng).
+        payments.AddTransaction(new PlatformTransaction
         {
             SourceType = "PICKUP_REQUEST",
             SourceId = requestId,
-            FeeAmount = req.PlatformFeeAmount,
-            FeePolicy = req.FeePolicy,
+            FeeAmount = 0,
             PayerId = ownerId,
             TransactionAmount = req.GrossAmount,
-            FeePercentage = req.PlatformFeePercentage,
-            Description = $"Phí thu gom phế liệu #{requestId}"
+            Description = $"Thanh toán thu gom phế liệu #{requestId}"
         });
         await work.SaveAsync();
         await transaction.CommitAsync();

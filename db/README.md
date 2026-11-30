@@ -16,11 +16,11 @@ Không cần terminal để dựng DB, không cần file seed thứ hai hoặc `
 
 ## Cập nhật 25/11/2026: gói quản lý Depot và thanh toán trực tiếp
 
-- Cùng file SQL trên bổ sung hai bảng `depot_subscriptions`, `depot_subscription_orders`, chỉ mục và cột ghi hình thức thanh toán trực tiếp. Không drop bảng, không sửa số tiền/phí đã chốt của đơn cũ.
-- Mặc định `BUSINESS_MODEL=DEPOT_SUBSCRIPTION`: chỉ bán gói cho Depot, 199.000đ/kho/tháng lịch, giá thay đổi được tại Admin → Gói dịch vụ. Giao dịch mới không tính hoa hồng; các role còn lại không mua gói.
+- Cùng file SQL trên bổ sung hai bảng `depot_subscriptions`, `depot_subscription_orders`, chỉ mục và cột ghi hình thức thanh toán trực tiếp. Không drop bảng, không sửa số tiền đã chốt của đơn cũ.
+- Mặc định `BUSINESS_MODEL=DEPOT_SUBSCRIPTION`: chỉ bán gói cho Depot, 199.000đ/kho/tháng lịch, giá thay đổi được tại Admin → Gói dịch vụ. RETRACK không tính phí hay hoa hồng trên giao dịch; các role còn lại không mua gói.
 - Owner chọn từng kho → Gói dịch vụ → **Dùng thử 14 ngày** một lần cho kho đã xác minh, hoặc mua/gia hạn. Chạy SQL lại không bắt đầu/kéo dài dùng thử. Mua gói không thay cho việc Admin duyệt hồ sơ kho.
 - DB cũ: sao lưu, dừng backend và áp phần schema của file, kết thúc trước `-- RETRACK_SCHEMA_END`, thêm `COMMIT;`; không chạy seed. Giữ nguyên `.env` và tài khoản PostgreSQL của máy mình. Sau đó khởi động lại backend và tải lại frontend.
-- Hai bên tự thanh toán tiền hàng: chuyển khoản kèm chứng từ, tiền mặt hoặc hình thức khác có căn cứ; bên nhận vẫn xác nhận tiền thực nhận. PayOS mới chỉ dùng để mua gói Depot; khoản thu/chi/hoàn cũ vẫn được đối soát theo dữ liệu đã có.
+- Hai bên tự thanh toán tiền hàng: chuyển khoản kèm chứng từ, tiền mặt hoặc hình thức khác có căn cứ; bên nhận vẫn xác nhận tiền thực nhận. PayOS chỉ dùng để mua gói Depot.
 - PayOS dùng cấu hình local `PayOS__*` hiện có, webhook chung `/api/payos/webhook`. Server xác minh chữ ký/số tiền hoặc truy vấn provider; URL quay về không tự kích hoạt gói. Có nút kiểm tra và tác vụ đối soát lại. Không bật thanh toán mô phỏng thành tiền thật.
 - Chuyển khoản mua gói thủ công: Admin cấu hình tài khoản nhận tiền, Owner gửi chứng từ; Admin kiểm tra thực nhận rồi kích hoạt hoặc yêu cầu bổ sung. Phiếu mua gói chưa thay thế hóa đơn điện tử hợp pháp.
 
@@ -38,7 +38,7 @@ Mặc định file có `SET LOCAL retrack.seed_demo = 'on';` để nạp:
 | Điều phối | dispatch01–03 thuộc An Phú, dispatch04–06 thuộc Hòa Bình. dispatch09–12 thuộc Thành Đạt, dispatch13–16 thuộc Minh Phát; hai kho mới không seed ca/vùng, worker tự lập. Đơn hẹn ngày sau chờ đúng ngày |
 | Vận chuyển | 12 chuyến, gồm 3 lô `DRV-DEMO-01/02/03` và 3 lô `DRV-DN-LOCAL-01/02/03`, giữ UUID cũ để mobile tiếp tục test |
 | Tồn/chi phí | Phiếu sắt+ghế cùng chi phí; thêm 900 kg PET nguồn demo cho hai bộ lô Driver, giá vốn chưa xác định |
-| Liên role | Hợp tác, nhu cầu, lô xuất/cân/KCS, thanh toán/phí/hóa đơn, thông báo, bảng giá và lô thanh lý |
+| Liên role | Hợp tác, nhu cầu, lô xuất/cân/KCS, thanh toán/hóa đơn, thông báo, bảng giá và lô thanh lý |
 
 - `employee.dispatch01@retrack.test`…`employee.dispatch06@retrack.test` và Seller dispatch sao chép hash từ tài khoản Employee/Seller nguồn khi tạo lần đầu. `factory.driver-local@retrack.test` sao chép hash Factory nguồn khi tạo lần đầu; không đổi mật khẩu tài khoản đã có.
 - Lô Driver tại chỗ dùng điểm `X7P4+XF9 Ngũ Hành Sơn, Đà Nẵng`. Kho và nhà máy cùng tọa độ chỉ để thử camera/giao nhận tại chỗ, không dùng đánh giá thuật toán tuyến đường.
@@ -95,7 +95,7 @@ thì ký điện tử chưa sẵn sàng; không ảnh hưởng đăng nhập ho�
 
 Lô cũ giữ settlement_workflow_version=0. Lô mới tạo qua API dùng phiên bản 1:
 Factory đề xuất giá → Depot đồng ý → Factory gửi chứng từ → Depot xác nhận
-nhận đủ tiền mới PAID. Chỉ bước cuối ghi nhận tiền/phí của lô mới.
+nhận đủ tiền mới PAID. Chỉ bước cuối ghi sổ khoản tiền của lô.
 QC bị từ chối chưa có nghĩa hàng đã về; chỉ RETURNED sau xác nhận hai phía
 mới hoàn nguồn tồn. Không cập nhật hàng loạt trạng thái cũ để ép theo luồng mới.
 Backend không tự chạy các khối SQL khi dotnet run.
@@ -121,40 +121,14 @@ Không chuyển/xóa nội dung hồ sơ cũ. Máy đã nâng đến af6446a ch�
 rồi chạy khối này trước backend mới, không chọn seed. Máy mới chạy một file
 chung như trên. Cấu hình cloud dùng account Cloudinary hiện có; xem README gốc.
 
-## Chính sách bên mua trả phí riêng — 15/11/2026
+## Cột và bảng không còn dùng
 
-DB đã có dữ liệu: sao lưu, mở đúng database trong pgAdmin, chọn và chạy trọn
-khối `RETRACK_BUYER_FEES_V1_BEGIN` đến `RETRACK_BUYER_FEES_V1_END` trong
-`bootstrap/retrack-system.sql`, sau đó khởi động lại backend. Không chọn seed,
-không chạy EF migration. Nếu DB còn thiếu các cập nhật trước, nâng schema
-theo các mục trên trước; khối này không thay thế toàn bộ lịch sử nâng DB.
-Máy mới vẫn chỉ chạy toàn bộ một file SQL chung.
-
-Khối mới thêm `fee_policy` vào `pickup_requests`, `inventory_batches`,
-`platform_transactions` và `fee_percentage_snapshot` vào `inventory_batches`.
-Không cập nhật lại tiền hay trạng thái cũ; chạy lại khối không đổi chính sách
-đã chốt. Các đơn/lô demo lịch sử giữ chính sách cũ để kiểm thử tương thích.
-
-- Đơn/lô tạo mới qua API: `BUYER_SEPARATE_V1`. Depot mua Seller thì Depot
-  chịu phí riêng; Factory mua Depot thì Factory chịu phí riêng.
-- Dữ liệu trước khi nâng: `LEGACY_SELLER_DEDUCTION_V1`, giữ số thực nhận đã
-  chốt. Không tự sửa các đơn đang xử lý hoặc đã thanh toán sang công thức mới.
-- Phí mới tính trên tiền hàng chưa VAT, làm tròn VND nguyên; không tính trên
-  VAT hàng. Mức phí cấu hình chốt khi tạo đơn/lô mới, không đổi khi Admin
-  chỉnh cấu hình sau đó. Cấu hình nhận tối đa hai chữ số thập phân.
-- Ví dụ tiền hàng 1.000.000 đ, phí 5%: Seller nhận 1.000.000 đ; Depot trả
-  nền tảng 50.000 đ riêng, tổng chi 1.050.000 đ. Phí mua này nằm trong giá vốn
-  nguồn pickup mới, không được cộng lần thứ hai khi xuất hàng.
-- Factory mua hàng 10.000.000 đ và VAT hàng theo hóa đơn 1.000.000 đ: Depot
-  nhận 11.000.000 đ; Factory chịu phí 500.000 đ riêng, tổng chi 11.500.000 đ.
-  Phí của Factory không bị trừ thêm khỏi doanh thu Depot.
-- `NetAmount`/`NetPayableAmount` vẫn là tiền phải chuyển cho bên bán;
-  `BuyerTotalAmount` là số đó cộng nghĩa vụ phí riêng với nền tảng.
-  Các client phải đọc `FeePolicy` của đơn/lô, không tự suy từ cấu hình hiện tại.
-
-Hóa đơn phí nền tảng vẫn thu riêng theo kỳ; một nguồn chỉ có một giao dịch
-phí. Chưa tự đặt VAT dịch vụ nền tảng hoặc thêm phí vào tiền cọc/lô đấu giá,
-bán đồ cũ ngoài hay gói dịch vụ. PayOS thật cần nghiệm thu riêng.
+Ứng dụng đã gỡ phí nền tảng, hóa đơn phí, thu - chi qua sàn và phiên thanh lý
+trọn lô. File SQL chung vẫn giữ các cột phí (`fee_policy`, `platform_fee_*`,
+`fee_percentage_snapshot`), bảng `platform_invoices` và các bảng thu - chi để
+không mất dữ liệu cũ; **không dựa vào chúng để mô tả nghiệp vụ hay vẽ use case**.
+Riêng `platform_transactions` vẫn dùng làm sổ ghi khoản đã trả: mỗi nguồn đúng
+một dòng, `fee_amount` luôn bằng 0.
 
 Khối `RETRACK_DEPOT_QUERY_INDEXES_V1_BEGIN/END` bổ sung ba index cho danh sách
 lô theo kho/thời gian, lịch sử hồ sơ theo kho/thời gian và tệp theo hồ sơ.

@@ -741,7 +741,7 @@ export default function SellerAiScanner() {
             ) : (
               <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-500/10 text-amber-600 border border-amber-500/20 text-xs font-semibold">
                 <span className="w-2 h-2 rounded-full bg-amber-500" />
-                <span>Máy chủ AI: Port 5005</span>
+                <span>{import.meta.env.DEV ? 'Máy chủ AI: Port 5005 (chưa kết nối)' : 'Dịch vụ AI chưa sẵn sàng'}</span>
               </div>
             )}
           </div>

@@ -7,7 +7,7 @@ test('đích nội bộ theo kiểu, giữ ưu tiên lô và đơn của thông 
   assert.equal(notificationTarget({ pickupId: id }).to, `/depot/payments?requestId=${id}`);
   assert.equal(notificationTarget({ targetType: 'PROFILE' }).to, '/depot/profile');
   assert.equal(notificationTarget({ targetType: 'RECEIPT', targetId: id }).to, `/depot/inventory?tab=receipts&receiptId=${id}`);
-  assert.equal(notificationTarget({ targetType: 'LIQUIDATION', targetId: id }).to, `/depot/liquidations?kind=v1&lotId=${id}`);
+  assert.equal(notificationTarget({ targetType: 'LIQUIDATION', targetId: id }).to, '/depot/liquidations');
   assert.equal(notificationTarget({ targetType: 'LIQUIDATION_V2', targetId: id }).to, `/depot/liquidations?kind=v2&campaignId=${id}`);
 });
 test('không mở URL tùy ý hoặc identifier chèn đường dẫn', () => {

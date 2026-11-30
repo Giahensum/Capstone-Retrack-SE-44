@@ -24,7 +24,6 @@ import {
 } from "../data/factoryState";
 import { useFactoryOrder, useFactoryPage } from "../data/useFactoryData";
 import { downloadFactoryAttachment, uploadFactoryFeeProof } from "../data/factoryApi";
-import PayCollectionButton, { usePlatformCollection } from "@/features/money/PayCollectionButton";
 
 const transportStatusLabel = status => ({ EXTERNAL_WAITING: 'Chờ kho xác nhận gọi xe', PENDING: 'Chờ phân công vận chuyển', ACCEPTED: 'Tài xế đã nhận chuyến', PICKED_UP: 'Đã lấy hàng', IN_TRANSIT: 'Đang vận chuyển', ON_THE_WAY: 'Đang vận chuyển', DELIVERED: 'Đã giao hàng' })[status] ?? status;
 
@@ -58,9 +57,6 @@ export function Operations({ mode, focusId, navigate }) {
   const { data, isPending, error } = useFactoryPage("orders", { page, stage: mode, displayStatus: filter, search });
   const orders = data?.items || [];
   const { data: order } = useFactoryOrder(selectedId);
-  // Chế độ PLATFORM: Factory trả vào sàn qua PayOS (flow BATCH, sourceId = id lô); luồng cũ giữ nguyên khi LEGACY.
-  const batchPay = usePlatformCollection("BATCH", order?.id, { enabled: ["SETTLEMENT_ACCEPTED", "SETTLEMENT_RECORDED", "PAID"].includes(order?.status) });
-  const platformPay = batchPay.platform && (order?.status !== "PAID" || batchPay.query.data?.status === "PAID");
   const depot = order && { name: order.depotName, address: order.depotAddress, phone: order.depotPhone };
   return (
     <>
@@ -264,7 +260,7 @@ export function Operations({ mode, focusId, navigate }) {
                     Gửi đề xuất giá cho vựa
                   </Button>
                 )}
-                {["SETTLEMENT_RECORDED", "SETTLEMENT_ACCEPTED"].includes(order.status) && !platformPay && (
+                {["SETTLEMENT_RECORDED", "SETTLEMENT_ACCEPTED"].includes(order.status) && (
                   <Button onClick={() => setAction("payment-proof")}>Xác nhận đã chuyển tiền</Button>
                 )}
                 {order.status === "PAID" && !order.rating && (
@@ -273,7 +269,6 @@ export function Operations({ mode, focusId, navigate }) {
                   </Button>
                 )}
               </div>
-              {platformPay && <PayCollectionButton flow="BATCH" sourceId={order.id} title="Thanh toán lô qua sàn (PayOS)" />}
               {["ACCEPTED", "IN_TRANSIT"].includes(order.status) && (
                 <div className="simulation-box">
                   <strong>{order.status === "IN_TRANSIT" ? "Hàng đang trên đường đến nhà máy" : "Chờ lấy hàng tại kho"}</strong>
@@ -383,7 +378,7 @@ export function Operations({ mode, focusId, navigate }) {
   );
 }
 function Financial({ values, net }) {
-  const simple = Number(values.vat || 0) === 0 && Number(values.fee || 0) === 0;
+  const simple = Number(values.vat || 0) === 0;
   return (
     <dl className="financial">
       <div>
@@ -406,15 +401,10 @@ function Financial({ values, net }) {
         <dt>Tổng giá trị hóa đơn</dt>
         <dd>{money(values.invoiceTotal)}</dd>
       </div>}
-      {!simple && <div>
-        <dt>{values.feePolicy === 'BUYER_SEPARATE_V1' ? 'Phí Factory trả riêng' : 'Phí khấu trừ — lô cũ'} ({values.feePercentage}%)</dt>
-        <dd>{values.feePolicy === 'BUYER_SEPARATE_V1' ? '+ ' : '− '}{money(values.fee)}</dd>
-      </div>}
       <div className="financial-total">
         <dt>Thực trả cho vựa</dt>
         <dd>{money(values.payable)}</dd>
       </div>
-      {!simple && <div><dt>Tổng chi gồm nghĩa vụ phí nền tảng</dt><dd>{money(values.buyerTotal ?? (values.payable + values.fee))}</dd></div>}
     </dl>
   );
 }
@@ -620,7 +610,7 @@ function SettlementForm({ order, close }) {
   const [confirmed, setConfirmed] = useState(false);
   let preview;
   try {
-    preview = settlement(order.weight.net, Number(price), 0, "NOT_CALCULATED", 0, false, order.feePolicy);
+    preview = settlement(order.weight.net, Number(price), "NOT_CALCULATED", 0, false);
   } catch {
     /* Price has not been entered. */
   }
@@ -648,7 +638,7 @@ function SettlementForm({ order, close }) {
         value={price}
         onChange={(e) => setPrice(e.target.value)}
       />
-      <p className="muted">Số tiền quyết toán = khối lượng nghiệm thu × đơn giá thỏa thuận. Phần này không cộng VAT hoặc phí nền tảng.</p>
+      <p className="muted">Số tiền quyết toán = khối lượng nghiệm thu × đơn giá thỏa thuận. Phần này không cộng VAT.</p>
       {preview && <Financial values={preview} net={order.weight.net} />}
       <label className="checkbox-line">
         <Input

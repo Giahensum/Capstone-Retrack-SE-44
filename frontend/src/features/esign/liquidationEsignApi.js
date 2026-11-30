@@ -1,21 +1,23 @@
 import api from '@/lib/axios';
 
-// Ký điện tử hợp đồng đặt cọc thanh lý bằng DocuSign. Dùng chung cho Seller và Chủ kho; id là mã thỏa thuận (agreement).
-// Backend: LiquidationEsignController (api/liquidations/esign).
+// Ký điện tử hợp đồng mua bán hạng mục thanh lý (phiên nhiều hạng mục V2) bằng DocuSign. Dùng chung cho Seller và Chủ kho; id là mã thỏa thuận.
+// Chủ kho gửi kèm depotId của kho đang chọn (máy chủ kiểm tra quyền sở hữu kho); Seller không gửi. Backend: LiquidationEsignController.
+const base = '/liquidations/v2/esign';
 const unwrap = (res) => res.data?.data ?? res.data;
+const scoped = (depotId) => (depotId ? { params: { depotId } } : {});
 
-export const getLiquidationEsign = (id) => api.get(`/liquidations/esign/${id}`).then(unwrap);
+export const getLiquidationEsign = (id, depotId) => api.get(`${base}/${id}`, scoped(depotId)).then(unwrap);
 
 /** Trả { url }: địa chỉ trang ký DocuSign của bên người dùng; chuyển trình duyệt tới đó. */
-export const startLiquidationSigning = (id) => api.post(`/liquidations/esign/${id}/sign`).then(unwrap);
+export const startLiquidationSigning = (id, depotId) => api.post(`${base}/${id}/sign`, null, scoped(depotId)).then(unwrap);
 
 /** Đọc lại trạng thái từ DocuSign; backend ghi mốc ký của từng bên vào thỏa thuận. */
-export const refreshLiquidationEsign = (id) => api.post(`/liquidations/esign/${id}/refresh`).then(unwrap);
+export const refreshLiquidationEsign = (id, depotId) => api.post(`${base}/${id}/refresh`, null, scoped(depotId)).then(unwrap);
 
-export async function downloadLiquidationContract(id, fileName) {
+export async function downloadLiquidationContract(id, depotId, fileName) {
   let res;
   try {
-    res = await api.get(`/liquidations/esign/${id}/document`, { responseType: 'blob' });
+    res = await api.get(`${base}/${id}/document`, { ...scoped(depotId), responseType: 'blob' });
   } catch (error) {
     // Với responseType 'blob' thông báo lỗi của máy chủ nằm trong Blob: đọc ra để người dùng thấy lý do tiếng Việt.
     const blob = error?.response?.data;
@@ -27,7 +29,7 @@ export async function downloadLiquidationContract(id, fileName) {
   const url = URL.createObjectURL(res.data);
   const link = document.createElement('a');
   link.href = url;
-  link.download = fileName || 'hop-dong-dat-coc-da-ky.pdf';
+  link.download = fileName || 'hop-dong-mua-ban-da-ky.pdf';
   document.body.appendChild(link);
   link.click();
   link.remove();

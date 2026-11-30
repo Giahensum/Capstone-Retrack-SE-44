@@ -48,6 +48,56 @@ public sealed class SchemaScriptTests
     }
 
     [Fact]
+    public async Task Liquidation_deadline_constraint_is_inclusive_and_upgrades_the_old_strict_one()
+    {
+        var connection = Environment.GetEnvironmentVariable("RETRACK_TEST_CONNECTION")
+            ?? throw new InvalidOperationException("Cần RETRACK_TEST_CONNECTION.");
+        if (new NpgsqlConnectionStringBuilder(connection).Database != "Retrack_TV2_test")
+            throw new InvalidOperationException("Chỉ chạy trên Retrack_TV2_test.");
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory != null && !File.Exists(Path.Combine(directory.FullName, "db", "bootstrap", "retrack-system.sql")))
+            directory = directory.Parent;
+        if (directory == null) throw new FileNotFoundException("Không tìm thấy SQL tổng hợp.");
+        var sql = WithoutTransaction(await File.ReadAllTextAsync(Path.Combine(directory.FullName, "db", "bootstrap", "retrack-system.sql")));
+
+        await using var db = new NpgsqlConnection(connection);
+        await db.OpenAsync();
+        await using var tx = await db.BeginTransactionAsync();
+        var schema = $"bootstrap_test_{Guid.NewGuid():N}";
+        async Task Run(string text)
+        {
+            await using var command = new NpgsqlCommand(text, db, tx) { CommandTimeout = 120 };
+            await command.ExecuteNonQueryAsync();
+        }
+        async Task<string> Definitions()
+        {
+            await using var command = new NpgsqlCommand("""
+                SELECT string_agg(pg_get_constraintdef(oid), ' | ') FROM pg_constraint
+                WHERE conrelid='liquidation_lots'::regclass AND contype='c' AND pg_get_constraintdef(oid) LIKE '%collection_deadline%'
+                """, db, tx);
+            return (string)(await command.ExecuteScalarAsync())!;
+        }
+        await Run($"CREATE SCHEMA \"{schema}\"; SET LOCAL search_path TO \"{schema}\", public;");
+        await Run(sql);
+        Assert.Contains("<= collection_deadline", await Definitions());
+
+        // Giả lập DB cũ dùng dấu < rồi chạy lại script: phải được thay bằng ràng buộc mới.
+        await Run("""
+            DO $old$ DECLARE n text; BEGIN
+              FOR n IN SELECT conname FROM pg_constraint WHERE conrelid='liquidation_lots'::regclass AND contype='c' AND pg_get_constraintdef(oid) LIKE '%collection_deadline%'
+              LOOP EXECUTE format('ALTER TABLE liquidation_lots DROP CONSTRAINT %I', n); END LOOP;
+              ALTER TABLE liquidation_lots ADD CHECK (original_end + INTERVAL '10 minutes' < collection_deadline);
+            END $old$;
+            """);
+        Assert.DoesNotContain("<= collection_deadline", await Definitions());
+        await Run(sql);
+        var upgraded = await Definitions();
+        Assert.Contains("<= collection_deadline", upgraded);
+        Assert.DoesNotContain(" | ", upgraded);
+        await tx.RollbackAsync();
+    }
+
+    [Fact]
     public async Task UnifiedSqlAndDemoSeedInitializeUsableDataForEveryRole()
     {
         var connection = Environment.GetEnvironmentVariable("RETRACK_TEST_CONNECTION")
@@ -101,11 +151,11 @@ public sealed class SchemaScriptTests
         {
             await using var reader = await verify.ExecuteReaderAsync();
             Assert.True(await reader.ReadAsync());
-            Assert.Equal(42L, reader.GetInt64(0));
-            Assert.Equal(8L, reader.GetInt64(1));
+            Assert.Equal(75L, reader.GetInt64(0));
+            Assert.Equal(4L, reader.GetInt64(1));
             Assert.Equal(4L, reader.GetInt64(2));
-            Assert.Equal(15L, reader.GetInt64(3));
-            Assert.Equal(176L, reader.GetInt64(4));
+            Assert.Equal(27L, reader.GetInt64(3));
+            Assert.Equal(236L, reader.GetInt64(4));
             Assert.Equal(10L, reader.GetInt64(5));
             Assert.Equal(2L, reader.GetInt64(6));
             Assert.Equal(2L, reader.GetInt64(7));
@@ -114,7 +164,7 @@ public sealed class SchemaScriptTests
             var depotHash = reader.GetString(10);
             Assert.StartsWith("$2a$", depotHash);
             Assert.True(BCrypt.Net.BCrypt.Verify("Depot@123", depotHash));
-            Assert.Equal(2L, reader.GetInt64(11));
+            Assert.Equal(6L, reader.GetInt64(11));
             Assert.Equal(12L, reader.GetInt64(12));
             Assert.Equal(7L, reader.GetInt64(13));
         }
@@ -128,7 +178,7 @@ public sealed class SchemaScriptTests
                 (SELECT password_hash FROM users WHERE email='employee.dispatch01@retrack.test'),
                 (SELECT count(*) FROM depot_stock_receipts WHERE id IN ('d8800000-0000-4000-8000-000000000001','d8800000-0000-4000-8000-000000000002') AND status='POSTED' AND NOT costs_confirmed),
                 (SELECT sum(quantity) FROM depot_stock_lines WHERE receipt_id IN ('d8800000-0000-4000-8000-000000000001','d8800000-0000-4000-8000-000000000002')),
-                (SELECT verification_status FROM depots WHERE id='d8100000-0000-4000-8000-000000000001')
+                (SELECT verification_status FROM depots WHERE id='00000000-0000-0000-0000-000000000010')
             """, db, tx))
         {
             await using var reader=await mergedRoles.ExecuteReaderAsync();Assert.True(await reader.ReadAsync());

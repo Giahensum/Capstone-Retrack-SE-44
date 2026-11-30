@@ -6,6 +6,7 @@ import { useNavigation } from '@react-navigation/native';
 import { styles as globalStyles } from '../../theme';
 
 export default function SellerHomeScreen() {
+  /** @type {import('@react-navigation/native').NavigationProp<import('@react-navigation/native').ParamListBase>} */
   const navigation = useNavigation();
 
   return (

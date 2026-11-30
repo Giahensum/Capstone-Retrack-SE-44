@@ -23,7 +23,7 @@ public sealed partial class StockReceiptTests : IAsyncLifetime
     private static DepotStockService Stock(AppDbContext db) => new(new DepotStockRepository(db), new DepotBatchRepository(db), new DepotUnitOfWork(db), Scope(db));
     private static InventoryService Inventory(AppDbContext db) => new(new DepotInventoryRepository(db), Scope(db));
     private static BatchService Batches(AppDbContext db) => new(new DepotBatchRepository(db), new DepotUnitOfWork(db), Scope(db), Inventory(db), new NoImages(), Stock(db), new global::Retrack.API.Services.Depot.BatchSettlementService(new DepotBatchRepository(db), new DepotUnitOfWork(db), Scope(db)), new global::Retrack.API.Repositories.DriverDeliveryRepository(db));
-    private static DepotReportService Reports(AppDbContext db) => new(new DepotUnitOfWork(db), new DepotReportRepository(db), new DepotStaffRepository(db), Scope(db), Inventory(db));
+    private static DepotReportService Reports(AppDbContext db) => new(new DepotReportRepository(db), new DepotStaffRepository(db), Scope(db), Inventory(db));
     public async Task InitializeAsync()
     {
         await using var db = Open(); await TestDatabase.MigrateAsync(db);
@@ -100,7 +100,7 @@ public sealed partial class StockReceiptTests : IAsyncLifetime
         await Assert.ThrowsAsync<KeyNotFoundException>(() => Stock(db).GetAsync(owner, depot, Guid.NewGuid()));
     }
     [Fact]
-    public async Task Cost_report_matches_settled_fifo_and_partial_reuse_sale_without_double_subtracting_fees()
+    public async Task Cost_report_matches_settled_fifo_and_partial_reuse_sale()
     {
         await using var db = Open(); await Posted(db, Input(50)); await Posted(db, Input(50));
         var chairs = await Posted(db, Input(10, 300000, true));
@@ -109,14 +109,12 @@ public sealed partial class StockReceiptTests : IAsyncLifetime
         await Stock(db).AddBatchExpenseAsync(owner, depot, batch.Id, new(Guid.NewGuid(), "Xe", 50000));
         await Stock(db).AddBatchExpenseAsync(owner, depot, batch.Id, new(Guid.NewGuid(), "Bốc xếp", 50000));
         var entity = await db.InventoryBatches.SingleAsync(x => x.Id == batch.Id);
-        entity.FeePolicy = Retrack.API.Services.Shared.PlatformFees.Legacy;
         entity.Status = "PAID"; entity.GrossAmount = 1000000; entity.PlatformFeeAmount = 100000; entity.NetAmount = 900000; entity.SettledAt = DateTime.UtcNow;
         await db.SaveChangesAsync();
         var report = await Reports(db).CostReportAsync(owner, depot, new());
         Assert.Equal(2, report.TransactionCount); Assert.Equal(0, report.IncompleteCount);
         Assert.Equal(2250000, report.NetRevenue); Assert.Equal(1400000, report.KnownCostOfGoods);
         Assert.Equal(150000, report.SellingCosts); Assert.Equal(700000, report.PretaxDifference);
-        Assert.Equal(100000, report.PlatformFees);
         Assert.Equal(300000, report.Channels.Single(x => x.Channel == "FACTORY").PretaxDifference);
         Assert.Equal(400000, report.Channels.Single(x => x.Channel == "REUSABLE").PretaxDifference);
     }

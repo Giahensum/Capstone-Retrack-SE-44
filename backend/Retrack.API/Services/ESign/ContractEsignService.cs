@@ -1,6 +1,4 @@
-using System.Net;
 using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
@@ -146,15 +144,17 @@ public sealed partial class ContractEsignService(
     private async Task EnsureEnvelopeAsync(FactoryDepotPartnership p, CancellationToken ct)
     {
         var documentHash = DocumentHash(p);
+        if (!string.IsNullOrEmpty(p.EsignEnvelopeId) && p.EsignStatus == "COMPLETED") return; // đã ký xong: không bao giờ thay hay chạm vào
         if (!string.IsNullOrEmpty(p.EsignEnvelopeId) && p.EsignTermsHash == documentHash && p.EsignStatus is not ("DECLINED" or "VOIDED")) return;
         var previousEnvelope = p.EsignEnvelopeId;
         var previousHash = p.EsignTermsHash;
+        var previousStatus = p.EsignStatus;
         var factory = SignerOf(p, true);
         var depot = SignerOf(p, false);
         if (string.Equals(factory.Email, depot.Email, StringComparison.OrdinalIgnoreCase))
             throw new DepotConflictException("Nhà máy và vựa đang dùng cùng một email; DocuSign cần hai người ký khác nhau.");
         var subject = $"Ký hợp đồng hợp tác {p.ContractCode}";
-        var envelopeId = await docusign.CreateEnvelopeAsync(subject, p.ContractCode ?? "hop-dong", BuildHtml(p), [factory, depot], ct);
+        var envelopeId = await docusign.CreateEnvelopeFromPdfAsync(subject, (p.ContractCode ?? "hop-dong") + ".pdf", BuildPdf(p), [factory, depot], ct);
         // Gọi nhà cung cấp ngoài transaction; chỉ lưu nếu đúng phiên bản đã gửi vẫn còn hiện hành.
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         await db.Depots.FromSqlInterpolated($"SELECT * FROM depots WHERE id = {p.DepotId} FOR UPDATE").LoadAsync(ct);
@@ -172,6 +172,9 @@ public sealed partial class ContractEsignService(
         p.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
+        // Dọn envelope cũ chưa ký xong (ví dụ bản gửi dạng HTML bị lỗi chữ) để không còn bản mồ côi; lỗi DocuSign chỉ ghi log.
+        if (!string.IsNullOrEmpty(previousEnvelope) && previousStatus is not ("DECLINED" or "VOIDED" or "COMPLETED"))
+            await docusign.VoidEnvelopeAsync(previousEnvelope, "Hợp đồng được phát hành lại với nội dung/định dạng mới", ct);
     }
 
     /// <summary>Đọc DocuSign rồi ghi vào hợp đồng; khóa dòng vựa như các thao tác hợp đồng khác để không đua với nút chấp thuận cũ.</summary>
@@ -248,46 +251,36 @@ public sealed partial class ContractEsignService(
     private static string DocumentHash(FactoryDepotPartnership p) => Convert.ToHexString(SHA256.HashData(
         JsonSerializer.SerializeToUtf8Bytes(new
         {
+            ContractPdfBuilder.RenderVersion,
             p.Id, p.FactoryId, p.DepotId, p.ContractCode, p.ContractVersion,
             p.ContractTermsHash, p.ContractTerms, p.ContractExpiresAt
         }))).ToLowerInvariant();
 
-    private static string BuildHtml(FactoryDepotPartnership p)
+    /// <summary>PDF hợp đồng dựng trên máy chủ với phông Unicode nhúng (xem ContractPdfBuilder); nội dung giữ nguyên bản HTML trước đây.</summary>
+    internal static byte[] BuildPdf(FactoryDepotPartnership p)
     {
-        static string E(string? s) => WebUtility.HtmlEncode(s ?? "");
-        var terms = E(p.ContractTerms).Replace("\r\n", "\n").Replace("\n", "<br/>");
-        var sb = new StringBuilder();
-        sb.Append("<html><head><meta charset=\"utf-8\"/></head><body style=\"font-family:Arial,sans-serif;font-size:13px;line-height:1.5\">");
-        sb.Append("<h2 style=\"text-align:center\">HỢP ĐỒNG HỢP TÁC</h2>");
-        sb.Append($"<p style=\"text-align:center\">Số: <b>{E(p.ContractCode)}</b> &middot; Phiên bản {p.ContractVersion}</p>");
-        sb.Append("<h3>Các bên</h3>");
-        sb.Append($"<p><b>Bên A (Nhà máy):</b> {E(p.Factory.Name)}<br/>Địa chỉ: {E(p.Factory.Address)}<br/>Mã số thuế: {E(p.Factory.TaxCode)}<br/>Đại diện: {E(p.Factory.Owner?.FullName)}</p>");
-        sb.Append($"<p><b>Bên B (Vựa thu gom):</b> {E(p.Depot.Name)}<br/>Địa chỉ: {E(p.Depot.Address)}<br/>Đại diện: {E(p.Depot.Owner?.FullName)}</p>");
-        if (p.ContractExpiresAt is { } expires) sb.Append($"<p>Hiệu lực đến: {expires:dd/MM/yyyy}</p>");
-        sb.Append("<h3>Nội dung hợp đồng</h3>");
-        sb.Append($"<p>{terms}</p>");
-        sb.Append($"<p style=\"font-size:10px;color:#666\">Mã băm SHA-256 của nội dung: {E(p.ContractTermsHash)}</p>");
-        sb.Append("<table style=\"width:100%;margin-top:40px\"><tr>");
-        sb.Append($"<td style=\"width:50%;vertical-align:top\"><b>ĐẠI DIỆN BÊN A</b><br/>{E(p.Factory.Owner?.FullName)}<br/><br/><br/><span style=\"color:#ffffff;font-size:1px\">{FactoryAnchor}</span></td>");
-        sb.Append($"<td style=\"width:50%;vertical-align:top\"><b>ĐẠI DIỆN BÊN B</b><br/>{E(p.Depot.Owner?.FullName)}<br/><br/><br/><span style=\"color:#ffffff;font-size:1px\">{DepotAnchor}</span></td>");
-        sb.Append("</tr></table></body></html>");
-        return AsciiOnly(sb.ToString());
-    }
-
-    /// <summary>
-    /// DocuSign đổi HTML sang PDF mà không hiểu chắc bảng mã của chuỗi nguồn: ký tự ngoài Latin-1 (ạ, ệ, ồ, ợ, ế...) bị thay bằng "?".
-    /// Đổi mọi ký tự không phải ASCII thành mã số HTML (&amp;#7907;) để nội dung luôn đúng bất kể bảng mã; phông Times New Roman / Arial
-    /// của DocuSign có đủ glyph tiếng Việt nên hiển thị đúng.
-    /// </summary>
-    private static string AsciiOnly(string html)
-    {
-        var sb = new StringBuilder(html.Length + 512);
-        foreach (var rune in html.EnumerateRunes())
-        {
-            if (rune.Value < 128) sb.Append((char)rune.Value);
-            else sb.Append("&#").Append(rune.Value).Append(';');
-        }
-        return sb.ToString();
+        static PdfRun B(string? s) => new(s ?? "", Bold: true);
+        var pdf = new ContractPdfBuilder($"Hợp đồng hợp tác {p.ContractCode}");
+        pdf.Title("HỢP ĐỒNG HỢP TÁC")
+           .Centered("Số: ", B(p.ContractCode), $" · Phiên bản {p.ContractVersion}")
+           .Heading("Các bên")
+           .Party([B("Bên A (Nhà máy):"), " " + (p.Factory.Name ?? "")],
+           [
+               new("Địa chỉ", p.Factory.Address ?? ""), new("Mã số thuế", p.Factory.TaxCode ?? ""), new("Đại diện", p.Factory.Owner?.FullName ?? "")
+           ])
+           .Party([B("Bên B (Vựa thu gom):"), " " + (p.Depot.Name ?? "")],
+           [
+               new("Địa chỉ", p.Depot.Address ?? ""), new("Đại diện", p.Depot.Owner?.FullName ?? "")
+           ]);
+        if (p.ContractExpiresAt is { } expires)
+            pdf.Paragraph($"Hiệu lực đến: {expires.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture)}");
+        pdf.Heading("Nội dung hợp đồng")
+           .Paragraph(p.ContractTerms ?? "")
+           .Note($"Mã băm SHA-256 của nội dung: {p.ContractTermsHash}")
+           .Signatures(
+               new PdfSignatureColumn("ĐẠI DIỆN BÊN A", null, p.Factory.Owner?.FullName ?? "", FactoryAnchor),
+               new PdfSignatureColumn("ĐẠI DIỆN BÊN B", null, p.Depot.Owner?.FullName ?? "", DepotAnchor));
+        return pdf.Build();
     }
 
     [GeneratedRegex(@"envelope_?id""?\s*[:>]\s*""?([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})", RegexOptions.IgnoreCase)]

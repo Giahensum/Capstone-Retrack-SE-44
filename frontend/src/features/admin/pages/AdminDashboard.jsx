@@ -9,11 +9,10 @@ import RoleDonutChart, { ROLE_COLORS } from '../components/RoleDonutChart';
 import { PageHeader, StatCard, Panel } from '../components/AdminUI';
 import UserManagement from './UserManagement';
 import MarketPrices from './MarketPrices';
-import Billing from './Billing';
+import SubscriptionBilling from './SubscriptionBilling';
 import AuditLogs from './AuditLogs';
 import DepotVerifications from './DepotVerifications';
 import LiquidationDisputes from './LiquidationDisputes';
-import MoneyAdminPage from '@/features/money-admin/MoneyAdminPage';
 
 function sevenDaysAgoISO() {
   const d = new Date();
@@ -122,8 +121,7 @@ export default function AdminDashboard() {
       <Route index element={<StatsOverview />} />
       <Route path="users" element={<UserManagement />} />
       <Route path="market-prices" element={<MarketPrices />} />
-      <Route path="billing" element={<Billing />} />
-      <Route path="money" element={<MoneyAdminPage />} />
+      <Route path="billing" element={<SubscriptionBilling />} />
       <Route path="audit-logs" element={<AuditLogs />} />
       <Route path="depot-verifications" element={<DepotVerifications />} />
       <Route path="liquidation-disputes" element={<LiquidationDisputes />} />

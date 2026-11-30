@@ -19,7 +19,7 @@ public sealed class DepotOperationsTests : IAsyncLifetime
     }
     private static DepotService Scope(AppDbContext db) => new(new DepotOwnerRepository(db), new DepotPaymentReadRepository(db));
     private static DepotOperationsService Service(AppDbContext db) => new(new DepotOperationsRepository(db), Scope(db), new DepotBatchRepository(db), new DepotUnitOfWork(db));
-    private static DepotReportService Reports(AppDbContext db) => new(new DepotUnitOfWork(db), new DepotReportRepository(db), new DepotStaffRepository(db), Scope(db), new InventoryService(new DepotInventoryRepository(db), Scope(db)));
+    private static DepotReportService Reports(AppDbContext db) => new(new DepotReportRepository(db), new DepotStaffRepository(db), Scope(db), new InventoryService(new DepotInventoryRepository(db), Scope(db)));
     public async Task InitializeAsync()
     {
         await using var db = Open(); await TestDatabase.MigrateAsync(db);
@@ -88,15 +88,6 @@ public sealed class DepotOperationsTests : IAsyncLifetime
         Assert.Equal("IN_TRANSIT", (await db.InventoryBatches.SingleAsync(x => x.Id == batch)).Status);
     }
     [Fact]
-    public async Task Invoice_notices_are_account_wide_and_link_only_to_internal_fee_page()
-    {
-        await using var db = Open();
-        await new Retrack.API.Services.Shared.NotificationService(new Retrack.API.Repositories.NotificationRepository(db)).SendInvoiceAsync(owner, "Hóa đơn phí", "Thông báo kiểm thử, không phải hóa đơn thật");
-        var notice = Assert.Single((await Service(db).NoticesAsync(owner, depot, new() { Category = "PAYMENT" })).Items);
-        Assert.Equal("FEES", notice.TargetType); Assert.Null(notice.PickupId); Assert.Null(notice.BatchId);
-        Assert.Equal(notice.Id, Assert.Single((await Service(db).NoticesAsync(owner, secondDepot, new())).Items).Id);
-    }
-    [Fact]
     public async Task Incident_followup_preserves_transport_stock_and_history_and_rejects_foreign_owners()
     {
         await using var db = Open(); var dto = new Retrack.API.DTOs.Depot.CreateIncidentFollowupDto(Guid.NewGuid(), "CONTACTING", "Đã liên hệ tài xế và nhà máy");
@@ -130,5 +121,56 @@ public sealed class DepotOperationsTests : IAsyncLifetime
         Assert.Equal(21, (await Reports(db).HistoryAsync(owner, depot, lastStaff, new(), new())).Items.Single().WeightKg);
         Assert.Equal(0, (await Reports(db).PerformanceSummaryAsync(owner, depot, new() { From = new(2020,1,1), To = new(2020,1,31) })).CompletedCount);
         await Assert.ThrowsAsync<DepotForbiddenException>(() => Reports(db).PerformanceSummaryAsync(otherOwner, depot, new()));
+    }
+    [Fact]
+    public async Task Staff_report_follows_the_selected_month_and_empty_months_show_nothing()
+    {
+        await using var db = Open();
+        PickupRequest Done(int kg, DateTime at) => new() { SellerId = seller, AcceptedCollectorId = employee, TargetDepotId = depot, Status = "DONE",
+            Address = "Đà Nẵng", GrossAmount = kg * 1000, UpdatedAt = at,
+            Items = [new() { MaterialType = "IRON", WeightKg = kg, PricePerKg = 1000, SubTotal = kg * 1000 }] };
+        db.PickupRequests.AddRange(Done(7, new DateTime(2026, 9, 15, 3, 0, 0, DateTimeKind.Utc)),
+            Done(350, new DateTime(2026, 10, 15, 3, 0, 0, DateTimeKind.Utc)),
+            // 23:30 UTC ngày 30/09 đã là 01/10 theo giờ Việt Nam nên thuộc tháng 10.
+            Done(1, new DateTime(2026, 9, 30, 23, 30, 0, DateTimeKind.Utc)));
+        await db.SaveChangesAsync();
+        async Task<(decimal Total, decimal Rows)> Month(int month, int lastDay)
+        {
+            Retrack.API.DTOs.Depot.PeriodQuery period = new() { From = new(2026, month, 1), To = new(2026, month, lastDay) };
+            var summary = await Reports(db).PerformanceSummaryAsync(owner, depot, period);
+            var rows = await Reports(db).PerformanceAsync(owner, depot, period, new());
+            return (summary.WeightKg, rows.Items.Sum(x => x.WeightKg));
+        }
+        Assert.Equal((7m, 7m), await Month(9, 30));
+        Assert.Equal((351m, 351m), await Month(10, 31));
+        Assert.Equal((0m, 0m), await Month(8, 31));
+        Assert.Equal((351m, 351m), await Month(10, 31));
+        Assert.Empty((await Reports(db).PerformanceSummaryAsync(owner, depot, new() { From = new(2026, 8, 1), To = new(2026, 8, 31) })).TopStaff);
+    }
+    [Fact]
+    public async Task Staff_top_five_includes_the_heaviest_member_who_sits_on_page_two()
+    {
+        await using var db = Open(); var heavy = Guid.Empty;
+        // 20 người có 2 đơn nhỏ đứng đầu bảng (sắp theo số đơn); người nặng nhất chỉ có 1 đơn nên rơi sang trang 2.
+        for (var n = 0; n <= 20; n++)
+        {
+            var user = new User { Role = "DEPOT_EMPLOYEE", Email = $"page-{Guid.NewGuid()}@test.invalid", FullName = $"Người {n}" }; users.Add(user.Id); db.Users.Add(user);
+            var staff = new DepotStaff { DepotId = depot, UserId = user.Id, StaffType = "DEPOT_EMPLOYEE" }; db.DepotStaffs.Add(staff);
+            if (n == 20) heavy = staff.Id;
+            var kg = n == 20 ? 2000 : 1;
+            for (var i = 0; i < (n == 20 ? 1 : 2); i++)
+                db.PickupRequests.Add(new PickupRequest { SellerId = seller, AcceptedCollectorId = user.Id, TargetDepotId = depot, Status = "DONE", Address = "Đà Nẵng",
+                    GrossAmount = kg * 1000, Items = [new() { MaterialType = "IRON", WeightKg = kg, PricePerKg = 1000, SubTotal = kg * 1000 }] });
+        }
+        await db.SaveChangesAsync();
+        var page1 = await Reports(db).PerformanceAsync(owner, depot, new(), new() { Page = 1, PageSize = 20 });
+        var page2 = await Reports(db).PerformanceAsync(owner, depot, new(), new() { Page = 2, PageSize = 20 });
+        Assert.DoesNotContain(page1.Items, x => x.Id == heavy);
+        Assert.Contains(page2.Items, x => x.Id == heavy);
+        var summary = await Reports(db).PerformanceSummaryAsync(owner, depot, new());
+        Assert.Equal(2040, summary.WeightKg);
+        Assert.Equal(41, summary.CompletedCount);
+        Assert.Equal(heavy, summary.TopStaff.First().Id);
+        Assert.Equal(5, summary.TopStaff.Count);
     }
 }

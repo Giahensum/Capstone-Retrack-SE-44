@@ -38,9 +38,8 @@ export default function SubmitResultScreen({ route, navigation }) {
       <View style={s.card}>
         <Text style={s.text}>Tổng khối lượng: {data.totalWeightKg} kg</Text>
         <Text style={s.text}>Tiền phế liệu: {money(data.grossAmount)}</Text>
-        <Text style={s.text}>{data.feePolicy === 'BUYER_SEPARATE_V1' ? 'Phí kho trả riêng' : 'Phí khấu trừ — đơn cũ'} ({data.platformFeePercentage}%): {money(data.platformFeeAmount)}</Text>
         <Text style={s.title}>Người bán nhận: {money(data.netAmount)}</Text>
-        <Text style={s.muted}>Theo mức phí đã lưu trên đơn. Đây chưa phải xác nhận đã trả tiền.</Text>
+        <Text style={s.muted}>Đây chưa phải xác nhận đã trả tiền.</Text>
       </View>
       {data.status === "IN_PROGRESS" ? <Button title="Xác nhận và gửi người bán" disabled={busy || !data.items.length} loading={busy}
         onPress={() => confirm("submit-weigh", "Gửi kết quả cân?", "Kiểm tra từng loại, số kg và số tiền. Sau khi gửi, kết quả bị khóa chờ người bán xác nhận.")} /> : null}

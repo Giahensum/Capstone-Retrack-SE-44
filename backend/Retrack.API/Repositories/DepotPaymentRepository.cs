@@ -16,6 +16,6 @@ public sealed class DepotPaymentRepository(AppDbContext db) : IDepotPaymentRepos
         return await db.PickupRequests.Include(p => p.Seller).Include(p => p.TargetDepot).Include(p => p.Items)
             .SingleAsync(p => p.Id == requestId);
     }
-    public void AddFee(PlatformTransaction fee) => db.PlatformTransactions.Add(fee);
+    public void AddTransaction(PlatformTransaction transaction) => db.PlatformTransactions.Add(transaction);
     public void AddNotice(Notification notice) => db.Notifications.Add(notice);
 }

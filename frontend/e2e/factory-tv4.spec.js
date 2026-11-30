@@ -11,7 +11,7 @@ function apiFixture() {
       ownerId: factoryId, companyName: "Nhà máy kiểm thử", taxCode: "TEST-001",
       address: "Khu công nghiệp thử nghiệm", industrialZone: "KCN Test",
       contactPhone: "0900000000", capacityKgPerMonth: 50000,
-      minimumPurityPercent: 80, platformFeePercentage: 1,
+      minimumPurityPercent: 80,
       latitude: 10.8, longitude: 106.6, acceptedMaterials: ["PET"],
     },
     demands: [],
@@ -68,7 +68,7 @@ async function useFactoryApi(page, fixture) {
       partnerCount: state.partners.length, pendingQcCount: state.orders.filter((x) => ["DELIVERED", "RECEIVED", "WEIGHED"].includes(x.status)).length,
       pendingSettlementCount: state.orders.filter((x) => x.status === "VERIFIED").length,
       monthlyPurchasedKg: 0, monthlyNetPayment: 0, periodPurchasedKg: 0,
-      periodGrossAmount: 0, periodNetPayment: 0, periodFeeAmount: 0,
+      periodGrossAmount: 0, periodNetPayment: 0,
       materialVolumes: [], sixMonthPayments: [], priorityOrders: state.orders.slice(0, 10), recentOrders: state.orders.slice(0, 5),
     };
     else if (path === "/api/factory/profile" && method === "PUT") { state.profile = { ...state.profile, ...body }; data = state.profile; }
@@ -95,8 +95,8 @@ async function useFactoryApi(page, fixture) {
       data = state.orders[0];
     } else if (path === `/api/factory/orders/${orderId}/settle` && method === "POST") {
       state.calls.push({ path, body });
-      const total = 95 * body.agreedPricePerKg; const vat = total * body.vatPercentage / 100; const fee = total * 0.01;
-      state.orders[0] = { ...state.orders[0], status: "COMPLETED", agreedPrice: body.agreedPricePerKg, totalAmount: total, vatTreatment: body.vatTreatment, vatPercentage: body.vatPercentage, vatAmount: vat, invoiceTotalAmount: total + vat, feeAmount: fee, platformFeePercentage: 1, netPayableAmount: total + vat - fee, paymentReference: body.paymentReference, settledAt: new Date().toISOString() };
+      const total = 95 * body.agreedPricePerKg; const vat = total * body.vatPercentage / 100;
+      state.orders[0] = { ...state.orders[0], status: "COMPLETED", agreedPrice: body.agreedPricePerKg, totalAmount: total, vatTreatment: body.vatTreatment, vatPercentage: body.vatPercentage, vatAmount: vat, invoiceTotalAmount: total + vat, netPayableAmount: total + vat, paymentReference: body.paymentReference, settledAt: new Date().toISOString() };
       data = state.orders[0];
     } else if (path === `/api/factory/partners/orders/${orderId}/rating` && method === "POST") {
       state.calls.push({ path, body });
@@ -119,9 +119,6 @@ async function useFactoryApi(page, fixture) {
       data = state.prices;
     }
     else if (path === "/api/factory/partners" && method === "GET") data = paged(state.partners);
-    else if (path === "/api/factory/platform-fees/payos-availability" && method === "GET") data = state.payosAvailable;
-    else if (path === "/api/factory/platform-fees/payment-account" && method === "GET") data = { bankName: "Ngân hàng thử nghiệm", accountNumber: "0000000000", accountHolder: "RETRACK DEMO", isConfigured: true };
-    else if (path === "/api/factory/platform-fees/invoices" && method === "GET") data = paged([{ id: "50000000-0000-0000-0000-000000000001", periodStart: "2026-10-01", amount: 60000, status: "UNPAID", revision: 0 }]);
     else if (path === `/api/factory/partners/${depotId}/contract` && method === "POST") {
       state.calls.push({ path, body });
       state.partners = state.partners.map((partner) => partner.depotId === depotId
@@ -156,16 +153,6 @@ async function login(page) {
 }
 
 test.describe("Factory TV4 browser flow", () => {
-  test("shows the bank transfer path while PayOS has no server keys", async ({ page }) => {
-    const fixture = apiFixture();
-    await useFactoryApi(page, fixture);
-    await login(page);
-    await page.getByRole("button", { name: "Phí nền tảng" }).click();
-    await expect(page.getByText("PayOS chưa được cấu hình trên máy chủ.")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Thanh toán PayOS" })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Gửi chứng từ chuyển khoản" })).toBeVisible();
-  });
-
   test("redirects unauthenticated and non-Factory accounts away from Factory", async ({ page }) => {
     await page.goto("/factory");
     await expect(page).toHaveURL(/\/login/);

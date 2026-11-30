@@ -23,10 +23,10 @@ public sealed class DepotBatchRepository(AppDbContext db) : IDepotBatchRepositor
                 b.QualityCheck.QualityNote, b.QualityCheck.Resolution, b.QualityCheck.TicketNumber,
                 b.QualityCheck.TicketImageUrl, b.QualityCheck.InvoiceNumber, b.QualityCheck.InvoiceFileUrl),
             b.SettledAt == null && b.SettlementProposedAt == null ? null : new DepotBatchSettlementDto(b.AgreedPricePerKg, b.GrossAmount,
-                b.PlatformFeeAmount, b.NetAmount, b.VatTreatment, b.VatPercentage, b.VatAmount,
+                b.NetAmount, b.VatTreatment, b.VatPercentage, b.VatAmount,
                 b.InvoiceTotalAmount, b.PaymentReference, (b.SettledAt ?? b.SettlementProposedAt)!.Value,
                 b.QualityCheck == null ? null : b.QualityCheck.PaymentProofUrl,
-                b.VatTreatment == null ? null : b.PriceIncludesVat, b.FeePolicy, b.DepotPaymentConfirmedAt, b.PaymentMethod),
+                b.VatTreatment == null ? null : b.PriceIncludesVat, b.DepotPaymentConfirmedAt, b.PaymentMethod),
             new BatchWorkflowDto(b.SettlementWorkflowVersion, b.SettlementRevision, b.SettlementProposedAt, b.SettlementApprovedAt, b.SettlementDecisionReason),
             new BatchReturnDto(b.ReturnHandedOverAt, b.ReturnHandoverProofUrl, b.ReturnHandoverReference, b.ReturnHandoverNote, b.ReturnReceivedAt, b.ReturnReceiptReference, b.ReturnReceiptNote)))
         .SingleOrDefaultAsync();
@@ -66,8 +66,6 @@ public sealed class DepotBatchRepository(AppDbContext db) : IDepotBatchRepositor
         .FromSqlInterpolated($"SELECT * FROM factory_demands WHERE id = {id} FOR SHARE")
         .AsNoTracking().SingleOrDefaultAsync();
     public Task<FactoryDepotPartnership?> FindPartnerAsync(Guid depotId, Guid factoryId) => db.FactoryDepotPartnerships.AsNoTracking().SingleOrDefaultAsync(p => p.DepotId == depotId && p.FactoryId == factoryId);
-    public async Task<string?> FeeConfigurationAsync() => await Services.Shared.BusinessModel.IsSubscriptionAsync(db) ? "0" : await db.SystemConfigs.AsNoTracking()
-        .Where(x => x.ConfigKey == "PLATFORM_FEE_PERCENTAGE").Select(x => x.ConfigValue).SingleOrDefaultAsync();
     public void AddPartner(FactoryDepotPartnership partner) => db.FactoryDepotPartnerships.Add(partner);
     public Task<long> NextNumberAsync() => db.Database.SqlQueryRaw<long>("SELECT nextval('depot_batch_number') AS \"Value\"").SingleAsync();
     public void AddBatch(InventoryBatch batch) => db.InventoryBatches.Add(batch);
@@ -79,9 +77,9 @@ public sealed class DepotBatchRepository(AppDbContext db) : IDepotBatchRepositor
         return batch;
     }
     public Task<bool> HasTransportAsync(Guid batchId) => db.TransportJobs.AnyAsync(t => t.BatchId == batchId);
-    public Task<PlatformTransaction?> FindFeeAsync(Guid batchId) => db.PlatformTransactions.SingleOrDefaultAsync(x => x.SourceType == "BATCH_ORDER" && x.SourceId == batchId);
+    public Task<PlatformTransaction?> FindTransactionAsync(Guid batchId) => db.PlatformTransactions.SingleOrDefaultAsync(x => x.SourceType == "BATCH_ORDER" && x.SourceId == batchId);
     public Task<Guid?> FactoryOwnerAsync(Guid factoryId) => db.Factories.Where(x => x.Id == factoryId).Select(x => (Guid?)x.OwnerId).SingleOrDefaultAsync();
-    public void AddFee(PlatformTransaction transaction) => db.PlatformTransactions.Add(transaction);
+    public void AddTransaction(PlatformTransaction transaction) => db.PlatformTransactions.Add(transaction);
     public void AddWorkflowEvent(BatchWorkflowEvent entry) => db.BatchWorkflowEvents.Add(entry);
     public Task<PagedResult<BatchWorkflowEventDto>> WorkflowEventsAsync(Guid batchId, DepotQuery query) => DepotRepositoryPage.ReadAsync(
         db.BatchWorkflowEvents.AsNoTracking().Where(x => x.BatchId == batchId).OrderByDescending(x => x.CreatedAt).ThenBy(x => x.Id)

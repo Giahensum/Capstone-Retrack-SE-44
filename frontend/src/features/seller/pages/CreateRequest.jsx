@@ -5,6 +5,7 @@ import { useNavigate, useLocation, Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { sellerApi } from '../api';
 import GoongAutocomplete from '@/components/ui/GoongAutocomplete';
+import { IMAGE_TOO_LARGE_MESSAGE, splitBySize } from '../imageRules';
 import { MaterialIcon } from '@/features/depot/components/DepotIcon';
 import { Loader2, Sparkles, Wand2, Layers } from 'lucide-react';
 import { CLASS_METADATA_MAP, normalizeAiPredictions, buildLogicalOrderDescription } from '../aiWasteMetadata';
@@ -334,7 +335,10 @@ export default function CreateRequest() {
 
   // ── Image handling ──
   const handleFileSelect = (e) => {
-    const files = Array.from(e.target.files);
+    const { accepted: files, oversized } = splitBySize(Array.from(e.target.files));
+    e.target.value = '';
+    if (oversized.length) toast.error(IMAGE_TOO_LARGE_MESSAGE);
+    if (!files.length) return;
     if (images.length + files.length > 5) return toast.error('Tối đa 5 ảnh');
     const newImages = files.map((f) => ({
       file: f,

@@ -22,8 +22,13 @@ public sealed record EnvelopeState(string Status, DateTime? CompletedAt, IReadOn
 public interface IDocuSignClient
 {
     bool IsConfigured { get; }
-    /// <summary>Tạo và gửi envelope từ tài liệu HTML; trả về envelopeId.</summary>
-    Task<string> CreateEnvelopeAsync(string subject, string documentName, string html, IReadOnlyList<EnvelopeSigner> signers, CancellationToken ct);
+    /// <summary>
+    /// Tạo và gửi envelope từ một tệp PDF do máy chủ tự dựng (nhúng phông Unicode); trả về envelopeId. Không gửi HTML vì bộ đổi HTML sang PDF của
+    /// DocuSign làm hỏng chữ tiếng Việt. Mỏ neo của người ký phải có trong lớp văn bản của PDF.
+    /// </summary>
+    Task<string> CreateEnvelopeFromPdfAsync(string subject, string documentName, byte[] pdf, IReadOnlyList<EnvelopeSigner> signers, CancellationToken ct);
+    /// <summary>Hủy (void) một envelope chưa hoàn tất, không ném lỗi khi DocuSign từ chối: chỉ dọn envelope thừa, không ảnh hưởng nghiệp vụ.</summary>
+    Task VoidEnvelopeAsync(string envelopeId, string reason, CancellationToken ct);
     /// <summary>Địa chỉ trang ký nhúng của một người ký (dùng một lần, hết hạn rất nhanh).</summary>
     Task<string> CreateSigningUrlAsync(string envelopeId, EnvelopeSigner signer, string returnUrl, CancellationToken ct);
     Task<EnvelopeState> GetEnvelopeAsync(string envelopeId, CancellationToken ct);
@@ -137,7 +142,7 @@ public sealed class DocuSignClient(HttpClient http, IOptions<DocuSignOptions> op
         return new DocuSignException($"DocuSign từ chối khi {action} (mã {(int)res.StatusCode}){(string.IsNullOrWhiteSpace(message) ? "" : ": " + Trim(message, 200))}.");
     }
 
-    public async Task<string> CreateEnvelopeAsync(string subject, string documentName, string html, IReadOnlyList<EnvelopeSigner> signers, CancellationToken ct)
+    public async Task<string> CreateEnvelopeFromPdfAsync(string subject, string documentName, byte[] pdf, IReadOnlyList<EnvelopeSigner> signers, CancellationToken ct)
     {
         var signerNodes = new JsonArray();
         foreach (var s in signers)
@@ -169,7 +174,8 @@ public sealed class DocuSignClient(HttpClient http, IOptions<DocuSignOptions> op
             {
                 ["documentId"] = "1",
                 ["name"] = documentName,
-                ["htmlDefinition"] = new JsonObject { ["source"] = html }
+                ["fileExtension"] = "pdf",
+                ["documentBase64"] = Convert.ToBase64String(pdf)
             }),
             ["recipients"] = new JsonObject { ["signers"] = signerNodes }
         };
@@ -186,6 +192,20 @@ public sealed class DocuSignClient(HttpClient http, IOptions<DocuSignOptions> op
         var created = await JsonAsync(HttpMethod.Post, "/envelopes", body, "tạo hợp đồng", ct);
         var id = Text(created["envelopeId"]);
         return string.IsNullOrEmpty(id) ? throw new DocuSignException("DocuSign không trả về mã envelope.") : id;
+    }
+
+    public async Task VoidEnvelopeAsync(string envelopeId, string reason, CancellationToken ct)
+    {
+        try
+        {
+            var body = new JsonObject { ["status"] = "voided", ["voidedReason"] = Trim(reason, 200) };
+            using var res = await SendAsync(HttpMethod.Put, $"/envelopes/{Uri.EscapeDataString(envelopeId)}", body, "application/json", ct);
+            if (!res.IsSuccessStatusCode) logger.LogWarning("Không hủy được envelope DocuSign {EnvelopeId}: {Status} {Body}", envelopeId, (int)res.StatusCode, Trim(await res.Content.ReadAsStringAsync(ct)));
+        }
+        catch (Exception ex) when (ex is HttpRequestException or DocuSignException or TaskCanceledException)
+        {
+            logger.LogWarning("Không hủy được envelope DocuSign {EnvelopeId}: {Message}", envelopeId, ex.Message);
+        }
     }
 
     public async Task<string> CreateSigningUrlAsync(string envelopeId, EnvelopeSigner signer, string returnUrl, CancellationToken ct)

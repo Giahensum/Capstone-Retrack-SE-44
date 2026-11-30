@@ -15,14 +15,13 @@ public interface IDepotBatchRepository
     Task<FactoryDepotPartnership?> FindPartnerAsync(Guid depotId, Guid factoryId);
     void AddPartner(FactoryDepotPartnership partner);
     Task<long> NextNumberAsync();
-    Task<string?> FeeConfigurationAsync();
     void AddBatch(InventoryBatch batch);
     void AddTransport(TransportJob job);
     Task<InventoryBatch?> LockBatchAsync(Guid id);
     Task<bool> HasTransportAsync(Guid batchId);
-    Task<PlatformTransaction?> FindFeeAsync(Guid batchId);
+    Task<PlatformTransaction?> FindTransactionAsync(Guid batchId);
     Task<Guid?> FactoryOwnerAsync(Guid factoryId);
-    void AddFee(PlatformTransaction transaction);
+    void AddTransaction(PlatformTransaction transaction);
     void AddWorkflowEvent(BatchWorkflowEvent entry);
     Task<PagedResult<BatchWorkflowEventDto>> WorkflowEventsAsync(Guid batchId, DepotQuery query);
     Task QueuePaymentConfirmedNoticeAsync(InventoryBatch batch);

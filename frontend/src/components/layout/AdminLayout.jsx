@@ -1,6 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { LayoutDashboard, Users, Tags, Banknote, ScrollText, ShieldCheck, ArrowLeftRight, Flag } from 'lucide-react';
+import { LayoutDashboard, Users, Tags, Banknote, ScrollText, ShieldCheck, Flag } from 'lucide-react';
 import AppShell from '@/components/layout/AppShell';
 import { useAuth } from '@/hooks/useAuth';
 
@@ -20,7 +20,6 @@ const NAV = [
     items: [
       { icon: Tags, label: 'Bảng giá thị trường', to: '/admin/market-prices' },
       { icon: Banknote, label: 'Gói dịch vụ & Doanh thu', to: '/admin/billing' },
-      { icon: ArrowLeftRight, label: 'Đối soát thu chi cũ', to: '/admin/money' },
     ],
   },
   { title: 'Hệ thống', items: [{ icon: ScrollText, label: 'Audit logs', to: '/admin/audit-logs' }] },

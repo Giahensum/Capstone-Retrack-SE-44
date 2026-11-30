@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useMutation } from '@tanstack/react-query';
 import { GoogleLogin } from '@react-oauth/google';
 import toast from 'react-hot-toast';
@@ -22,14 +22,16 @@ const ROLE_HOME = {
 const SEED_ACCOUNTS = [
     { role: 'SELLER', email: 'seller@retrack.vn', pass: 'Seller@123' },
     { role: 'DEPOT_OWNER', email: 'depot@retrack.vn', pass: 'Depot@123' },
-    { role: 'EMPLOYEE', email: 'employee@retrack.vn', pass: 'Employee@123' },
     { role: 'DRIVER', email: 'driver@retrack.vn', pass: 'Driver@123' },
     { role: 'FACTORY', email: 'factory@retrack.vn', pass: 'Factory@123' },
     { role: 'ADMIN', email: 'admin@retrack.vn', pass: 'Admin@123' },
 ];
+// Danh sách tài khoản demo hiện cả trên bản build (Vercel) để giảng viên/nhóm đăng nhập nhanh khi demo.
+// Muốn ẩn ở môi trường thật: đặt biến môi trường VITE_SHOW_DEMO_ACCOUNTS=false rồi build lại.
+const SHOW_DEMO_ACCOUNTS = import.meta.env.DEV || import.meta.env.VITE_SHOW_DEMO_ACCOUNTS !== 'false';
+
 export default function LoginPage() {
     const navigate = useNavigate();
-    const location = useLocation();
     const { login } = useAuth();
     const [showPass, setShowPass] = useState(false);
     const [showForgotPassword, setShowForgotPassword] = useState(false);
@@ -47,8 +49,7 @@ export default function LoginPage() {
             return;
         }
         toast.success(`Xin chào, ${data.fullName}!`);
-        const back = location.state?.from;
-        navigate(typeof back === 'string' && back.startsWith('/pay/return') ? back : (ROLE_HOME[data.role] ?? '/'));
+        navigate(ROLE_HOME[data.role] ?? '/');
     };
     // ── Email/Password login ──────────────────────────────
     const loginMutation = useMutation({
@@ -182,10 +183,11 @@ export default function LoginPage() {
             }}
           />
 
-          {/* Dev hint - seed accounts */}
+          {/* Tài khoản demo: tắt bằng VITE_SHOW_DEMO_ACCOUNTS=false */}
+          {SHOW_DEMO_ACCOUNTS && (
           <details className="mt-8 border border-[#e5e7eb] rounded-2xl overflow-hidden">
             <summary className="px-4 py-3 text-xs font-bold text-[#9ca3af] cursor-pointer hover:bg-[#f3f4f6] select-none uppercase tracking-wide">
-              🔧 Tài khoản demo (Development)
+              🔧 Tài khoản demo
             </summary>
             <div className="p-4 space-y-2">
               {SEED_ACCOUNTS.map((a) => (<button key={a.role} onClick={() => fillAccount(a.email, a.pass)} className="w-full text-left flex items-center justify-between px-3 py-2 rounded-xl hover:bg-[#f3f4f6] transition-colors group">
@@ -199,6 +201,7 @@ export default function LoginPage() {
                 </button>))}
             </div>
           </details>
+          )}
         </div>
       </div>
     </div>);

@@ -116,7 +116,7 @@ public sealed class StaffRefactorHttpTests : IAsyncLifetime
         var weighed = await Send("DEPOT_EMPLOYEE", HttpMethod.Post, $"/api/employee/pickup/{pickupId}/submit-weigh", JsonContent.Create(new { expectedRevision = 1 }));
         Assert.Equal("WEIGHED", weighed.GetProperty("data").GetProperty("status").GetString());
         Assert.Equal(5000m, weighed.GetProperty("data").GetProperty("grossAmount").GetDecimal());
-        Assert.Equal(4850m, weighed.GetProperty("data").GetProperty("netAmount").GetDecimal());
+        Assert.Equal(5000m, weighed.GetProperty("data").GetProperty("netAmount").GetDecimal());
         // Quyết định Seller là điều kiện bên ngoài use case Employee.
         using (var scope = app.Services.CreateScope())
         {

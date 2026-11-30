@@ -1,7 +1,7 @@
 import { Form, Input, Textarea } from '@/components/forms/ValidatedForm';
 import { settlementProblems } from './depotFormRules';
 import { useState } from 'react';
-import { useDepotMutation, useDepotQuery, money, batchLabels } from '../depotApi';
+import { useDepotMutation, useDepotQuery, money } from '../depotApi';
 import { buttonClass, inputClass, MutationError, QueryState, Pager } from './DepotUI';
 import BatchDetailSection from './BatchDetailSection';
 
@@ -14,16 +14,13 @@ export default function BatchSettlementPanel({ detail, id }) {
   if (!workflow?.version) return null;
   const pending = batch.status === 'SETTLEMENT_PENDING';
   const decide = (accept) => decision.mutate({ body: { accept, revision: workflow.revision, amount: settlement.netAmount, reason } });
-  return <section className="space-y-4 rounded-2xl border border-d-border-subtle bg-white p-4">
-    <h3 className="font-semibold text-d-primary">Thỏa thuận giá và xác nhận tiền</h3>
-    <p className="text-sm text-d-on-surface-variant">Nhà máy đề xuất → kho đồng ý → nhà máy chuyển tiền và gửi chứng từ → kho đối chiếu tài khoản và xác nhận nhận đủ tiền. RETRACK ghi nhận các xác nhận, không tự xác minh chuyển khoản ngân hàng.</p>
-    <p className="text-sm font-medium">{batchLabels[batch.status] ?? batch.status}{workflow.revision > 0 ? ` · Đề xuất phiên bản ${workflow.revision}` : ''}</p>
-    {workflow.decisionReason && <p className="text-sm whitespace-pre-wrap">Phản hồi của kho: {workflow.decisionReason}</p>}
+  return <div className="space-y-4">
+    {workflow.decisionReason && <p className="rounded-xl bg-d-surface-accent p-3 text-sm whitespace-pre-wrap break-words">Phản hồi của kho: {workflow.decisionReason}</p>}
     {pending && <Form className="rounded-xl bg-d-surface-accent p-4 space-y-3"
       validate={settlementProblems}
       onSubmit={event => { event.preventDefault(); const accept = event.nativeEvent.submitter?.value === 'accept'; if (!decision.isPending && (accept ? checked : reason.trim())) decide(accept); }}>
-      <p className="font-semibold">Số tiền nhà máy sẽ chuyển cho kho: {money(settlement.netAmount)}</p>
-      <p className="text-sm">Đối chiếu khối lượng thực cân, KCS, đơn giá và VAT ở bảng phía trên. Phí bên Factory trả riêng không trừ vào số tiền này.</p>
+      <h3 className="font-semibold text-d-primary">Phản hồi đề xuất giá · Phiên bản {workflow.revision}</h3>
+      <p className="text-sm">Đối chiếu cân, KCS và số tiền ở trên trước khi đồng ý. Mở chi tiết tiền hàng để xem VAT và các khoản phí đã ghi.</p>
       <label className="block text-sm">Lý do / nội dung đề nghị điều chỉnh<Textarea name="reason" maxLength={2000} className={inputClass} value={reason} disabled={decision.isPending} onChange={e => setReason(e.target.value)} /></label>
       <label className="flex gap-2 text-sm"><Input name="confirmation" data-field-label="Xác nhận đối chiếu giá và số tiền" type="checkbox" checked={checked} disabled={decision.isPending} onChange={e => setChecked(e.target.checked)} />{detail.quality?.isAccepted === false ? "Tôi đồng ý bán lô theo hiện trạng KCS không đạt, với khối lượng, đơn giá và số tiền của phiên bản này." : "Tôi đồng ý khối lượng, đơn giá và số tiền của phiên bản này."}</label>
       <div className="flex flex-wrap gap-3">
@@ -39,5 +36,5 @@ export default function BatchSettlementPanel({ detail, id }) {
       {event.note && <p className="whitespace-pre-wrap">{event.note}</p>}
     </li>)}</ol>{!history.data?.totalCount && <p className="text-sm text-d-on-surface-variant">Chưa có xác nhận giá hoặc tiền.</p>}{history.data?.totalCount > 20 && <Pager page={page} setPage={setPage} total={history.data.totalCount} />}</QueryState>
     </BatchDetailSection>
-  </section>;
+  </div>;
 }

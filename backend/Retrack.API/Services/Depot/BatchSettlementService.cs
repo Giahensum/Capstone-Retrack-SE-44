@@ -57,13 +57,12 @@ public sealed class BatchSettlementService(IDepotBatchRepository repository, IDe
             throw new DepotConflictException("Số tiền hoặc mã tham chiếu không khớp. Hãy đối chiếu tài khoản ngân hàng.");
         if (batch.Status == "PAID") return;
         var from = batch.Status;
-        if (batch.SettlementWorkflowVersion > 0 && await repository.FindFeeAsync(id) == null)
+        if (batch.SettlementWorkflowVersion > 0 && await repository.FindTransactionAsync(id) == null)
         {
             var factoryOwner = await repository.FactoryOwnerAsync(batch.TargetFactoryId!.Value)
                 ?? throw new DepotConflictException("Không tìm thấy nhà máy nhận lô.");
-            repository.AddFee(new() { SourceType = "BATCH_ORDER", SourceId = id, FeeAmount = batch.PlatformFeeAmount ?? 0,
-                PayerId = factoryOwner, TransactionAmount = batch.GrossAmount, FeePercentage = batch.QualityCheck!.PlatformFeePercentage,
-                FeePolicy = batch.FeePolicy, Description = "Phí lô đã được kho xác nhận nhận tiền" });
+            repository.AddTransaction(new() { SourceType = "BATCH_ORDER", SourceId = id,
+                PayerId = factoryOwner, TransactionAmount = batch.GrossAmount, Description = "Tiền lô đã được kho xác nhận nhận" });
         }
         batch.Status = "PAID"; batch.DepotPaymentConfirmedAt = DateTime.UtcNow;
         if (batch.SettlementWorkflowVersion > 0) batch.SettledAt = batch.DepotPaymentConfirmedAt;
@@ -80,7 +79,7 @@ public sealed class BatchSettlementService(IDepotBatchRepository repository, IDe
         SnapshotJson = JsonSerializer.Serialize(new
         {
             batch.AgreedPricePerKg, batch.ActualWeightKg, batch.GrossAmount, batch.VatTreatment, batch.VatPercentage,
-            batch.VatAmount, batch.NetAmount, batch.PlatformFeeAmount, batch.FeePolicy, batch.PaymentReference,
+            batch.VatAmount, batch.NetAmount, batch.PaymentReference,
             InvoiceNumber = batch.QualityCheck?.InvoiceNumber, InvoiceDate = batch.QualityCheck?.InvoiceDate,
             SellerTaxCode = batch.QualityCheck?.SellerTaxCode, VatLegalBasis = batch.QualityCheck?.VatLegalBasis
             , Quality = batch.QualityCheck == null ? null : new { batch.QualityCheck.IsAccepted, batch.QualityCheck.Grade,

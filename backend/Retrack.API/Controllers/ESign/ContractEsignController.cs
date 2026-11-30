@@ -52,7 +52,7 @@ public class DocuSignWebhookController(IServiceScopeFactory scopes, ILogger<Docu
     {
         using var reader = new StreamReader(Request.Body, Encoding.UTF8);
         var body = await reader.ReadToEndAsync(ct);
-        // Mã envelope chỉ thuộc về một loại hợp đồng; hai dịch vụ tự bỏ qua mã không phải của mình.
+        // Mã envelope chỉ thuộc về một loại hợp đồng; hai dịch vụ tự bỏ qua mã không phải của mình. Mỗi dịch vụ có scope (DbContext) riêng.
         try { await using var scope = scopes.CreateAsyncScope(); await scope.ServiceProvider.GetRequiredService<IContractEsignService>().HandleWebhookAsync(body, ct); }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

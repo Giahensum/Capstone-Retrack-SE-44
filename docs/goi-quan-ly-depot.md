@@ -6,7 +6,7 @@
 - Một gói đầy đủ, mặc định **199.000đ/kho/tháng lịch**; Admin đổi giá cho đơn mới. Một Owner nhiều kho có hạn riêng từng kho. Chưa tự gia hạn/trừ tiền.
 - Kho đã xác minh có thể bắt đầu dùng thử 14 ngày **một lần**. Bootstrap/seed không tự bắt đầu dùng thử; khi demo cần Owner vào đúng kho → Gói dịch vụ → Dùng thử.
 - Hết hạn vẫn đọc dữ liệu, đối soát và hoàn tất đơn đã nhận/lô đã mua. Nghiệp vụ mới cần còn hạn; API trả 402 với mã `SUBSCRIPTION_REQUIRED`. Mua gói không thay việc duyệt hồ sơ.
-- Giao dịch mới không có hoa hồng/thu hộ vào sàn. Tiền hàng do hai bên thanh toán theo thỏa thuận và ghi nhận trên RETRACK. Không xóa/đổi phí đã chốt hoặc các khoản tiền/hoàn/chi cũ.
+- RETRACK không thu hoa hồng, phí giao dịch hay thu hộ. Tiền hàng do hai bên thanh toán theo thỏa thuận và ghi nhận trên RETRACK.
 
 ## Tiền gói
 
@@ -30,7 +30,7 @@ Tách hẳn với tiền hàng: RETRACK không dùng tiền gói để hoàn ti�
 
 Kỳ đang sử dụng không hoàn vì ngừng dùng. Trạng thái: `REQUESTED` → `APPROVED` (đã duyệt, **chưa** chuyển tiền) → `REFUNDED` (Admin ghi mã giao dịch chuyển trả), hoặc `REJECTED` có lý do. Mỗi đơn chỉ một yêu cầu đang chờ; `operationId` chống gửi lặp. Owner gửi ở `/depot/subscription`, Admin xử lý ở `/admin/billing` (cũng có thể tạo hộ yêu cầu). API: `GET/POST /api/depot/subscription/refunds`, `GET/POST /api/admin/subscriptions/refunds`, `POST .../refunds/{id}/decision`, `POST .../refunds/{id}/transferred`.
 
-Dùng thử chống lách: một mã số thuế chỉ được dùng thử một lần dù đăng ký nhiều kho. Dashboard Admin hiển thị doanh thu gói, tiền đã hoàn, doanh thu ròng, số kho đang dùng/dùng thử/hết hạn. Trong chế độ gói, cấu hình phí nền tảng và hoa hồng bị khóa (chỉ để tra lịch sử).
+Dùng thử chống lách: một mã số thuế chỉ được dùng thử một lần dù đăng ký nhiều kho. Dashboard Admin hiển thị doanh thu gói, tiền đã hoàn, doanh thu ròng, số kho đang dùng/dùng thử/hết hạn.
 
 ## Trang công khai
 
@@ -42,16 +42,15 @@ Dùng thử chống lách: một mã số thuế chỉ được dùng thử mộ
 |---|---|
 | Owner → Seller | Body báo trả tiền thêm `paymentMethod`: `BANK_TRANSFER` (mặc định cũ), `CASH`, `OTHER`; `paymentReference` là căn cứ tiền mặt/khác. Chuyển khoản vẫn cần `paymentProofUrl`. Seller xác nhận thực nhận mới `DONE` và tăng tồn |
 | Factory → Owner | Báo thanh toán có cùng ba hình thức; bank cần attachment hợp lệ, cash/other cần reference. Giá hai bên đồng ý trước; Owner xác nhận thực nhận mới `PAID` |
-| Lô lớn | V1 trọn lô giữ luật cũ. V2 thắng riêng hạng mục, tiền = đơn giá trúng × lượng Seller đăng, không cọc/thu hộ qua RETRACK. Nhận đủ rồi Owner nhập một lần lượng thực tế theo kg/cái/bộ; xem bàn giao TV2 V2. |
-| Tiền qua sàn cũ | Endpoint tiền trả mode theo nguồn. Khoản cũ có collection PENDING/PAID/REFUNDING vẫn dùng platform để đối soát/chi/hoàn; không chỉ nhìn `money.mode` toàn cục |
-| Employee/dispatch | Đơn mới chỉ nhận/phân công vào kho còn quyền dùng. Đơn đã nhắm/gán kho vẫn được hoàn tất. Mobile phải dùng mode từ server thay vì tự coi mọi đơn đều trả PayOS |
-| Admin | Doanh thu nền tảng mới là số tiền đơn gói PAID, không cộng tiền hàng. Menu phí/thu chi cũ dùng tra lịch sử |
+| Lô lớn | Phiên nhiều hạng mục: thắng riêng từng hạng mục, tiền = đơn giá trúng × lượng Seller đăng, không cọc/thu hộ qua RETRACK. Nhận đủ rồi Owner nhập một lần lượng thực tế theo kg/cái/bộ; xem bàn giao TV2. |
+| Employee/dispatch | Đơn mới chỉ nhận/phân công vào kho còn quyền dùng. Đơn đã nhắm/gán kho vẫn được hoàn tất. Tiền thu gom không đi qua PayOS |
+| Admin | Doanh thu nền tảng mới là số tiền đơn gói PAID, không cộng tiền hàng |
 
 Không đổi các mã status pickup: `SELLER_CONFIRMED` vẫn chờ Employee bàn giao, `AWAITING_PAYMENT` mới Owner báo trả, `PAYMENT_SENT` chờ Seller nhận, `DONE` kết thúc. Trả tiền mặt không tự skip xác nhận hai phía.
 
 ## Cài đặt DB
 
-Chỉ dùng `db/bootstrap/retrack-system.sql`. Máy mới chạy toàn file trong pgAdmin. DB cũ sao lưu và áp schema trước `-- RETRACK_SCHEMA_END` kèm `COMMIT;`, không seed. Có thêm hai bảng gói, sequence/index và cột hình thức thanh toán; giữ bảng Money/lịch sử. Không `dotnet ef database update`, không tự migrate khi chạy app. Chi tiết ở [db/README.md](../db/README.md).
+Chỉ dùng `db/bootstrap/retrack-system.sql`. Máy mới chạy toàn file trong pgAdmin. DB cũ sao lưu và áp schema trước `-- RETRACK_SCHEMA_END` kèm `COMMIT;`, không seed. Có thêm hai bảng gói, sequence/index và cột hình thức thanh toán. Không `dotnet ef database update`, không tự migrate khi chạy app. Chi tiết ở [db/README.md](../db/README.md).
 
 ## Phần quản lý gọn hơn
 

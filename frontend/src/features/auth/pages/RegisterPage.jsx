@@ -278,6 +278,14 @@ export default function RegisterPage() {
     const confirmErr = validateConfirmPassword(confirmPassword, password);
     if (confirmErr) newErrors.confirmPassword = confirmErr;
 
+    // Email hoặc số điện thoại đã được máy chủ báo trùng thì không gửi form; sửa ô sẽ xóa trạng thái này.
+    for (const field of ['email', 'phone']) {
+      if (!newErrors[field] && availabilityStatus[field]?.available === false) {
+        newErrors[field] = availabilityStatus[field].message
+          || (field === 'email' ? 'Email này đã được sử dụng.' : 'Số điện thoại này đã được đăng ký trong hệ thống.');
+      }
+    }
+
     setErrors(newErrors);
     setTouched({
       fullName: true,

@@ -8,21 +8,6 @@ namespace Retrack.API.Repositories;
 
 public sealed partial class DepotReportRepository(AppDbContext db) : IDepotReportRepository
 {
-    public async Task<PlatformInvoice?> LockInvoiceAsync(Guid id)
-    {
-        var invoice = await db.PlatformInvoices.FromSqlInterpolated($"SELECT * FROM platform_invoices WHERE id = {id} FOR UPDATE").SingleOrDefaultAsync();
-        if (invoice != null) await db.Entry(invoice).ReloadAsync();
-        return invoice;
-    }
-    public Task<List<Guid>> PendingPayosInvoiceIdsAsync(int take) =>
-        db.PlatformInvoices.AsNoTracking().Where(i => i.Status == "PENDING" && i.PayosOrderCode != null)
-            .OrderBy(i => i.CreatedAt).ThenBy(i => i.Id).Take(take).Select(i => i.Id).ToListAsync();
-    public async Task<PlatformInvoice?> LockInvoiceByPayosOrderAsync(long orderCode)
-    {
-        var invoice = await db.PlatformInvoices.FromSqlInterpolated($"SELECT * FROM platform_invoices WHERE payos_order_code = {orderCode} FOR UPDATE").SingleOrDefaultAsync();
-        if (invoice != null) await db.Entry(invoice).ReloadAsync();
-        return invoice;
-    }
     public async Task<(List<DepotDailyAmount> Revenue, List<DepotDailyAmount> Costs)> DailyAmountsAsync(Guid depotId, DateTime start, DateTime end)
     {
         var settled = db.InventoryBatches.AsNoTracking().Where(b => b.DepotId == depotId && b.SettledAt >= start && b.SettledAt < end &&
@@ -37,8 +22,7 @@ public sealed partial class DepotReportRepository(AppDbContext db) : IDepotRepor
         var costs = await (from t in db.PlatformTransactions.AsNoTracking()
             join p in db.PickupRequests on t.SourceId equals p.Id
             where t.SourceType == "PICKUP_REQUEST" && p.TargetDepotId == depotId && t.CreatedAt >= start && t.CreatedAt < end
-            group new { p, t } by t.CreatedAt.AddHours(7).Date into g select new DepotDailyAmount(g.Key,
-                g.Sum(x => x.p.NetAmount + (x.p.FeePolicy == Retrack.API.Services.Shared.PlatformFees.BuyerSeparate ? x.t.FeeAmount : 0)))).ToListAsync();
+            group p by t.CreatedAt.AddHours(7).Date into g select new DepotDailyAmount(g.Key, g.Sum(x => x.NetAmount))).ToListAsync();
         return (revenue, costs);
     }
     public async Task<DepotDashboardCounts> DashboardCountsAsync(Guid depotId, DateTime day) => new(
@@ -88,25 +72,5 @@ public sealed partial class DepotReportRepository(AppDbContext db) : IDepotRepor
                 .OrderByDescending(p => p.UpdatedAt).ThenBy(p => p.Id)
                 .Select(p => new StaffHistoryDto(p.Id, "PICKUP", p.Status, p.Items.Sum(i => i.WeightKg), p.GrossAmount, p.UpdatedAt));
         return await DepotRepositoryPage.ReadAsync(source, query);
-    }
-    public async Task<PagedResult<FeeEntryDto>> FeesAsync(Guid depotId, DateTime start, DateTime end, DepotQuery query)
-    {
-        return await DepotRepositoryPage.ReadAsync(FeeRows(depotId).Where(t => t.CreatedAt >= start && t.CreatedAt < end)
-            .OrderByDescending(t => t.CreatedAt).ThenBy(t => t.Id).Select(t => new FeeEntryDto(t.Id, t.SourceId, t.FeeAmount, t.CreatedAt)), query);
-    }
-    private IQueryable<PlatformTransaction> FeeRows(Guid depotId) => db.PlatformTransactions.AsNoTracking()
-        .Where(t => t.SourceType == "PICKUP_REQUEST" && db.PickupRequests.Any(p => p.Id == t.SourceId && p.TargetDepotId == depotId));
-    public async Task<FeeSummaryDto> FeeSummaryAsync(Guid ownerId, Guid depotId, DateTime start, DateTime end)
-    {
-        return new(await FeeRows(depotId).Where(t => t.CreatedAt >= start && t.CreatedAt < end).SumAsync(t => t.FeeAmount),
-            await db.PlatformInvoices.Where(i => i.PayerId == ownerId && i.Status == "PENDING").SumAsync(i => i.TotalFeeAmount),
-            await db.PlatformInvoices.Where(i => i.PayerId == ownerId && i.Status == "SUBMITTED").SumAsync(i => i.TotalFeeAmount));
-    }
-    public async Task<PagedResult<FeeInvoiceDto>> InvoicesAsync(Guid ownerId, DepotQuery query)
-    {
-        return await DepotRepositoryPage.ReadAsync(db.PlatformInvoices.AsNoTracking().Where(i => i.PayerId == ownerId)
-            .OrderByDescending(i => i.PeriodYear).ThenByDescending(i => i.PeriodMonth).ThenByDescending(i => i.Revision).ThenBy(i => i.Id)
-            .Select(i => new FeeInvoiceDto(i.Id, new DateOnly(i.PeriodYear, i.PeriodMonth, 1), i.TotalFeeAmount,
-                i.Status == "PENDING" ? "UNPAID" : i.Status, i.PaymentProofUrl, i.SubmittedAt, i.Revision, i.AdjustmentOfId, i.PayosOrderCode)), query);
     }
 }

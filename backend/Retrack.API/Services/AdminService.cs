@@ -29,21 +29,12 @@ namespace Retrack.API.Services
         Task<MarketPriceDto> UpdateMarketPriceAsync(Guid id, UpsertMarketPriceDto dto, Guid actorId);
         Task DeleteMarketPriceAsync(Guid id, Guid actorId);
 
-        // Fee config
-        Task<FeeConfigDto> GetFeeConfigAsync();
-        Task<FeeConfigDto> UpdateFeeConfigAsync(UpdateFeeConfigDto dto, Guid actorId);
+        // Tài khoản nhận tiền gói quản lý kho
         Task<PlatformPaymentAccountDto> GetPaymentAccountAsync();
         Task<PlatformPaymentAccountDto> UpdatePaymentAccountAsync(PlatformPaymentAccountDto dto, Guid actorId);
 
-        // Revenue & transactions
+        // Doanh thu gói quản lý kho
         Task<RevenueReportDto> GetRevenueReportAsync(DateTime from, DateTime to, string groupBy);
-        Task<PagedResult<TransactionHistoryItemDto>> GetTransactionsAsync(DateTime? from, DateTime? to, string? sourceType, int page, int pageSize);
-
-        // Invoices
-        Task<List<PlatformInvoiceDto>> GenerateMonthlyInvoicesAsync(int year, int month, Guid actorId);
-        Task<PagedResult<PlatformInvoiceDto>> GetInvoicesAsync(string? status, int page, int pageSize);
-        Task<PlatformInvoiceDto> MarkInvoicePaidAsync(Guid id, Guid actorId);
-        Task ResendInvoiceReminderAsync(Guid id);
 
         // Audit logs
         Task<PagedResult<AuditLogDto>> GetAuditLogsAsync(string? entityName, Guid? userId, int page, int pageSize);
@@ -56,10 +47,7 @@ namespace Retrack.API.Services
         private readonly IUserRepository _userRepo;
         private readonly IMarketPriceRepository _priceRepo;
         private readonly IAuditLogRepository _auditRepo;
-        private readonly IPlatformInvoiceRepository _invoiceRepo;
-        private readonly INotificationService _notificationService;
         private readonly AppDbContext _db;
-        private readonly TimeProvider _clock;
         private readonly Depot.DepotCapacityOptions _capacity;
         private readonly Retrack.API.Repositories.Interfaces.IDepotStaffRepository _staffRepository;
 
@@ -67,18 +55,13 @@ namespace Retrack.API.Services
             IUserRepository userRepo,
             IMarketPriceRepository priceRepo,
             IAuditLogRepository auditRepo,
-            IPlatformInvoiceRepository invoiceRepo,
-            INotificationService notificationService,
-            AppDbContext db, Retrack.API.Repositories.Interfaces.IDepotStaffRepository staffRepository, TimeProvider? clock = null, Microsoft.Extensions.Options.IOptions<Depot.DepotCapacityOptions>? capacity = null)
+            AppDbContext db, Retrack.API.Repositories.Interfaces.IDepotStaffRepository staffRepository, Microsoft.Extensions.Options.IOptions<Depot.DepotCapacityOptions>? capacity = null)
         {
             _userRepo = userRepo;
             _priceRepo = priceRepo;
             _auditRepo = auditRepo;
-            _invoiceRepo = invoiceRepo;
-            _notificationService = notificationService;
             _db = db;
             _staffRepository = staffRepository;
-            _clock = clock ?? TimeProvider.System;
             _capacity = capacity?.Value ?? new();
         }
 
@@ -87,7 +70,6 @@ namespace Retrack.API.Services
         {
             var usersByRole = await _userRepo.CountByRoleAsync();
             var now = DateTime.UtcNow;
-            var subscriptionOnly = await Retrack.API.Services.Shared.BusinessModel.IsSubscriptionAsync(_db);
             var monthStart = now.AddHours(7); monthStart = new DateTime(monthStart.Year, monthStart.Month, 1, 0, 0, 0, DateTimeKind.Utc).AddHours(-7);
 
             return new AdminDashboardStatsDto
@@ -97,10 +79,8 @@ namespace Retrack.API.Services
                 TotalPickupRequests = await _db.PickupRequests.CountAsync(),
                 CompletedPickupRequests = await _db.PickupRequests.CountAsync(p => p.Status == "DONE"),
                 TotalInventoryBatches = await _db.InventoryBatches.CountAsync(),
-                TotalPlatformRevenue = subscriptionOnly ? await _db.DepotSubscriptionOrders.Where(o => o.Status == "PAID").SumAsync(o => (decimal?)o.Amount) ?? 0 : await _db.PlatformTransactions.SumAsync(t => t.FeeAmount),
-                RevenueThisMonth = subscriptionOnly ? await _db.DepotSubscriptionOrders.Where(o => o.Status == "PAID" && o.PaidAt >= monthStart).SumAsync(o => (decimal?)o.Amount) ?? 0 : await _db.PlatformTransactions
-                    .Where(t => t.CreatedAt.Year == now.Year && t.CreatedAt.Month == now.Month)
-                    .SumAsync(t => t.FeeAmount)
+                TotalPlatformRevenue = await _db.DepotSubscriptionOrders.Where(o => o.Status == "PAID").SumAsync(o => (decimal?)o.Amount) ?? 0,
+                RevenueThisMonth = await _db.DepotSubscriptionOrders.Where(o => o.Status == "PAID" && o.PaidAt >= monthStart).SumAsync(o => (decimal?)o.Amount) ?? 0
             };
         }
 
@@ -353,8 +333,8 @@ namespace Retrack.API.Services
             CreatedAt = p.CreatedAt
         };
 
-        // ── Fee Config ─────────────────────────────────────────────────
-        private const string FeeConfigKey = "PLATFORM_FEE_PERCENTAGE";
+        // ── Tài khoản nhận tiền gói kho ───────────────────────────────
+        // Khóa cấu hình giữ tên cũ để không mất tài khoản đã lưu.
         private static readonly string[] PaymentAccountKeys = ["PLATFORM_FEE_BANK_NAME", "PLATFORM_FEE_ACCOUNT_NUMBER", "PLATFORM_FEE_ACCOUNT_HOLDER"];
 
         public async Task<PlatformPaymentAccountDto> GetPaymentAccountAsync()
@@ -392,63 +372,16 @@ namespace Retrack.API.Services
             return new(bankName, accountNumber, accountHolder);
         }
 
-        public async Task<FeeConfigDto> GetFeeConfigAsync()
-        {
-            var config = await _db.SystemConfigs.FindAsync(FeeConfigKey);
-            return new FeeConfigDto
-            {
-                PlatformFeePercentage = await Retrack.API.Services.Shared.BusinessModel.IsSubscriptionAsync(_db) ? 0 : decimal.Parse(config?.ConfigValue ?? "5.00", CultureInfo.InvariantCulture),
-                UpdatedAt = config?.UpdatedAt ?? DateTime.UtcNow
-            };
-        }
-
-        public async Task<FeeConfigDto> UpdateFeeConfigAsync(UpdateFeeConfigDto dto, Guid actorId)
-        {
-            if (await Retrack.API.Services.Shared.BusinessModel.IsSubscriptionAsync(_db))
-                throw new ArgumentException("RETRACK đang bán gói quản lý Depot, không cấu hình phí hoa hồng. Đơn cũ giữ mức đã chốt.");
-            if (dto.PlatformFeePercentage < 0 || dto.PlatformFeePercentage > 100 || decimal.Round(dto.PlatformFeePercentage, 2) != dto.PlatformFeePercentage)
-                throw new ArgumentException("Phí nền tảng phải từ 0 đến 100% và tối đa hai chữ số thập phân.");
-
-            var config = await _db.SystemConfigs.FindAsync(FeeConfigKey);
-            var oldValue = config?.ConfigValue;
-
-            if (config == null)
-            {
-                config = new SystemConfig { ConfigKey = FeeConfigKey, Description = "Phí nền tảng (%)" };
-                _db.SystemConfigs.Add(config);
-            }
-            config.ConfigValue = dto.PlatformFeePercentage.ToString(CultureInfo.InvariantCulture);
-            config.UpdatedAt = DateTime.UtcNow;
-            await _db.SaveChangesAsync();
-
-            await LogAsync(actorId, "UPDATE", "SystemConfig", null, new { Value = oldValue }, new { config.ConfigValue });
-            return new FeeConfigDto { PlatformFeePercentage = dto.PlatformFeePercentage, UpdatedAt = config.UpdatedAt };
-        }
-
-        // ── Revenue & Transactions ─────────────────────────────────────
+        // ── Doanh thu gói quản lý kho ─────────────────────────────────
         public async Task<RevenueReportDto> GetRevenueReportAsync(DateTime from, DateTime to, string groupBy)
         {
-            if (await Retrack.API.Services.Shared.BusinessModel.IsSubscriptionAsync(_db))
-            {
-                if (from.Kind != DateTimeKind.Utc || to.Kind != DateTimeKind.Utc || from > to || to - from > TimeSpan.FromDays(3660))
-                    throw new ArgumentException("Khoảng báo cáo UTC không hợp lệ hoặc dài quá 10 năm.");
-                var daily = await _db.DepotSubscriptionOrders.AsNoTracking().Where(o => o.Status == "PAID" && o.PaidAt >= from && o.PaidAt <= to)
-                    .GroupBy(o => o.PaidAt!.Value.AddHours(7).Date).Select(g => new { Day = g.Key, Amount = g.Sum(o => o.Amount) }).ToListAsync();
-                var subscriptionPoints = daily.GroupBy(x => PeriodLabel(x.Day, groupBy)).OrderBy(x => x.Key)
-                    .Select(g => new RevenuePointDto { PeriodLabel = g.Key, Amount = g.Sum(x => x.Amount) }).ToList();
-                return new RevenueReportDto { TotalRevenue = daily.Sum(x => x.Amount), Points = subscriptionPoints };
-            }
-            var transactions = await _db.PlatformTransactions
-                .Where(t => t.CreatedAt >= from && t.CreatedAt <= to)
-                .ToListAsync();
-
-            var points = transactions
-                .GroupBy(t => PeriodLabel(t.CreatedAt, groupBy))
-                .Select(g => new RevenuePointDto { PeriodLabel = g.Key, Amount = g.Sum(t => t.FeeAmount) })
-                .OrderBy(p => p.PeriodLabel, StringComparer.Ordinal)
-                .ToList();
-
-            return new RevenueReportDto { TotalRevenue = transactions.Sum(t => t.FeeAmount), Points = points };
+            if (from.Kind != DateTimeKind.Utc || to.Kind != DateTimeKind.Utc || from > to || to - from > TimeSpan.FromDays(3660))
+                throw new ArgumentException("Khoảng báo cáo UTC không hợp lệ hoặc dài quá 10 năm.");
+            var daily = await _db.DepotSubscriptionOrders.AsNoTracking().Where(o => o.Status == "PAID" && o.PaidAt >= from && o.PaidAt <= to)
+                .GroupBy(o => o.PaidAt!.Value.AddHours(7).Date).Select(g => new { Day = g.Key, Amount = g.Sum(o => o.Amount) }).ToListAsync();
+            var points = daily.GroupBy(x => PeriodLabel(x.Day, groupBy)).OrderBy(x => x.Key, StringComparer.Ordinal)
+                .Select(g => new RevenuePointDto { PeriodLabel = g.Key, Amount = g.Sum(x => x.Amount) }).ToList();
+            return new RevenueReportDto { TotalRevenue = daily.Sum(x => x.Amount), Points = points };
         }
 
         /// <summary>
@@ -461,220 +394,6 @@ namespace Retrack.API.Services
             "week" => $"{ISOWeek.GetYear(at)}-W{ISOWeek.GetWeekOfYear(at):00}",
             _ => at.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
         };
-
-        public async Task<PagedResult<TransactionHistoryItemDto>> GetTransactionsAsync(DateTime? from, DateTime? to, string? sourceType, int page, int pageSize)
-        {
-            var query = _db.PlatformTransactions.AsQueryable();
-            if (from.HasValue) query = query.Where(t => t.CreatedAt >= from.Value);
-            if (to.HasValue) query = query.Where(t => t.CreatedAt <= to.Value);
-            if (!string.IsNullOrWhiteSpace(sourceType)) query = query.Where(t => t.SourceType == sourceType);
-
-            var total = await query.CountAsync();
-            var items = await query
-                .OrderByDescending(t => t.CreatedAt)
-                .Skip((page - 1) * pageSize)
-                .Take(pageSize)
-                .ToListAsync();
-
-            var payerNames = await ResolvePayerNamesAsync(items);
-
-            var dtos = items.Select(t => new TransactionHistoryItemDto
-            {
-                Id = t.Id,
-                SourceType = t.SourceType,
-                SourceId = t.SourceId,
-                PayerName = payerNames.GetValueOrDefault((t.SourceType, t.SourceId)),
-                FeeAmount = t.FeeAmount,
-                FeePolicy = t.FeePolicy,
-                Description = t.Description,
-                CreatedAt = t.CreatedAt
-            }).ToList();
-
-            return new PagedResult<TransactionHistoryItemDto> { Items = dtos, TotalCount = total, Page = page, PageSize = pageSize };
-        }
-
-        /// <summary>
-        /// Ưu tiên người nộp phí đã chốt; chỉ tra owner hiện tại cho giao dịch cũ chưa có PayerId.
-        /// </summary>
-        private async Task<Dictionary<(string SourceType, Guid SourceId), Guid>> ResolvePayerIdsAsync(IEnumerable<PlatformTransaction> transactions)
-        {
-            var pickupIds = transactions.Where(t => t.SourceType == "PICKUP_REQUEST").Select(t => t.SourceId).Distinct().ToList();
-            var batchIds = transactions.Where(t => t.SourceType == "BATCH_ORDER").Select(t => t.SourceId).Distinct().ToList();
-
-            var pickupOwners = await _db.PickupRequests
-                .Where(p => pickupIds.Contains(p.Id) && p.TargetDepotId != null)
-                .Select(p => new { p.Id, OwnerId = p.TargetDepot!.OwnerId })
-                .ToListAsync();
-
-            var batchOwners = await _db.BatchQualityChecks
-                .Where(b => batchIds.Contains(b.BatchId))
-                .Select(b => new { b.BatchId, OwnerId = b.Factory.OwnerId })
-                .ToListAsync();
-
-            var map = new Dictionary<(string, Guid), Guid>();
-            foreach (var p in pickupOwners) map[("PICKUP_REQUEST", p.Id)] = p.OwnerId;
-            foreach (var b in batchOwners) map[("BATCH_ORDER", b.BatchId)] = b.OwnerId;
-            foreach (var t in transactions.Where(t => t.PayerId.HasValue))
-                map[(t.SourceType, t.SourceId)] = t.PayerId!.Value;
-            return map;
-        }
-
-        private async Task<Dictionary<(string, Guid), string?>> ResolvePayerNamesAsync(IEnumerable<PlatformTransaction> transactions)
-        {
-            var payerIds = await ResolvePayerIdsAsync(transactions);
-            var userIds = payerIds.Values.Distinct().ToList();
-            var names = await _db.Users.Where(u => userIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.FullName);
-
-            return payerIds.ToDictionary(kv => kv.Key, kv => names.GetValueOrDefault(kv.Value));
-        }
-
-        // ── Platform Invoices ──────────────────────────────────────────
-        public async Task<List<PlatformInvoiceDto>> GenerateMonthlyInvoicesAsync(int year, int month, Guid actorId)
-        {
-            var (periodStart, periodEnd) = Shared.BillingPeriod.ClosedMonth(year, month, _clock.GetUtcNow());
-            await using var transaction = _db.Database.IsRelational() ? await _db.Database.BeginTransactionAsync() : null;
-
-            var transactions = await _db.PlatformTransactions
-                .Where(t => t.FeeAmount > 0 && t.CreatedAt >= periodStart && t.CreatedAt < periodEnd
-                    && (t.SourceType != "BATCH_ORDER" || t.FeePolicy == Retrack.API.Services.Shared.PlatformFees.BuyerSeparate))
-                .ToListAsync();
-
-            var payerIds = await ResolvePayerIdsAsync(transactions);
-
-            var totalsByPayer = transactions
-                .Where(t => payerIds.ContainsKey((t.SourceType, t.SourceId)))
-                .GroupBy(t => payerIds[(t.SourceType, t.SourceId)])
-                .ToDictionary(g => g.Key, g => g.Sum(t => t.FeeAmount));
-            var invoicedPayers = await _db.PlatformInvoices.Where(i => i.PeriodYear == year && i.PeriodMonth == month)
-                .Select(i => i.PayerId).Distinct().ToListAsync();
-
-            var created = new List<PlatformInvoiceDto>();
-            foreach (var payerId in totalsByPayer.Keys.Union(invoicedPayers).Order())
-            {
-                // Tuần tự hóa phát hành nhưng cho phép FK KEY SHARE của thông báo khi luồng khác giữ hóa đơn.
-                if (_db.Database.IsRelational())
-                    await _db.Users.FromSqlInterpolated($"SELECT * FROM users WHERE id = {payerId} FOR NO KEY UPDATE").LoadAsync();
-                var periodInvoices = _db.Database.IsRelational()
-                    ? await _db.PlatformInvoices.FromSqlInterpolated($"SELECT * FROM platform_invoices WHERE payer_id = {payerId} AND period_year = {year} AND period_month = {month} FOR UPDATE").ToListAsync()
-                    : await _db.PlatformInvoices.Where(i => i.PayerId == payerId && i.PeriodYear == year && i.PeriodMonth == month).ToListAsync();
-                if (_db.Database.IsRelational())
-                    foreach (var saved in periodInvoices) await _db.Entry(saved).ReloadAsync();
-                var total = totalsByPayer.GetValueOrDefault(payerId);
-                var difference = total - periodInvoices.Sum(i => i.TotalFeeAmount);
-                if (difference < 0)
-                {
-                    var payerName = await _db.Users.Where(u => u.Id == payerId).Select(u => u.FullName).SingleAsync();
-                    throw new Depot.DepotConflictException($"Phí kỳ {month}/{year} của {payerName} thấp hơn tổng hóa đơn đã phát hành. Cần đối soát/ghi điều chỉnh giảm riêng; hệ thống không tự sửa hóa đơn đã khóa.");
-                }
-                if (difference == 0) continue;
-
-                var invoice = periodInvoices.Where(i => i.Status == "PENDING" && i.SubmittedAt == null && string.IsNullOrWhiteSpace(i.PaymentProofUrl) && i.PayosOrderCode == null)
-                    .OrderByDescending(i => i.Revision).FirstOrDefault();
-                if (invoice != null)
-                {
-                    var oldAmount = invoice.TotalFeeAmount;
-                    invoice.TotalFeeAmount += difference;
-                    await _invoiceRepo.UpdateAsync(invoice);
-                    await LogAsync(actorId, "RECONCILE", "PlatformInvoice", invoice.Id,
-                        new { TotalFeeAmount = oldAmount }, new { invoice.TotalFeeAmount, year, month });
-                }
-                else
-                {
-                    var original = periodInvoices.SingleOrDefault(i => i.Revision == 0);
-                    invoice = new PlatformInvoice
-                    {
-                        PayerId = payerId,
-                        PeriodYear = year,
-                        PeriodMonth = month,
-                        Revision = original == null ? 0 : periodInvoices.Max(i => i.Revision) + 1,
-                        AdjustmentOfId = original?.Id,
-                        TotalFeeAmount = difference,
-                        Status = "PENDING"
-                    };
-                    await _invoiceRepo.CreateAsync(invoice);
-                    await LogAsync(actorId, invoice.Revision == 0 ? "ISSUE" : "SUPPLEMENT", "PlatformInvoice", invoice.Id,
-                        null, new { invoice.TotalFeeAmount, invoice.Revision, invoice.AdjustmentOfId, year, month });
-                }
-
-                await _notificationService.SendInvoiceAsync(payerId,
-                    $"Đối soát hóa đơn phí nền tảng tháng {month}/{year}",
-                    $"{(invoice.Revision == 0 ? "Hóa đơn gốc" : $"Hóa đơn bổ sung lần {invoice.Revision}")} kỳ {month}/{year}: {invoice.TotalFeeAmount:N0}đ. Vui lòng kiểm tra hóa đơn trước khi thanh toán; hóa đơn đã gửi chứng từ/đã thanh toán được giữ nguyên.");
-
-                created.Add(await MapInvoiceAsync(invoice));
-            }
-
-            await LogAsync(actorId, "GENERATE", "PlatformInvoice", null, null, new { year, month, count = created.Count });
-            if (transaction != null) await transaction.CommitAsync();
-            return created;
-        }
-
-        public async Task<PagedResult<PlatformInvoiceDto>> GetInvoicesAsync(string? status, int page, int pageSize)
-        {
-            var (items, total) = await _invoiceRepo.SearchAsync(status, page, pageSize);
-            return new PagedResult<PlatformInvoiceDto>
-            {
-                Items = items.Select(MapInvoice).ToList(),
-                TotalCount = total,
-                Page = page,
-                PageSize = pageSize
-            };
-        }
-
-        public async Task<PlatformInvoiceDto> MarkInvoicePaidAsync(Guid id, Guid actorId)
-        {
-            await using var transaction = _db.Database.IsRelational() ? await _db.Database.BeginTransactionAsync() : null;
-            if (_db.Database.IsRelational())
-                await _db.PlatformInvoices.FromSqlInterpolated($"SELECT * FROM platform_invoices WHERE id = {id} FOR UPDATE").LoadAsync();
-            var invoice = await _invoiceRepo.GetByIdAsync(id)
-                ?? throw new KeyNotFoundException("Không tìm thấy hóa đơn.");
-            await _db.Entry(invoice).ReloadAsync();
-            if (invoice.Status == "PAID") return await MapInvoiceAsync(invoice);
-            invoice.Status = "PAID";
-            invoice.PaidAt = DateTime.UtcNow;
-            await _invoiceRepo.UpdateAsync(invoice);
-
-            await _notificationService.SendInvoiceAsync(invoice.PayerId,
-                $"Đã xác nhận thanh toán phí nền tảng tháng {invoice.PeriodMonth}/{invoice.PeriodYear}",
-                $"Hóa đơn phí nền tảng {invoice.TotalFeeAmount:N0}đ đã được Admin xác nhận thanh toán.");
-
-            await LogAsync(actorId, "MARK_PAID", "PlatformInvoice", invoice.Id, null, new { invoice.Status, invoice.PaidAt });
-            if (transaction != null) await transaction.CommitAsync();
-            return await MapInvoiceAsync(invoice);
-        }
-
-        public async Task ResendInvoiceReminderAsync(Guid id)
-        {
-            var invoice = await _invoiceRepo.GetByIdAsync(id)
-                ?? throw new KeyNotFoundException("Không tìm thấy hóa đơn.");
-
-            await _notificationService.SendInvoiceAsync(invoice.PayerId,
-                $"Nhắc thanh toán hóa đơn phí nền tảng tháng {invoice.PeriodMonth}/{invoice.PeriodYear}",
-                $"Hóa đơn {invoice.TotalFeeAmount:N0}đ vẫn chưa được thanh toán. Vui lòng thanh toán sớm.");
-        }
-
-        private PlatformInvoiceDto MapInvoice(PlatformInvoice i) => new()
-        {
-            Id = i.Id,
-            PayerId = i.PayerId,
-            PayerName = i.Payer?.FullName ?? string.Empty,
-            PeriodYear = i.PeriodYear,
-            PeriodMonth = i.PeriodMonth,
-            Revision = i.Revision,
-            AdjustmentOfId = i.AdjustmentOfId,
-            TotalFeeAmount = i.TotalFeeAmount,
-            Status = i.Status,
-            PaidAt = i.PaidAt,
-            PaymentProofUrl = i.PaymentProofUrl,
-            SubmittedAt = i.SubmittedAt,
-            CreatedAt = i.CreatedAt
-        };
-
-        private async Task<PlatformInvoiceDto> MapInvoiceAsync(PlatformInvoice i)
-        {
-            if (i.Payer == null)
-                await _db.Entry(i).Reference(x => x.Payer).LoadAsync();
-            return MapInvoice(i);
-        }
 
         // ── Audit Logs ─────────────────────────────────────────────────
         public async Task<PagedResult<AuditLogDto>> GetAuditLogsAsync(string? entityName, Guid? userId, int page, int pageSize)

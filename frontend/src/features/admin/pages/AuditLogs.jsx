@@ -7,7 +7,7 @@ import { formatDate } from '@/lib/utils';
 import { PageHeader, FilterTabs, Panel, DataTable, Th, Td, TableMessage, Badge, Pagination } from '../components/AdminUI';
 
 const PAGE_SIZE = 20;
-const ENTITY_TABS = [{ key: '', label: 'Tất cả đối tượng' }, ...['User', 'MarketPrice', 'SystemConfig', 'PlatformInvoice'].map((e) => ({ key: e, label: e }))];
+const ENTITY_TABS = [{ key: '', label: 'Tất cả đối tượng' }, ...['User', 'MarketPrice', 'SystemConfig'].map((e) => ({ key: e, label: e }))];
 
 const ACTION_TONE = {
   CREATE: 'primary', UPDATE: 'amber', DELETE: 'red', ACTIVATE: 'teal', DEACTIVATE: 'red', MARK_PAID: 'teal', GENERATE: 'lime',

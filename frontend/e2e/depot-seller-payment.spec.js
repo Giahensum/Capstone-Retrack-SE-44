@@ -13,7 +13,7 @@ const paymentId = '22222222-2222-2222-2222-222222222222';
 const payment = {
   id: paymentId, depotId, sellerName: 'Người bán kiểm thử', sellerPhone: '0900000000',
   collectorName: 'Nhân viên kiểm thử', address: 'Ngũ Hành Sơn, Đà Nẵng', status: 'AWAITING_PAYMENT',
-  grossAmount: 100000, platformFeePercentage: 5, platformFeeAmount: 5000, netAmount: 95000,
+  grossAmount: 95000, netAmount: 95000,
   paymentProofUrl: null, checkinImageUrl: null,
   items: [{ materialType: 'PET', weightKg: 10, pricePerKg: 10000, subTotal: 100000 }],
 };

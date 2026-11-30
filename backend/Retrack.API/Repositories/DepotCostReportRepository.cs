@@ -22,8 +22,6 @@ public sealed partial class DepotReportRepository
             ), rows AS (
                 SELECT 'FACTORY' AS channel,
                     CASE WHEN b.settled_at IS NOT NULL THEN b.gross_amount ELSE q.gross_amount END AS gross,
-                    CASE WHEN b.fee_policy = 'BUYER_SEPARATE_V1' THEN 0
-                         WHEN b.settled_at IS NOT NULL THEN b.platform_fee_amount ELSE q.platform_fee_amount END AS fee,
                     CASE WHEN b.settled_at IS NOT NULL THEN b.net_amount ELSE q.net_amount END AS settlement,
                     CASE WHEN b.settled_at IS NOT NULL THEN COALESCE(b.vat_amount, 0) ELSE COALESCE(q.vat_amount, 0) END AS vat,
                     CASE WHEN s.missing = 0 AND s.quantity = b.declared_weight_kg THEN ROUND(s.cost, 0) ELSE NULL END AS cost,
@@ -39,7 +37,7 @@ public sealed partial class DepotReportRepository
                          (b.settlement_workflow_version = 0 AND b.settled_at IS NULL AND b.status NOT IN ('CANCELLED', 'REJECTED') AND q.is_accepted AND q.payment_proof_url IS NOT NULL))
                     AND COALESCE(b.settled_at, q.created_at) >= {start} AND COALESCE(b.settled_at, q.created_at) < {end}
                 UNION ALL
-                SELECT 'REUSABLE', x.quantity * x.unit_price, 0, x.quantity * x.unit_price, 0,
+                SELECT 'REUSABLE', x.quantity * x.unit_price, x.quantity * x.unit_price, 0,
                        COALESCE(rc.unit_cost, x.unit_cost) * x.quantity, x.selling_cost,
                        EXISTS(SELECT 1 FROM depot_stock_cost_adjustments a WHERE a.line_id = x.line_id AND a.created_at > x.created_at
                               AND NOT EXISTS(SELECT 1 FROM depot_cost_reconciliations r WHERE r.adjustment_id = a.id AND r.reuse_sale_id = x.id))
@@ -51,7 +49,6 @@ public sealed partial class DepotReportRepository
             SELECT c.channel AS "Channel", COUNT(r.channel)::int AS "TransactionCount",
                 (COUNT(*) FILTER (WHERE r.channel IS NOT NULL AND (r.cost IS NULL OR r.settlement IS NULL OR r.needs_review)))::int AS "IncompleteCount",
                 CASE WHEN COUNT(*) FILTER (WHERE r.channel IS NOT NULL AND r.gross IS NULL) > 0 THEN NULL ELSE COALESCE(SUM(r.gross), 0) END AS "GrossRevenue",
-                CASE WHEN COUNT(*) FILTER (WHERE r.channel IS NOT NULL AND r.fee IS NULL) > 0 THEN NULL ELSE COALESCE(SUM(r.fee), 0) END AS "PlatformFees",
                 CASE WHEN COUNT(*) FILTER (WHERE r.channel IS NOT NULL AND r.settlement IS NULL) > 0 THEN NULL ELSE COALESCE(SUM(r.settlement - r.vat), 0) END AS "NetRevenue",
                 COALESCE(SUM(r.cost), 0) AS "KnownCostOfGoods", COALESCE(SUM(r.selling), 0) AS "SellingCosts",
                 CASE WHEN COUNT(*) FILTER (WHERE r.channel IS NOT NULL AND (r.cost IS NULL OR r.settlement IS NULL OR r.needs_review)) > 0 THEN NULL

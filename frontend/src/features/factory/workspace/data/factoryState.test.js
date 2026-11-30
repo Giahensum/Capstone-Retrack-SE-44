@@ -29,8 +29,7 @@ test("complete lifecycle persists the same order, locks terminal operations and 
   });
   assert.throws(() => run(s, "WEIGH", { id, gross: 19000, tare: 6000 }));
   s = run(s, "SETTLE", { id, price: 10000, reference: "REF-1" });
-  assert.deepEqual(s.orders[0].payment.payable, 118800000);
-  assert.equal(s.orders[0].payment.fee, 1200000);
+  assert.deepEqual(s.orders[0].payment.payable, 120000000);
   assert.throws(() => run(s, "SETTLE", { id, price: 10000, reference: "X" }));
   s = run(s, "RATE", {
     id,
@@ -142,30 +141,15 @@ test("profile validation and attachments survive serialization; payment rounding
     file.name,
   );
   const amount = settlement(2.25, 999);
-  assert.equal(amount.total, amount.fee + amount.payable);
-  const taxable = settlement(100, 10000, 5, "TAXABLE", 10);
+  assert.equal(amount.payable, amount.total);
+  const taxable = settlement(100, 10000, "TAXABLE", 10);
   assert.equal(taxable.total, 1000000);
   assert.equal(taxable.vat, 100000);
   assert.equal(taxable.invoiceTotal, 1100000);
-  assert.equal(taxable.fee, 50000);
-  assert.equal(taxable.payable, 1050000);
-  const inclusive = settlement(100, 11000, 5, "TAXABLE", 10, true);
+  assert.equal(taxable.payable, 1100000);
+  const inclusive = settlement(100, 11000, "TAXABLE", 10, true);
   assert.equal(inclusive.total, 1000000);
   assert.equal(inclusive.vat, 100000);
   assert.equal(inclusive.invoiceTotal, 1100000);
-  assert.equal(inclusive.fee, 50000);
-  assert.throws(() => settlement(100, 10000, 5, "NOT_APPLICABLE", 10));
-});
-
-test('phí bên mua trả riêng giữ nguyên tiền Depot và không tính trên VAT hàng', () => {
-  const value = settlement(100, 10000, 5, 'TAXABLE', 10, false, 'BUYER_SEPARATE_V1');
-  assert.equal(value.total, 1000000);
-  assert.equal(value.vat, 100000);
-  assert.equal(value.fee, 50000);
-  assert.equal(value.payable, 1100000);
-  assert.equal(value.buyerTotal, 1150000);
-  const legacy = settlement(100, 10000, 5, 'TAXABLE', 10);
-  assert.equal(legacy.payable, 1050000);
-  assert.equal(legacy.buyerTotal, 1100000);
-  assert.throws(() => settlement(100, 10000, 5, 'TAXABLE', 10, false, 'UNKNOWN'));
+  assert.throws(() => settlement(100, 10000, "NOT_APPLICABLE", 10));
 });

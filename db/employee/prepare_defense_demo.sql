@@ -1,6 +1,7 @@
+-- Chuẩn bị bộ 220 đơn của bốn kho; giữ nguyên mã 160 đơn ban đầu.
 -- Chuẩn bị bộ 160 đơn điều phối trên DB demo ĐÃ CÓ bootstrap mới.
 -- Không phải bootstrap thứ hai. Không drop/truncate, không tạo lại tài khoản/đơn đã dùng.
--- Cần bộ 100 đơn gốc; bổ sung 60 đơn mới còn thiếu (101–160), không đổi ID gốc.
+-- Cần bộ bốn kho mới với 100 mã gốc của chủ thứ nhất và 60 mã của chủ thứ hai; bổ sung 60 đơn mới còn thiếu (101–160), không đổi ID gốc.
 -- Dừng API, backup và chọn đúng DB trước khi chạy. Chạy trong pgAdmin hoặc psql.
 -- Nếu Query Tool báo lỗi, chạy ROLLBACK; trước khi sửa/chạy lại.
 BEGIN;
@@ -26,7 +27,17 @@ INSERT INTO defense_employees VALUES
 ('employee.dispatch07@retrack.test','Đặng Thu Trang','fa100000-0000-4000-8000-000000000002'),
 ('employee.dispatch08@retrack.test','Hoàng Đức Hải','fa100000-0000-4000-8000-000000000002'),
 ('employee.dispatch09@retrack.test','Bùi Thị Hạnh','fa100000-0000-4000-8000-000000000002'),
-('employee.dispatch10@retrack.test','Đỗ Thanh Bình','fa100000-0000-4000-8000-000000000002');
+('employee.dispatch10@retrack.test','Đỗ Thanh Bình','fa100000-0000-4000-8000-000000000002'),
+('employee.dispatch11@retrack.test','Hồ Quang Hưng','00000000-0000-0000-0000-000000000010'),
+('employee.dispatch12@retrack.test','Đinh Văn Hòa','00000000-0000-0000-0000-000000000010'),
+('employee.dispatch13@retrack.test','Lý Thành Trung','00000000-0000-0000-0000-000000000010'),
+('employee.dispatch14@retrack.test','Mai Đức Long','00000000-0000-0000-0000-000000000010'),
+('employee.dispatch15@retrack.test','Cao Văn Kiệt','00000000-0000-0000-0000-000000000010'),
+('employee.dispatch16@retrack.test','Tạ Thị Ngân','00000000-0000-0000-0000-000000000011'),
+('employee.dispatch17@retrack.test','Lâm Quốc Bảo','00000000-0000-0000-0000-000000000011'),
+('employee.dispatch18@retrack.test','Vũ Minh Hiếu','00000000-0000-0000-0000-000000000011'),
+('employee.dispatch19@retrack.test','Trịnh Tuấn Anh','00000000-0000-0000-0000-000000000011'),
+('employee.dispatch20@retrack.test','Đoàn Thanh Trúc','00000000-0000-0000-0000-000000000011');
 
 DO $validate$
 DECLARE matched integer;
@@ -35,8 +46,8 @@ BEGIN
  SELECT count(*) INTO matched FROM defense_employees t JOIN users u ON u.email=t.email
  WHERE u.role='DEPOT_EMPLOYEE' AND u.is_active
  AND EXISTS(SELECT 1 FROM depot_staffs st WHERE st.user_id=u.id AND st.depot_id=t.depot_id AND st.staff_type='DEPOT_EMPLOYEE' AND st.is_active);
- IF matched<>10 THEN
-  RAISE EXCEPTION 'Cần 10 Employee dispatch01–10 hoạt động, 01–05 thuộc Thành Đạt và 06–10 thuộc Minh Phát. DB hiện chưa có bộ seed mới: hãy dựng/chuyển DB theo bootstrap mới trước, không tự xóa dữ liệu ở đây.';
+ IF matched<>20 THEN
+  RAISE EXCEPTION 'Cần 20 Employee dispatch01–20 hoạt động đúng bốn kho đã seed. DB hiện chưa có bộ seed mới: hãy dựng/chuyển DB theo bootstrap mới trước, không tự xóa dữ liệu ở đây.';
  END IF;
  SELECT count(*) INTO matched FROM pickup_requests p
  WHERE p.id BETWEEN 'fa500000-0000-4000-8000-000000000001'::uuid AND 'fa500000-0000-4000-8000-000000000100'::uuid
@@ -131,6 +142,7 @@ BEGIN
  AND p.target_depot_id=CASE WHEN right(p.id::text,12)::integer<=50 OR right(p.id::text,12)::integer BETWEEN 101 AND 130
  THEN 'fa100000-0000-4000-8000-000000000001'::uuid ELSE 'fa100000-0000-4000-8000-000000000002'::uuid END)<>160
  THEN RAISE EXCEPTION 'Bộ mở rộng 160 đơn không khớp hai kho demo; không áp lịch.'; END IF;
+IF (SELECT count(*) FROM pickup_requests p WHERE p.id BETWEEN 'fb500000-0000-4000-8000-000000000001'::uuid AND 'fb500000-0000-4000-8000-000000000160'::uuid AND p.target_depot_id=CASE WHEN (right(p.id::text,12)::int<=50 OR right(p.id::text,12)::int BETWEEN 101 AND 130) THEN '00000000-0000-0000-0000-000000000010'::uuid ELSE '00000000-0000-0000-0000-000000000011'::uuid END)<>60 THEN RAISE EXCEPTION 'Thiếu bộ 60 đơn của chủ kho thứ hai. Cần khởi tạo bộ bốn kho trước khi đổi ngày.'; END IF;
 END $validate_expanded$;
 
 CREATE TEMP TABLE defense_plan ON COMMIT DROP AS
@@ -145,7 +157,8 @@ SELECT p.id,p.target_depot_id,p.status,p.accepted_collector_id,p.collection_date
  AND NOT EXISTS(SELECT 1 FROM pickup_checkins c WHERE c.pickup_request_id=p.id) AS can_move
 FROM pickup_requests p
 CROSS JOIN LATERAL(SELECT CASE WHEN right(p.id::text,12)::integer<=100 THEN (right(p.id::text,12)::integer-1)%10 ELSE (right(p.id::text,12)::integer-101)%6+10 END AS value)pos
-WHERE p.id BETWEEN 'fa500000-0000-4000-8000-000000000001'::uuid AND 'fa500000-0000-4000-8000-000000000160'::uuid;
+WHERE p.id BETWEEN 'fa500000-0000-4000-8000-000000000001'::uuid AND 'fa500000-0000-4000-8000-000000000160'::uuid
+ OR p.id BETWEEN 'fb500000-0000-4000-8000-000000000001'::uuid AND 'fb500000-0000-4000-8000-000000000160'::uuid;
 ALTER TABLE defense_plan ADD COLUMN new_end timestamptz;
 ALTER TABLE defense_plan ADD COLUMN review boolean;
 UPDATE defense_plan SET new_end=coalesce(new_start+interval '2 hours',

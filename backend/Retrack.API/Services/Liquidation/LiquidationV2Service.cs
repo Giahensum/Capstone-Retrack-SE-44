@@ -5,6 +5,7 @@ using Retrack.API.DTOs.Liquidation;
 using Retrack.API.Models;
 using Retrack.API.Repositories.Interfaces;
 using Retrack.API.Services.Depot;
+using Retrack.API.Services.ESign;
 using Retrack.API.Services.Interfaces;
 
 namespace Retrack.API.Services.Liquidation;
@@ -14,8 +15,10 @@ namespace Retrack.API.Services.Liquidation;
 /// Đóng phiên chỉ khóa phiên. Tiền mua = đơn giá trúng × số lượng đã đăng; RETRACK không thu hộ, không cọc.
 /// </summary>
 public sealed partial class LiquidationV2Service(ILiquidationV2Repository repository, IDepotService scope, IDepotUnitOfWork work,
-    IDepotBatchRepository depots, TimeProvider clock) : ILiquidationV2Service, ISellerLiquidationV2Service, IAdminLiquidationService
+    IDepotBatchRepository depots, TimeProvider clock, IDocuSignClient? docusign = null) : ILiquidationV2Service, ISellerLiquidationV2Service, IAdminLiquidationService
 {
+    // Ký hợp đồng DocuSign chỉ bắt buộc khi máy chủ đã cấu hình; không có client (test cũ, chưa cấu hình) thì luồng giữ nguyên.
+    private bool EsignOn => docusign?.IsConfigured == true;
     private const int MaxOpenLots = 20;
     private static readonly TimeSpan MinBiddingWindow = TimeSpan.FromMinutes(1), MaxBiddingWindow = TimeSpan.FromDays(30);
     // PostgreSQL lưu microsecond; phản hồi đầu và retry dùng cùng độ chính xác.
@@ -410,6 +413,9 @@ public sealed partial class LiquidationV2Service(ILiquidationV2Repository reposi
             if (action == "REPORT_PAYMENT")
             {
                 RequireQuantityConfirmed(a);
+                // Chặn ở máy chủ: khi đã bật DocuSign, kho chỉ báo thanh toán sau khi hai bên ký xong hợp đồng mua bán.
+                if (LiquidationEsignRules.PaymentBlocked(a, EsignOn))
+                    throw new DepotConflictException("Hai bên cần ký điện tử hợp đồng mua bán (DocuSign) trước khi kho báo thanh toán.");
                 var reference = text?.Trim() ?? "";
                 if (reference.Length is < 1 or > 255) throw new ArgumentException("Cần ghi chú/tham chiếu thanh toán tối đa 255 ký tự.");
                 if (a.PaymentReportedAt != null && a.PaymentReference != reference) throw new DepotConflictException("Tham chiếu đã ghi, không sửa ngầm bằng gửi lại.");
@@ -611,9 +617,13 @@ public sealed partial class LiquidationV2Service(ILiquidationV2Repository reposi
         var items = await repository.ItemsAsync(a.LotId);
         var stage = Stage(a);
         var handover = a.HandoverRevision == 0 ? null : await repository.HandoverAsync(a.Id, a.HandoverRevision);
+        // Bước ký nằm trong giai đoạn chờ thanh toán: còn chặn thì việc kế tiếp của mỗi bên là ký (nếu bên đó chưa ký), không phải báo tiền.
+        var esignRequired = stage == "WAITING_BUYER_PAYMENT" && LiquidationEsignRules.PaymentBlocked(a, EsignOn);
         var next = forSeller
-            ? stage switch { "WAITING_SELLER_QUANTITY" => "DECIDE_QUANTITY", "WAITING_SELLER_CONFIRM" => "CONFIRM_PAYMENT", "WAITING_HANDOVER" => "CONFIRM_HANDOVER", _ => null }
-            : stage switch { "WAITING_BUYER_QUANTITY" => "PROPOSE_QUANTITY", "WAITING_BUYER_PAYMENT" => "REPORT_PAYMENT", "WAITING_OWNER_RECEIVE" => "CONFIRM_RECEIVED", "COMPLETED" when receipt == null => "STOCK_INTAKE", _ => null };
+            ? stage switch { "WAITING_SELLER_QUANTITY" => "DECIDE_QUANTITY", "WAITING_BUYER_PAYMENT" when esignRequired && a.SellerSignedAt == null => "SIGN_CONTRACT",
+                "WAITING_SELLER_CONFIRM" => "CONFIRM_PAYMENT", "WAITING_HANDOVER" => "CONFIRM_HANDOVER", _ => null }
+            : stage switch { "WAITING_BUYER_QUANTITY" => "PROPOSE_QUANTITY", "WAITING_BUYER_PAYMENT" when esignRequired => a.BuyerSignedAt == null ? "SIGN_CONTRACT" : null,
+                "WAITING_BUYER_PAYMENT" => "REPORT_PAYMENT", "WAITING_OWNER_RECEIVE" => "CONFIRM_RECEIVED", "COMPLETED" when receipt == null => "STOCK_INTAKE", _ => null };
         return new(a.Id, a.LotId, a.Lot.Title, a.DepotId, depot, seller?.FullName ?? "Seller", forSeller ? null : seller?.Phone,
             forSeller ? buyer?.FullName : null, forSeller ? buyer?.Phone : null, forSeller ? a.Lot.Address : a.Lot.Address,
             a.Lot.ContactPhone, a.Lot.CollectionTerms, a.Lot.CollectionDeadline, a.Amount,
@@ -622,7 +632,8 @@ public sealed partial class LiquidationV2Service(ILiquidationV2Repository reposi
             a.PaymentReference, a.PaymentReportedAt, a.PaymentConfirmedAt, a.SellerHandedOverAt, a.OwnerCollectedAt, receipt?.Id, receipt?.Status,
             stage, next, a.AbandonReportedAt, a.AbandonReason,
             a.AbandonReportedAt == null ? null : a.AbandonReportedBy == a.Lot.SellerId ? "SELLER" : "BUYER",
-            a.Resolution, a.ResolutionNote, a.ResolvedAt, a.CreatedAt, a.PricingBasis, a.HandoverRevision, a.HandoverStatus, HandoverDto(handover));
+            a.Resolution, a.ResolutionNote, a.ResolvedAt, a.CreatedAt, a.PricingBasis, a.HandoverRevision, a.HandoverStatus, HandoverDto(handover),
+            string.IsNullOrEmpty(a.EsignEnvelopeId) ? null : a.EsignStatus, esignRequired);
     }
 
     private static LiquidationV2SummaryDto Summary(LiquidationLot x, DateTime now, int itemCount, string[] names) => new(x.Id, x.Title, x.PublicArea,

@@ -7,7 +7,6 @@ import ProofUpload from './ProofUpload';
 import { MaterialIcon } from './DepotIcon';
 import { Dialog, buttonClass, inputClass } from './DepotUI';
 import { depotError, useDepot } from '../DepotContext';
-import PayCollectionButton, { usePlatformCollection } from '@/features/money/PayCollectionButton';
 import { PICKUP_STATUS_LABEL } from '@/lib/utils';
 import { paymentMethods, paymentMethodLabel } from '@/lib/paymentMethods';
 
@@ -28,8 +27,6 @@ export default function PaymentDrawer({ payment, onClose }) {
     enabled: !!depotId,
   });
   const item = detail.data;
-  // Chế độ PLATFORM: thanh toán PayOS vào sàn, ẩn biểu mẫu chứng từ thủ công (backend từ chối với 409).
-  const collection = usePlatformCollection('PICKUP', payment.id, { enabled: item?.status === 'AWAITING_PAYMENT' || item?.status === 'PAYMENT_SENT' });
   const canSubmit = item?.status === 'AWAITING_PAYMENT' && (paymentMethod === 'BANK_TRANSFER' ? safeUrl(proof.trim()) : !!reference.trim()) && confirmed && !uploading && item.items.length > 0;
   const save = useMutation({
     mutationFn: () => api.patch(`/depot/pickup-requests/${payment.id}/payment-sent`, { paymentProofUrl: proof.trim() || null, paymentMethod, paymentReference: reference.trim() || null }),
@@ -62,19 +59,13 @@ export default function PaymentDrawer({ payment, onClose }) {
         </section>
         <section aria-label="Số tiền cần thanh toán" className="space-y-2 rounded-2xl bg-d-surface-accent p-4">
           <div className="flex justify-between gap-4"><span>Giá trị vật liệu</span><strong>{money(item.grossAmount)}</strong></div>
-          {!collection.platform && item.platformFeeAmount > 0 && <div className="flex justify-between gap-4 text-d-on-surface-variant"><span>{item.feePolicy === 'BUYER_SEPARATE_V1' ? 'Phí kho trả riêng — đơn cũ' : 'Phí khấu trừ — đơn cũ'} ({item.platformFeePercentage}%)</span><span>{item.feePolicy === 'BUYER_SEPARATE_V1' ? '+ ' : '− '}{money(item.platformFeeAmount)}</span></div>}
-          <div className="flex justify-between gap-4 border-t border-d-border-subtle pt-3 text-lg font-bold text-d-primary"><span>{collection.platform ? 'Thanh toán vào sàn' : 'Trả người bán'}</span><span>{money(collection.platform ? item.grossAmount : item.netAmount)}</span></div>
-          {item.feePolicy === 'BUYER_SEPARATE_V1' && item.platformFeeAmount > 0 && <p className="mt-3 text-sm text-d-on-surface-variant">Tổng chi của kho: <strong>{money(item.buyerTotalAmount)}</strong>. Phí cũ giữ theo chính sách của đơn, không trừ tiền Seller.</p>}
+          <div className="flex justify-between gap-4 border-t border-d-border-subtle pt-3 text-lg font-bold text-d-primary"><span>Trả người bán</span><span>{money(item.netAmount)}</span></div>
         </section>
         {safeUrl(item.checkinImageUrl) && <a className="inline-flex items-center gap-2 rounded-full border border-d-border-subtle px-4 py-2 text-d-primary hover:bg-d-surface-container-low" href={item.checkinImageUrl} target="_blank" rel="noreferrer"><MaterialIcon name="visibility" />Xem ảnh check-in</a>}
         {item.status === 'SELLER_CONFIRMED' ? <div role="status" className="rounded-2xl border border-d-border-subtle bg-d-surface-container-low p-4">
           <h3 className="font-semibold">Chờ nhân viên bàn giao</h3>
           <p className="mt-2 text-sm text-d-on-surface-variant">Người bán đã đồng ý kết quả cân. Nhân viên thu gom cần mở đơn và chọn “Bàn giao chủ kho” để gửi đơn sang bước chờ thanh toán.</p>
           <p className="mt-2 text-sm text-d-on-surface-variant">Chủ kho chỉ chuyển tiền sau khi hoàn tất bàn giao. Đơn này chưa được tính vào tổng nợ cần trả.</p>
-        </div> : collection.platform && ['AWAITING_PAYMENT', 'PAYMENT_SENT'].includes(item.status) ? <div className="space-y-4">
-          <PayCollectionButton flow="PICKUP" sourceId={payment.id} title="Thanh toán qua sàn (PayOS)" />
-          <p className="text-sm text-d-on-surface-variant">Chủ kho thanh toán vào nền tảng; nền tảng giữ tiền và chi cho người bán sau khi đơn hoàn tất. Không cần tải chứng từ chuyển khoản.</p>
-          <div className="flex justify-end border-t border-d-border-subtle pt-4"><button type="button" onClick={onClose} className="inline-flex items-center justify-center gap-2 rounded-full font-semibold transition active:scale-[.98] disabled:pointer-events-none disabled:opacity-50 outline-none focus-visible:ring-2 focus-visible:ring-d-primary/30 focus-visible:ring-offset-1 min-h-11 px-5 py-2 text-sm border border-d-border-subtle bg-white text-d-on-surface hover:bg-d-surface-container">Đóng</button></div>
         </div> : item.status === 'AWAITING_PAYMENT' ? <Form className="space-y-4" onSubmit={(event) => { event.preventDefault(); if (canSubmit && !save.isPending) save.mutate(); }}>
           <label className="block text-sm font-medium">Hình thức đã thanh toán<Select className={inputClass} value={paymentMethod} disabled={busy} onChange={e => { setPaymentMethod(e.target.value); setConfirmed(false); }}>{Object.entries(paymentMethods).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</Select></label>
           {paymentMethod !== 'BANK_TRANSFER' && <label className="block text-sm font-medium">Căn cứ giao tiền / ghi chú thỏa thuận<Input required maxLength={255} disabled={busy} className={inputClass} value={reference} onChange={e => setReference(e.target.value)} placeholder="Ví dụ: giao tiền mặt trực tiếp cho người bán, mã biên nhận…" /></label>}
@@ -91,7 +82,7 @@ export default function PaymentDrawer({ payment, onClose }) {
           {save.isError && <p role="alert" className="text-d-error">{depotError(save.error)}</p>}
           <div className="flex flex-wrap justify-end gap-3 border-t border-d-border-subtle pt-4">
             <button type="button" onClick={onClose} disabled={busy} className="inline-flex items-center justify-center gap-2 rounded-full font-semibold transition active:scale-[.98] disabled:pointer-events-none disabled:opacity-50 outline-none focus-visible:ring-2 focus-visible:ring-d-primary/30 focus-visible:ring-offset-1 min-h-11 px-5 py-2 text-sm border border-d-border-subtle bg-white text-d-on-surface hover:bg-d-surface-container">Đóng</button>
-            <button type="submit" disabled={busy || !item.items.length || collection.pending} className={buttonClass}>{save.isPending ? 'Đang ghi nhận…' : 'Xác nhận đã trả tiền'}</button>
+            <button type="submit" disabled={busy || !item.items.length} className={buttonClass}>{save.isPending ? 'Đang ghi nhận…' : 'Xác nhận đã trả tiền'}</button>
           </div></Form> : <div className="rounded-2xl border border-d-border-subtle p-4">
           <h3 className="font-semibold">Chứng từ đã ghi nhận</h3>
           <p className="mt-2 text-sm">Hình thức: <strong>{paymentMethodLabel(item.paymentMethod)}</strong>{item.paymentReference && <> · Căn cứ: {item.paymentReference}</>}</p>

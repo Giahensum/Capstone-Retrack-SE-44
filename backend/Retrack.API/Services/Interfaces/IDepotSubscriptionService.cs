@@ -6,7 +6,6 @@ namespace Retrack.API.Services.Interfaces;
 
 public interface IDepotSubscriptionService
 {
-    Task<bool> IsSubscriptionOnlyAsync();
     Task<PublicDepotPlanDto> PublicPlanAsync();
     Task<PlatformPaymentAccountDto> PaymentAccountAsync(Guid ownerId, Guid depotId);
     Task<DepotSubscriptionDto> GetAsync(Guid ownerId, Guid depotId);
