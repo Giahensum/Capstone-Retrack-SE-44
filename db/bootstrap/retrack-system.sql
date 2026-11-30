@@ -2532,7 +2532,10 @@ END $retrack_driver_stock_seed$;
 -- RETRACK_FOUR_DEPOTS_SEED_BEGIN
 -- Chỉ dùng khởi tạo DB mới; giữ ID lịch sử của hai kho để không mất liên kết tài xế/lô hàng.
 DO $four_depots$
-DECLARE d record; n int; m int; receipt uuid; existing numeric; reserved numeric; amount numeric;
+DECLARE d record; n int; m int; receipt uuid; existing numeric; reserved numeric; amount numeric; unit_cost numeric;
+ materials text[] := ARRAY['IRON','PET','CARDBOARD','ALUMINUM','HDPE','PVC','PAPER','STEEL','COPPER','ELECTRONIC_WASTE','OTHER'];
+ material_names text[] := ARRAY['Sắt phân loại','Chai nhựa PET','Bìa carton','Nhôm sạch','Nhựa HDPE','Nhựa PVC','Giấy','Thép','Đồng','Phế liệu điện tử','Phế liệu khác'];
+ base_costs numeric[] := ARRAY[6000,8000,2500,28000,9000,4500,3000,7500,65000,12000,2000];
  owner_two uuid := 'fb000000-0000-4000-8000-000000000001';
  names text[] := ARRAY['Hồ Quang Hưng','Đinh Văn Hòa','Lý Thành Trung','Mai Đức Long','Cao Văn Kiệt','Tạ Thị Ngân','Lâm Quốc Bảo','Vũ Minh Hiếu','Trịnh Tuấn Anh','Đoàn Thanh Trúc'];
  sellers text[] := ARRAY['Đinh Thị Thanh','Mai Ngọc Tú','Lâm Thị Huệ','Cao Quốc Tuấn','Tạ Thị Dung','Lý Minh Châu','Đoàn Ngọc Linh','Trịnh Văn Khải','Vũ Thị Liên','Hồ Bảo Ngọc','Đinh Quốc Việt','Mai Thanh Nga','Lâm Văn Thiện','Cao Thị Quỳnh','Tạ Minh Trí','Lý Thị Hồng','Đoàn Quốc An','Trịnh Thị Nhung','Vũ Thanh Hải','Hồ Thị Cẩm'];
@@ -2591,7 +2594,9 @@ BEGIN
     ('fc800000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,'DRIVER',true) ON CONFLICT(id) DO NOTHING;
   END IF;
  END LOOP;
- FOR d IN SELECT *,row_number() OVER(ORDER BY id)::int AS pos FROM depots LOOP
+ FOR d IN SELECT *,row_number() OVER(ORDER BY id)::int AS pos FROM depots
+  WHERE id IN ('00000000-0000-0000-0000-000000000010','00000000-0000-0000-0000-000000000011',
+               'fa100000-0000-4000-8000-000000000001','fa100000-0000-4000-8000-000000000002') LOOP
   UPDATE depots SET contact_phone=coalesce(contact_phone,'090832450'||d.pos),tax_code=coalesce(tax_code,'040218730'||d.pos),description=coalesce(description,'Thu mua giấy, nhựa và kim loại; tiếp nhận hàng tại '||d.name||'.') WHERE id=d.id;
   INSERT INTO depot_verification_submissions(id,depot_id,status,note,depot_name,depot_address,tax_code,submitted_at,reviewed_at,reviewed_by,review_reason)
   VALUES(('fc100000-0000-4000-8000-'||lpad(d.pos::text,12,'0'))::uuid,d.id,'APPROVED','Hồ sơ đăng ký hoạt động thu mua và địa điểm tiếp nhận hàng.',
@@ -2612,26 +2617,62 @@ BEGIN
   INSERT INTO batch_quality_checks(id,batch_id,factory_id,actual_weight_kg,grade,agreed_price_per_kg,gross_amount,platform_fee_percentage,platform_fee_amount,net_amount,is_accepted,created_at)
   VALUES(('fc700000-0000-4000-8000-'||lpad(d.pos::text,12,'0'))::uuid,('fc600000-0000-4000-8000-'||lpad(d.pos::text,12,'0'))::uuid,
    '00000000-0000-0000-0000-000000000020',100+d.pos*10,'A',10000,(100+d.pos*10)*10000,5,(100+d.pos*10)*500,(100+d.pos*10)*9500,true,NOW()) ON CONFLICT(id) DO NOTHING;
+  -- Lịch sử đánh giá cho hai kho mới, có dòng cân và tiền đã trả; chỉ thêm UUID demo cố định.
+  IF d.pos>2 THEN
+   FOR n IN 1..2 LOOP
+    INSERT INTO pickup_requests(id,seller_id,target_depot_id,accepted_collector_id,description,address,latitude,longitude,
+     status,gross_amount,net_amount,payment_method,payment_reference,stock_received_at,created_at,updated_at)
+    VALUES(('fd100000-0000-4000-8000-'||lpad((d.pos*10+n)::text,12,'0'))::uuid,
+     CASE WHEN n=1 THEN '00000000-0000-0000-0000-000000000002'::uuid ELSE '00000000-0000-0000-0000-000000000009'::uuid END,d.id,
+     (SELECT st.user_id FROM depot_staffs st JOIN users u ON u.id=st.user_id WHERE st.depot_id=d.id AND st.staff_type='DEPOT_EMPLOYEE' AND st.is_active AND u.is_active ORDER BY st.id LIMIT 1),
+     'Đơn demo đã cân, bàn giao và nhận đủ tiền; dùng đối chiếu đánh giá kho.',d.address,d.latitude,d.longitude,
+     'DONE',6000,6000,'CASH','DEMO-REVIEW-'||d.pos||'-'||n,NOW()-interval '4 days',NOW()-interval '5 days',NOW()-interval '4 days')
+    ON CONFLICT(id) DO NOTHING;
+    INSERT INTO pickup_request_items(id,pickup_request_id,material_type,weight_kg,price_per_kg,sub_total)
+    VALUES(('fd200000-0000-4000-8000-'||lpad((d.pos*10+n)::text,12,'0'))::uuid,
+     ('fd100000-0000-4000-8000-'||lpad((d.pos*10+n)::text,12,'0'))::uuid,'IRON',1,6000,6000) ON CONFLICT(id) DO NOTHING;
+   END LOOP;
+  END IF;
   receipt:=('fc300000-0000-4000-8000-'||lpad(d.pos::text,12,'0'))::uuid;
   IF NOT EXISTS(SELECT 1 FROM depot_stock_receipts WHERE id=receipt) THEN
    INSERT INTO depot_stock_receipts(id,depot_id,created_by,source_type,reference,status,received_at,purchase_cost,costs_confirmed,request_hash,posted_at,posted_by)
    VALUES(receipt,d.id,d.owner_id,'OPENING_BALANCE','Kiểm kê hàng phân loại đầu kỳ','POSTED',NOW()-interval '1 day',0,true,repeat('0',64),NOW(),d.owner_id);
-   FOR m IN 1..4 LOOP
+   FOR m IN 1..array_length(materials,1) LOOP
     SELECT coalesce(sum(weight_kg),0) INTO existing FROM pickup_request_items i JOIN pickup_requests p ON p.id=i.pickup_request_id
-     WHERE p.target_depot_id=d.id AND p.status='DONE' AND i.material_type=(ARRAY['IRON','PET','CARDBOARD','ALUMINUM'])[m];
+     WHERE p.target_depot_id=d.id AND p.status='DONE' AND i.material_type=materials[m];
     SELECT existing+coalesce(sum(l.quantity),0) INTO existing FROM depot_stock_lines l JOIN depot_stock_receipts r ON r.id=l.receipt_id
-     WHERE r.depot_id=d.id AND r.status='POSTED' AND l.kind='MATERIAL' AND l.material_type=(ARRAY['IRON','PET','CARDBOARD','ALUMINUM'])[m];
+     WHERE r.depot_id=d.id AND r.status='POSTED' AND l.kind='MATERIAL' AND l.material_type=materials[m];
     SELECT coalesce(sum(declared_weight_kg),0) INTO reserved FROM inventory_batches WHERE depot_id=d.id AND status NOT IN ('CANCELLED','RETURNED')
-     AND material_type=(ARRAY['IRON','PET','CARDBOARD','ALUMINUM'])[m];
-    amount:=greatest(1,550+(d.pos-1)*35+reserved-existing);
+     AND material_type=materials[m];
+    -- Bù lượng đang giữ/đã xuất: tồn khả dụng khởi tạo đúng 1.000 kg mỗi mã.
+    amount:=greatest(0,1000+reserved-existing);
+    unit_cost:=round(base_costs[m]*(1+(d.pos-1)*0.03),0);
+    IF amount>0 THEN
+    -- Hai dòng cùng vật liệu, khác vốn; mã dòng ổn định để kiểm tra FIFO.
     INSERT INTO depot_stock_lines(id,receipt_id,kind,material_type,name,unit,quantity,reference_price,direct_cost,allocated_cost,condition_note,position)
-    VALUES(('fc400000-0000-4000-8000-'||lpad((d.pos*10+m)::text,12,'0'))::uuid,receipt,'MATERIAL',
-     (ARRAY['IRON','PET','CARDBOARD','ALUMINUM'])[m],(ARRAY['Sắt phân loại','Chai nhựa PET','Bìa carton','Nhôm sạch'])[m],
-     'kg',amount,(ARRAY[6000,8000,3000,28000])[m],0,amount*(ARRAY[6000,8000,3000,28000])[m],'Đã phân loại, đóng kiện và lưu tại khu hàng khô.',m);
+    SELECT (v.prefix||'-0000-4000-8000-'||lpad((d.pos*100+m)::text,12,'0'))::uuid,receipt,'MATERIAL',
+     materials[m],material_names[m],'kg',v.qty,unit_cost+v.extra_cost,0,v.qty*(unit_cost+v.extra_cost),
+     'Nguồn tồn đầu kỳ demo, vốn khác theo kho và dòng nhập; không phải giá thị trường.',m*2+v.position
+    FROM (VALUES ('fc400000',round(amount*0.6,3),0::numeric,0),
+                 ('fd500000',amount-round(amount*0.6,3),round(unit_cost*0.05,0),1)) v(prefix,qty,extra_cost,position)
+    WHERE v.qty>0;
+    END IF;
    END LOOP;
    UPDATE depot_stock_receipts SET purchase_cost=(SELECT sum(allocated_cost) FROM depot_stock_lines l WHERE l.receipt_id=depot_stock_receipts.id) WHERE id=receipt;
   END IF;
  END LOOP;
+ -- Hai kho đầu giữ review có sẵn; mỗi kho mới có hai review cho hai đơn đã hoàn tất.
+ FOR d IN SELECT id FROM depots WHERE id IN ('fa100000-0000-4000-8000-000000000001','fa100000-0000-4000-8000-000000000002') LOOP
+  INSERT INTO seller_depot_reviews(id,pickup_request_id,depot_id,rating,comment,created_at)
+  SELECT md5('depot-review-demo-'||p.id::text)::uuid,p.id,d.id,
+   CASE WHEN p.pos=2 THEN 5 WHEN d.id='fa100000-0000-4000-8000-000000000001' THEN 4 ELSE 3 END,
+   CASE WHEN p.pos=2 THEN 'Cân rõ ràng, thanh toán đủ.' ELSE 'Đã thu gom và thanh toán theo thỏa thuận.' END,NOW()-interval '1 day'
+  FROM (SELECT id,row_number() OVER(ORDER BY id) AS pos FROM pickup_requests WHERE target_depot_id=d.id AND status='DONE' ORDER BY id LIMIT 2) p
+  ON CONFLICT(id) DO NOTHING;
+ END LOOP;
+ UPDATE depots seeded_depot SET rating=(SELECT round(avg(r.rating),2) FROM seller_depot_reviews r WHERE r.depot_id=seeded_depot.id)
+ WHERE seeded_depot.id IN ('00000000-0000-0000-0000-000000000010','00000000-0000-0000-0000-000000000011',
+ 'fa100000-0000-4000-8000-000000000001','fa100000-0000-4000-8000-000000000002');
 END $four_depots$;
 -- RETRACK_FOUR_DEPOTS_SEED_END
 
@@ -2640,16 +2681,13 @@ DO $buying_prices_demo$
 BEGIN
     IF current_setting('retrack.seed_demo', true) = 'on' THEN
         INSERT INTO depot_buying_prices(depot_id, material_type, price_per_kg, condition_note)
-        SELECT d.id, p.material, p.price, 'Giá demo tham khảo, chốt sau cân và phân loại'
-        FROM depots d
-        JOIN (VALUES
-          ('00000000-0000-0000-0000-000000000010'::uuid,'IRON',6000),
-          ('00000000-0000-0000-0000-000000000010'::uuid,'PET',8500),
-          ('00000000-0000-0000-0000-000000000011'::uuid,'IRON',6500),
-          ('00000000-0000-0000-0000-000000000011'::uuid,'PET',9000),
-          ('00000000-0000-0000-0000-000000000011'::uuid,'IRON',5800),
-          ('00000000-0000-0000-0000-000000000011'::uuid,'PAPER',3000)
-        ) p(depot_id,material,price) ON p.depot_id=d.id
+        SELECT d.id, p.material, round(p.price*(1+(d.pos-1)*0.04),0),
+          'Giá thu mua demo đ/kg; chốt theo cân và phân loại. Không phải giá bán cho nhà máy.'
+        FROM (SELECT id,row_number() OVER(ORDER BY id)::int AS pos FROM depots
+          WHERE id IN ('00000000-0000-0000-0000-000000000010','00000000-0000-0000-0000-000000000011',
+            'fa100000-0000-4000-8000-000000000001','fa100000-0000-4000-8000-000000000002')) d
+        CROSS JOIN (VALUES ('IRON',6500),('PET',8500),('CARDBOARD',2800),('ALUMINUM',30000),('HDPE',9500),
+          ('PVC',5000),('PAPER',3200),('STEEL',8000),('COPPER',70000),('ELECTRONIC_WASTE',13000),('OTHER',2200)) p(material,price)
         ON CONFLICT (depot_id, material_type) DO NOTHING;
     END IF;
 END $buying_prices_demo$;
