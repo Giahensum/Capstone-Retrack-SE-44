@@ -1,5 +1,7 @@
 import { Form, Input, Select, Textarea } from '@/components/forms/ValidatedForm';
 import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import { useDepotQuery, useDepotMutation, number, money, date } from './depotApi';
 import { useDepot } from './DepotContext';
 import { QueryState, Pager, Dialog, MutationError, inputClass } from './components/DepotUI';
@@ -7,7 +9,7 @@ import { MaterialIcon } from './components/DepotIcon';
 import { materialLabel } from './materialLabels';
 import CreateBatchModal from './components/CreateBatchModal';
 import ContractDocument from '../../components/ui/ContractDocument';
-import EsignPanel, { useEsignReturn } from '../esign/EsignPanel';
+import { PartnershipEsignPanel, isPartnershipEsignActive, usePartnershipEsign, usePartnershipEsignReturn } from '../esign/PartnershipEsign';
 import { PageHeader, StatCard, buttonClass as kitButton } from '@/components/ui/kit';
 
 const labels = { APPROVED: 'Đang hợp tác', PENDING: 'Chưa hợp tác', DECLINED: 'Không hợp tác', BLOCKED: 'Đã chặn' };
@@ -15,8 +17,11 @@ const contractLabels = { PENDING_DEPOT: 'Chờ chủ vựa ký', ACTIVE: 'Đang 
 const contractExpired = (p) => p?.contractStatus === 'ACTIVE' && p.contractExpiresAt && new Date(p.contractExpiresAt) <= new Date();
 
 export default function Partners() {
-  const { depotId } = useDepot();
-  const [activeTab, setActiveTab] = useState('list');
+  const { depotId, setSelected } = useDepot();
+  const client = useQueryClient();
+  const [searchParams] = useSearchParams();
+  // DocuSign đưa chủ vựa quay lại với ?tab=requests&esign=return: mở thẳng tab hợp đồng để thấy kết quả ký.
+  const [activeTab, setActiveTab] = useState(() => (searchParams.get('tab') === 'requests' || searchParams.get('esign') === 'return' ? 'requests' : 'list'));
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
@@ -38,10 +43,28 @@ export default function Partners() {
     nearestFirst: hasCoordinates && nearestFirst }, activeTab === 'list');
   const demands = useDepotQuery('partners/demands', { page, search }, activeTab === 'demand');
   const requests = useDepotQuery('partnerships', { page });
-  useEsignReturn(() => requests.refetch());
+  const [returnedId, setReturnedId] = useState(null);
+  usePartnershipEsignReturn((_, id) => { setActiveTab('requests'); setReturnedId(id); requests.refetch(); }, { onDepot: setSelected });
+  // Sau khi quay lại từ DocuSign, mở lại hộp thoại hợp đồng vừa ký nếu nó có trong trang danh sách hiện tại.
+  useEffect(() => {
+    if (!returnedId) return;
+    const item = requests.data?.items?.find((x) => x.id === returnedId);
+    if (item) { setContractDecision(item); setReturnedId(null); }
+  }, [returnedId, requests.data]);
+  const esign = usePartnershipEsign(contractDecision?.id, depotId, { enabled: !!contractDecision?.contractTerms });
+  // Đã bật DocuSign: đề nghị chỉ có hiệu lực khi hai bên ký trên DocuSign, nút "Ký chấp thuận" cũ bị máy chủ chặn nên ẩn đi.
+  const acceptAllowed = esign.isSuccess ? !isPartnershipEsignActive(esign.data) : esign.isError;
+  const refreshDecision = async () => {
+    const result = await requests.refetch();
+    const fresh = result.data?.items?.find((x) => x.id === contractDecision?.id);
+    if (fresh) setContractDecision((current) => (current ? { ...fresh, confirmed: current.confirmed } : current));
+  };
   const pendingContracts = requests.data?.items?.filter((item) => item.contractStatus === 'PENDING_DEPOT') || [];
   const update = useDepotMutation('put', (id) => `partnerships/${id}/status`, () => setDecision(null));
-  const decideContract = useDepotMutation('post', (id) => `partnerships/${id}/contract/decision`, () => setContractDecision(null));
+  const decideContract = useDepotMutation('post', (id) => `partnerships/${id}/contract/decision`, () => {
+    setContractDecision(null);
+    client.invalidateQueries({ queryKey: ['partnership-esign'] });
+  });
   const requestTermination = useDepotMutation('post', (id) => `partnerships/${id}/contract/termination`, () => { setTermination(null); setContractDecision(null); });
   const decideTermination = useDepotMutation('post', (id) => `partnerships/${id}/contract/termination/decision`, () => { setTermination(null); setContractDecision(null); });
 
@@ -56,11 +79,14 @@ export default function Partners() {
       </Dialog>}
       {contractDecision && <Dialog title={`Hợp đồng ${contractDecision.contractCode || ''}`} onClose={() => setContractDecision(null)} busy={decideContract.isPending}>
         <ContractDocument contract={contractDecision} factoryName={contractDecision.factoryName} depotName={profile.data?.name || profile.data?.depotName} />
-        {['PENDING_DEPOT', 'ACTIVE'].includes(contractDecision.contractStatus) && <EsignPanel partnershipId={contractDecision.id} contractStatus={contractDecision.contractStatus} onChanged={() => requests.refetch()} />}
-        {contractDecision.contractStatus === 'PENDING_DEPOT' && <><label className="mt-4 flex items-start gap-2 text-sm"><Input type="checkbox" checked={contractDecision.confirmed || false} onChange={(e) => setContractDecision({ ...contractDecision, confirmed: e.target.checked })} />Tôi đã đọc, đồng ý nội dung và xác nhận ký điện tử với tư cách chủ vựa.</label><MutationError mutation={decideContract} /></>}
+        {esign.isPending && esign.fetchStatus !== 'idle' && <p role="status" className="mt-4 text-sm text-d-on-surface-variant">Đang tải trạng thái ký điện tử…</p>}
+        {esign.isError && <p role="alert" className="mt-4 text-sm text-red-700">Không tải được trạng thái ký điện tử. Đóng hộp thoại rồi mở lại để thử lại.</p>}
+        <PartnershipEsignPanel partnershipId={contractDecision.id} depotId={depotId} status={esign.data} onChanged={refreshDecision} />
+        {contractDecision.contractStatus === 'PENDING_DEPOT' && !acceptAllowed && <MutationError mutation={decideContract} />}
+        {contractDecision.contractStatus === 'PENDING_DEPOT' && acceptAllowed && <><label className="mt-4 flex items-start gap-2 text-sm"><Input type="checkbox" checked={contractDecision.confirmed || false} onChange={(e) => setContractDecision({ ...contractDecision, confirmed: e.target.checked })} />Tôi đã đọc, đồng ý nội dung và xác nhận ký điện tử với tư cách chủ vựa.</label><MutationError mutation={decideContract} /></>}
         <div className="mt-5 flex flex-wrap justify-end gap-3"><button className="border border-d-primary text-d-primary px-4 py-2 rounded-full" type="button" onClick={() => window.print()}>In / Lưu PDF</button><button onClick={() => setContractDecision(null)} disabled={decideContract.isPending}>Đóng</button>
           {contractDecision.contractStatus === 'PENDING_DEPOT' && <><button className="inline-flex items-center justify-center gap-2 rounded-full font-semibold transition active:scale-[.98] disabled:pointer-events-none disabled:opacity-50 outline-none focus-visible:ring-2 focus-visible:ring-d-primary/30 focus-visible:ring-offset-1 min-h-11 px-5 py-2 text-sm border border-d-error/40 bg-white text-d-error hover:bg-d-error-container/50" disabled={decideContract.isPending} onClick={() => decideContract.mutate({ id: contractDecision.factoryId, body: { decision: 'REJECT', confirmElectronicSignature: false } })}>Từ chối</button>
-          <button className="inline-flex items-center justify-center gap-2 rounded-full font-semibold transition active:scale-[.98] disabled:pointer-events-none disabled:opacity-50 outline-none focus-visible:ring-2 focus-visible:ring-d-primary/30 focus-visible:ring-offset-1 min-h-11 px-5 py-2 text-sm bg-d-primary text-white hover:bg-[#385500]" disabled={decideContract.isPending || !contractDecision.confirmed} onClick={() => decideContract.mutate({ id: contractDecision.factoryId, body: { decision: 'ACCEPT', confirmElectronicSignature: true } })}>{decideContract.isPending ? 'Đang lưu…' : 'Ký chấp thuận'}</button></>}
+          {acceptAllowed && <button className="inline-flex items-center justify-center gap-2 rounded-full font-semibold transition active:scale-[.98] disabled:pointer-events-none disabled:opacity-50 outline-none focus-visible:ring-2 focus-visible:ring-d-primary/30 focus-visible:ring-offset-1 min-h-11 px-5 py-2 text-sm bg-d-primary text-white hover:bg-[#385500]" disabled={decideContract.isPending || !contractDecision.confirmed} onClick={() => decideContract.mutate({ id: contractDecision.factoryId, body: { decision: 'ACCEPT', confirmElectronicSignature: true } })}>{decideContract.isPending ? 'Đang lưu…' : 'Ký chấp thuận'}</button>}</>}
           {contractDecision.contractStatus === 'ACTIVE' && !contractExpired(contractDecision) && !['PENDING_DEPOT', 'PENDING_FACTORY'].includes(contractDecision.terminationStatus) && <button className="inline-flex items-center justify-center gap-2 rounded-full font-semibold transition active:scale-[.98] disabled:pointer-events-none disabled:opacity-50 outline-none focus-visible:ring-2 focus-visible:ring-d-primary/30 focus-visible:ring-offset-1 min-h-11 px-5 py-2 text-sm border border-d-error/40 bg-white text-d-error hover:bg-d-error-container/50" onClick={() => setTermination({ ...contractDecision, mode: 'request', reason: '' })}>Đề nghị chấm dứt</button>}
           {contractDecision.terminationStatus === 'PENDING_DEPOT' && <button className="inline-flex items-center justify-center gap-2 rounded-full font-semibold transition active:scale-[.98] disabled:pointer-events-none disabled:opacity-50 outline-none focus-visible:ring-2 focus-visible:ring-d-primary/30 focus-visible:ring-offset-1 min-h-11 px-5 py-2 text-sm bg-d-error text-white hover:bg-[#93000a]" onClick={() => setTermination({ ...contractDecision, mode: 'decision' })}>Xử lý đề nghị chấm dứt</button>}</div>
       </Dialog>}

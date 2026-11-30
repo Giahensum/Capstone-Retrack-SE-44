@@ -1,12 +1,16 @@
 using Retrack.API.DTOs;
 using Retrack.API.DTOs.Depot;
 using Retrack.API.Repositories.Interfaces;
+using Retrack.API.Services.ESign;
 using Retrack.API.Services.Interfaces;
 
 namespace Retrack.API.Services.Depot;
 
-public sealed class DepotPartnershipService(IDepotService scope, IDepotPartnershipRepository repository, IDepotUnitOfWork work) : IDepotPartnershipService
+public sealed class DepotPartnershipService(IDepotService scope, IDepotPartnershipRepository repository, IDepotUnitOfWork work,
+    IDocuSignClient? docusign = null) : IDepotPartnershipService
 {
+    // Đã cấu hình DocuSign thì đề nghị hợp đồng chỉ có hiệu lực khi hai bên ký xong trên DocuSign (giống chặn báo thanh toán ở thanh lý V2).
+    private bool EsignOn => docusign?.IsConfigured == true;
     private async Task<Guid> ResolveAsync(Guid ownerId, Guid? depotId)
     {
         if (depotId.HasValue) { await scope.RequireOwnerAsync(ownerId, depotId.Value); return depotId.Value; }
@@ -54,6 +58,11 @@ public sealed class DepotPartnershipService(IDepotService scope, IDepotPartnersh
         var now = DateTime.UtcNow;
         if (decision == "ACCEPT" && partnership.ContractExpiresAt.HasValue && partnership.ContractExpiresAt <= now)
             throw new DepotConflictException("Đề nghị hợp đồng đã hết hạn. Hãy yêu cầu nhà máy cập nhật và gửi lại trước khi ký.");
+        if (decision == "ACCEPT" && PartnershipEsignRules.ActivationBlocked(partnership, EsignOn))
+            throw new DepotConflictException("Hợp đồng cần được hai bên ký trên DocuSign; hợp đồng tự có hiệu lực khi cả hai bên ký xong.");
+        // Từ chối đề nghị: envelope đang mở không còn dùng được, hủy sau khi lưu để bên kia không ký tiếp.
+        var openEnvelope = decision == "REJECT" && PartnershipEsignRules.IsOpenEnvelope(partnership) ? partnership.EsignEnvelopeId : null;
+        if (openEnvelope != null) partnership.EsignStatus = "VOIDED";
         partnership.ContractStatus = decision == "ACCEPT" ? "ACTIVE" : "REJECTED";
         partnership.Status = decision == "ACCEPT" ? "APPROVED" : "DECLINED";
         partnership.DepotSignedBy = decision == "ACCEPT" ? ownerId : null;
@@ -65,6 +74,8 @@ public sealed class DepotPartnershipService(IDepotService scope, IDepotPartnersh
             $"Hợp đồng {partnership.ContractCode ?? partnership.Id.ToString()} đã được chủ vựa {(decision == "ACCEPT" ? "ký xác nhận" : "từ chối")}. Mở Vựa đối tác để xem chi tiết.", ct);
         await repository.SaveAsync(ct);
         await tx.CommitAsync();
+        if (openEnvelope != null && docusign is { IsConfigured: true })
+            await docusign.VoidEnvelopeAsync(openEnvelope, "Chủ vựa đã từ chối đề nghị hợp đồng", ct);
         return new(partnership.Id, partnership.FactoryId, partnership.DepotId, partnership.EffectiveStatus,
             partnership.ContractCode, partnership.ContractStatus);
     }

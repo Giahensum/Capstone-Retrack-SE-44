@@ -188,7 +188,7 @@ public sealed class ContractPdfTests
         };
         var pdf = FactoryContractPdf(p);
         var text = PdfText.Extract(pdf);
-        foreach (var expected in new[] { "HỢP ĐỒNG HỢP TÁC", "Trần Quốc Đạt", "Ngô Sỹ Giá", "Hiệu lực đến: 18/11/2027", "bằng chuyển khoản", "pháp luật Việt Nam", "Nhà máy Tái chế Hòa Khánh", "Phiên bản 2" })
+        foreach (var expected in new[] { "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM", "HỢP ĐỒNG HỢP TÁC THU MUA NGUYÊN LIỆU TÁI CHẾ", "Trần Quốc Đạt", "Ngô Sỹ Giá", "đến hết ngày 18/11/2027", "bằng chuyển khoản", "pháp luật Việt Nam", "Nhà máy Tái chế Hòa Khánh", "Phiên bản 2", "BÊN MUA (NHÀ MÁY)", "BÊN CUNG CẤP (CHỦ VỰA)", "Điều 1", "Điều 2. Hiệu lực và hình thức hợp đồng" })
             Assert.Contains(expected, text);
         Assert.DoesNotContain('?', text);
         Assert.Equal(1, Regex.Matches(text, "/ksf/").Count);

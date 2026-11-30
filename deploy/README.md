@@ -144,7 +144,7 @@ Sau khi chuyển:
 
 ## 7. Ký điện tử hợp đồng bằng DocuSign (sandbox)
 
-Tính năng: hợp đồng hợp tác Nhà máy – Vựa (sau khi Nhà máy đề nghị, trạng thái `PENDING_DEPOT`) được hai bên ký ngay trong hệ thống qua DocuSign sandbox; ký đủ thì hợp đồng `ACTIVE`. Chỉ để minh hoạ đồ án, không có giá trị pháp lý. Nút "Ký chấp thuận" cũ của chủ vựa vẫn dùng được.
+Tính năng: hợp đồng hợp tác Nhà máy – Vựa (sau khi Nhà máy đề nghị, trạng thái `PENDING_DEPOT`) được hai bên ký ngay trong hệ thống qua DocuSign sandbox; ký đủ thì hợp đồng `ACTIVE`. Chỉ để minh hoạ đồ án, không có giá trị pháp lý. Cùng hành vi với hợp đồng thanh lý V2: khi DocuSign đã cấu hình, máy chủ chặn nút "Ký chấp thuận" (ô xác nhận) cũ của chủ vựa cho tới khi envelope `COMPLETED` (đề nghị gửi lúc đó không còn ghi mốc ký của nhà máy; mốc ký hai bên lấy từ DocuSign); một bên từ chối ký trên DocuSign thì đề nghị vẫn chờ để ký lại bằng envelope mới (chủ vựa vẫn có thể bấm "Từ chối" để từ chối hẳn — envelope đang mở bị hủy); nhà máy gửi lại nội dung thì envelope cũ chưa ký bị hủy. Hợp đồng đã `ACTIVE` từ trước khi bật DocuSign giữ nguyên. Không cấu hình DocuSign thì luồng cũ không đổi. API `api/contracts/esign/{partnershipId}` (Chủ kho có thể gửi kèm `depotId`). Không cần cột/SQL mới.
 
 Thanh lý nhiều hạng mục (V2): khi DocuSign đã cấu hình, mỗi thỏa thuận (Seller – kho thắng) phải được hai bên ký hợp đồng mua bán qua DocuSign **sau khi chốt số cân/kiểm đếm** (phiên cũ tính theo lượng đăng thì ký ngay sau khi đóng phiên) và **trước khi kho báo thanh toán**; máy chủ từ chối `REPORT_PAYMENT` cho tới khi envelope `COMPLETED`. API `api/liquidations/v2/esign/{agreementId}` (Chủ kho gửi kèm `depotId`). Không cấu hình DocuSign thì luồng thanh lý giữ nguyên, không bị chặn. Các cột `esign_*`, `seller_signed_at`, `buyer_signed_at` của `liquidation_agreements` đã có trong `db/bootstrap/retrack-system.sql` (khối `RETRACK_LIQUIDATION_DEPOSIT_V1`/`RETRACK_LIQUIDATION_ESIGN_V1`), không cần SQL mới. PDF hợp đồng (cả hai loại) do máy chủ dựng với phông Noto Serif nhúng (`Assets/Fonts`, giấy phép OFL) để không lỗi tiếng Việt.
 
@@ -172,7 +172,7 @@ Mã hoá khóa RSA thành một dòng (PowerShell trên máy bạn), rồi dán 
 ```
 Ứng dụng DocuSign phải được cấp quyền (consent) một lần cho tài khoản (đường dẫn `https://account-d.docusign.com/oauth/auth?response_type=code&scope=signature%20impersonation&client_id=<Integration Key>&redirect_uri=<Redirect URI đã khai trong app>`).
 
-`FRONTEND_URL` phải là địa chỉ frontend thật đang dùng (DocuSign đưa người ký quay về đó sau khi ký): nhà máy về `<FRONTEND_URL>/factory/`, chủ vựa về `<FRONTEND_URL>/depot/partners`; hợp đồng thanh lý: Seller về `<FRONTEND_URL>/seller/liquidations/v2/<lotId>`, chủ kho về `<FRONTEND_URL>/depot/liquidations?view=PURCHASES&campaignId=<lotId>`.
+`FRONTEND_URL` phải là địa chỉ frontend thật đang dùng (DocuSign đưa người ký quay về đó sau khi ký): nhà máy về `<FRONTEND_URL>/factory/` (tự mở tab Vựa đối tác), chủ vựa về `<FRONTEND_URL>/depot/partners?tab=requests&depotId=<depotId>` (tự chọn đúng kho và mở tab Hợp đồng & yêu cầu); hợp đồng thanh lý: Seller về `<FRONTEND_URL>/seller/liquidations/v2/<lotId>`, chủ kho về `<FRONTEND_URL>/depot/liquidations?view=PURCHASES&campaignId=<lotId>`.
 
 Áp dụng cấu hình mới (tạo lại container API với biến mới):
 ```bash
