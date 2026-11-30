@@ -1,6 +1,8 @@
 import { Link } from 'react-router-dom';
 import { useDepotQuery, money, number } from '../depotApi';
 import { Cards, QueryState, GridTable, cellClass } from './DepotUI';
+import CostTransactions from './CostTransactions';
+import BatchDetailSection from './BatchDetailSection';
 
 const amount = value => value == null ? 'Chưa đủ dữ liệu' : money(value);
 export default function CostReportPanel({ period }) {
@@ -13,12 +15,15 @@ export default function CostReportPanel({ period }) {
       { label: 'Chi phí bán đã ghi', value: money(d.sellingCosts), icon: 'receipt_long', description: 'Chi phí giao/bán gắn với giao dịch, gồm cả khoản bổ sung sau kỳ.' },
       { label: 'Chênh lệch tiền hàng', value: amount(d.pretaxDifference), icon: 'analytics', description: 'Tiền hàng, chưa VAT − giá vốn − chi phí bán. Chưa tính thuế thu nhập.' }
     ]} />
-    <p className="text-sm text-d-on-surface-variant">Chênh lệch chỉ tính theo dữ liệu đã ghi; chưa bao gồm lương, chi phí vận hành và các khoản chưa nhập.</p>
+    <p className="rounded-xl bg-d-surface-accent p-4 text-sm"><strong>Chênh lệch = tiền hàng chưa VAT − giá vốn phần đã bán − chi phí giao/bán.</strong> Chưa gồm lương, tiền gói dịch vụ, thuế thu nhập và chi phí chung chưa nhập.</p>
     <section className="rounded-2xl border border-d-border-subtle bg-white p-4 sm:p-6 space-y-4" aria-labelledby="cost-report-title">
-      <h2 id="cost-report-title" className="text-xl font-semibold">Đối chiếu giá vốn theo kênh bán</h2>
+      <h2 id="cost-report-title" className="text-xl font-semibold">Tình trạng dữ liệu báo cáo</h2>
       <p className="text-sm">{number(d.transactionCount)} giao dịch trong kỳ · {number(d.incompleteCount)} giao dịch thiếu dữ liệu hoặc cần đối soát chi phí.</p>
       {d.incompleteCount > 0 && <p role="status" className="rounded-xl border border-d-border-subtle bg-d-surface-accent p-3 text-sm">Chưa thể kết luận tổng lãi/lỗ. Lô thiếu snapshot/vốn/tiền ròng hoặc nguồn có điều chỉnh sau xuất cần được đối soát trước.</p>}
       {!d.transactionCount && <p role="status">Chưa có lô Factory đã quyết toán hoặc đồ cũ đã ghi bán trong kỳ.</p>}
+    </section>
+    <CostTransactions period={period} />
+    <BatchDetailSection title="Tổng hợp theo kênh bán và cách tính">
       <p className="rounded-xl bg-d-surface-accent p-3 text-sm">Tiền thanh toán theo quyết toán {amount(d.settlementAmount)} · VAT đầu ra đã khai {amount(d.outputVat)}. Chênh lệch tiền hàng bên dưới đã loại khoản VAT này. Giá vốn vẫn theo số chi phí kho đã ghi.</p>
       <GridTable headers={['Kênh bán', 'Giao dịch', 'Tiền hàng', 'Giá vốn đã xác định', 'Chi phí bán', 'Chênh lệch tiền hàng']}>
         {d.channels.map(x => <tr key={x.channel}>
@@ -31,6 +36,7 @@ export default function CostReportPanel({ period }) {
       <p className="text-sm text-d-on-surface-variant leading-relaxed">{d.note}</p>
       <p className="text-sm text-d-on-surface-variant">Giá mua cả lô nhập chưa bán hết nằm trong tồn kho, không trừ toàn bộ vào kỳ bán một phần. Chênh lệch cân thực tế với nguồn xuất chưa được tự coi là hàng trả. Số liệu ở tab dòng tiền và tab này dùng thời điểm/cơ sở khác nhau nên không dùng phép trừ hai thẻ dòng tiền để tính lợi nhuận.</p>
       <div className="flex flex-wrap gap-4 text-sm font-semibold text-d-primary"><Link to="/depot/batches" className="underline underline-offset-4">Xem nguồn vốn / chi phí từng lô</Link><Link to="/depot/inventory?tab=reusable" className="underline underline-offset-4">Xem đồ tái sử dụng và lịch sử bán</Link></div>
-    </section>
+      <p className="rounded-xl bg-d-surface-accent p-3 text-sm">Tiền mua đã chốt + chi phí đưa hàng về được phân bổ vào vốn hàng nhập. Khi bán, chỉ lấy vốn phần xuất theo FIFO; phần chưa bán vẫn ở tồn kho. Với lô nhiều hạng mục, vốn giữ riêng theo từng hạng mục, chi phí chung phân bổ theo tiền mua.</p>
+    </BatchDetailSection>
   </div>}</QueryState>;
 }
