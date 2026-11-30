@@ -80,7 +80,7 @@ public sealed class InventoryBatchTests : IAsyncLifetime
         {
             await using var db = Open();
             var result = await new Retrack.API.Services.Factory.FactoryQCService(db, new ConfigurationBuilder().Build()).QualityAsync(factoryOwnerId, id,
-                new() { Accept = accept, PurityPercent = 99, Grade = "A", Note = "Kết quả kiểm tra", Resolution = accept ? null : "RETURN" }, default);
+                new() { Accept = accept, PurityPercent = 99, Grade = "A", Note = "Kết quả kiểm tra", Resolution = accept ? null : "RENEGOTIATE" }, default);
             return result.Outcome;
         }
         var results = await Task.WhenAll(Decide(true), Decide(false));
@@ -104,7 +104,7 @@ public sealed class InventoryBatchTests : IAsyncLifetime
             await newer.SaveChangesAsync();
         }
         var service = new Retrack.API.Services.Factory.FactoryQCService(stale, new ConfigurationBuilder().Build());
-        Assert.Equal(Retrack.API.Services.Shared.ServiceOutcome.Conflict, (await service.QualityAsync(factoryOwnerId, batch.Id, new() { Accept = false, Grade = "C", Note = "Cũ", Resolution = "RETURN" }, default)).Outcome);
+        Assert.Equal(Retrack.API.Services.Shared.ServiceOutcome.Conflict, (await service.QualityAsync(factoryOwnerId, batch.Id, new() { Accept = false, Grade = "C", Note = "Cũ", Resolution = "RENEGOTIATE" }, default)).Outcome);
         Assert.Equal(Retrack.API.Services.Shared.ServiceOutcome.Conflict, (await service.WeighAsync(factoryOwnerId, batch.Id, new() { GrossWeightKg = 11, TareWeightKg = 1 }, default)).Outcome);
         await using var check = Open(); var final = await check.InventoryBatches.Include(x => x.QualityCheck).SingleAsync(x => x.Id == batch.Id);
         Assert.Equal("COMPLETED", final.Status); Assert.Equal(1234, final.NetAmount); Assert.True(final.QualityCheck!.IsAccepted);
