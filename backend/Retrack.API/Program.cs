@@ -176,6 +176,8 @@ builder.Services.AddHttpClient<Retrack.API.Services.Depot.IPayOsClient, Retrack.
 builder.Services.Configure<Retrack.API.Services.ESign.DocuSignOptions>(builder.Configuration.GetSection("DocuSign"));
 builder.Services.AddHttpClient<Retrack.API.Services.ESign.IDocuSignClient, Retrack.API.Services.ESign.DocuSignClient>(c => c.Timeout = TimeSpan.FromSeconds(30));
 builder.Services.AddScoped<Retrack.API.Services.ESign.IContractEsignService, Retrack.API.Services.ESign.ContractEsignService>();
+// Ký hợp đồng mua bán hạng mục thanh lý V2 (Seller – Chủ kho thắng); khi chưa cấu hình DocuSign thì luồng thanh lý không bị chặn.
+builder.Services.AddScoped<Retrack.API.Services.ESign.ILiquidationEsignService, Retrack.API.Services.ESign.LiquidationEsignService>();
 builder.Services.AddScoped<Retrack.API.Repositories.Interfaces.INotificationRepository, Retrack.API.Repositories.NotificationRepository>();
 builder.Services.AddScoped<Retrack.API.Services.Interfaces.INotificationService, Retrack.API.Services.Shared.NotificationService>();
 

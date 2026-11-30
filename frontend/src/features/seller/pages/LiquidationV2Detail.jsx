@@ -10,6 +10,7 @@ import { sellerApi } from '../api';
 import { formatCurrency } from '@/lib/utils';
 import { Badge, Notice, Section, Tile, PHASE_TONE, useCountdown, formatRemaining } from '@/components/liquidation/LiquidationUI';
 import { LIQUIDATION_PHASE_LABEL } from '../liquidationLabels';
+import { LiquidationEsignPanel, LiquidationEsignSignButton, useLiquidationEsign, useLiquidationEsignReturn } from '@/features/esign/LiquidationEsign';
 
 const UNIT = { kg: 'kg', cai: 'cái', bo: 'bộ' };
 const qty = (v, u) => `${Number(v).toLocaleString('vi-VN', { maximumFractionDigits: 3 })} ${UNIT[u] ?? u}`;
@@ -29,6 +30,8 @@ export default function SellerLiquidationV2Detail() {
     onSuccess: () => { toast.success('Đã hủy phiên.'); client.invalidateQueries({ queryKey: ['seller-liquidations-v2'] }); },
     onError: (e) => toast.error(e?.response?.data?.message || 'Không hủy được phiên.') });
   const d = query.data, c = d?.campaign;
+  // DocuSign đưa Seller quay lại trang phiên sau khi ký: đọc lại trạng thái ký rồi tải lại thỏa thuận.
+  useLiquidationEsignReturn(() => client.invalidateQueries({ queryKey: ['seller-liquidations-v2'] }));
   const remaining = useCountdown(c?.phase === 'BIDDING' ? c.biddingEnd : null, c?.serverTime, query.dataUpdatedAt);
 
   if (query.isLoading) return <p role="status" className="p-8">Đang tải phiên…</p>;
@@ -103,13 +106,24 @@ function AgreementCard({ a }) {
     onSuccess: () => { toast.success('Đã ghi nhận.'); setAbandon(false); setReason(''); client.invalidateQueries({ queryKey: ['seller-liquidations-v2'] }); },
     onError: (e) => toast.error(e?.response?.data?.message || 'Không thực hiện được.') });
   const busy = action.isPending;
+  // Ký DocuSign: chỉ hỏi trạng thái khi máy chủ báo thỏa thuận cần ký hoặc đã có hợp đồng ký điện tử.
+  const withEsign = a.esignRequired || !!a.esignStatus;
+  const esign = useLiquidationEsign(a.id, undefined, { enabled: withEsign });
+  const onEsignChanged = () => client.invalidateQueries({ queryKey: ['seller-liquidations-v2'] });
   return <article className="rounded-2xl border border-d-border-subtle bg-white p-4">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div><h3 className="font-bold">{a.depotName}</h3><p className="text-xs text-d-on-surface-variant">Người mua: {a.buyerName ?? '—'}{a.buyerPhone ? ` · ${a.buyerPhone}` : ''}</p></div>
-      <Badge tone={a.stage === 'COMPLETED' ? 'primary' : a.stage === 'CANCELLED' ? 'red' : a.stage === 'DISPUTED' ? 'amber' : 'blue'}>{STAGE[a.stage] ?? a.stage}</Badge>
+      <Badge tone={a.stage === 'COMPLETED' ? 'primary' : a.stage === 'CANCELLED' ? 'red' : a.stage === 'DISPUTED' ? 'amber' : 'blue'}>{a.esignRequired ? 'Chờ hai bên ký hợp đồng' : STAGE[a.stage] ?? a.stage}</Badge>
     </div>
     <div className="mt-3"><LiquidationHandoverTable agreement={a} /></div>
     {a.nextAction === 'DECIDE_QUANTITY' && <QuantityDecision agreement={a} mutation={action} />}
+    {withEsign && <div className="mt-3 space-y-3">
+      <LiquidationEsignPanel agreementId={a.id} status={esign.data} onChanged={onEsignChanged} />
+      {a.esignRequired && <p className="text-sm text-d-on-surface-variant">{a.nextAction === 'SIGN_CONTRACT' ? 'Hai bên ký hợp đồng mua bán qua DocuSign trước khi kho thanh toán.' : 'Bạn đã ký hợp đồng. Chờ chủ kho ký để kho thanh toán.'}</p>}
+      {a.nextAction === 'SIGN_CONTRACT' && (esign.isError
+        ? <p role="alert" className="text-sm font-semibold text-d-error">Không tải được trạng thái ký hợp đồng. Hãy tải lại trang.</p>
+        : <LiquidationEsignSignButton agreementId={a.id} status={esign.data} />)}
+    </div>}
     {a.paymentReference && <p className="mt-1 text-xs text-d-on-surface-variant">Kho báo thanh toán lúc {local(a.paymentReportedAt)}: {a.paymentReference}</p>}
     {a.abandonReportedAt && <Notice tone="amber" icon={AlertTriangle}>{a.abandonReporterRole === 'SELLER' ? 'Bạn' : 'Kho'} báo bỏ mua: {a.abandonReason}</Notice>}
     {a.resolution && <Notice tone={a.resolution === 'CANCELLED' ? 'red' : 'primary'} icon={Info}>Admin: {a.resolution === 'CANCELLED' ? 'đã hủy thỏa thuận' : 'tiếp tục thực hiện'} — {a.resolutionNote}</Notice>}

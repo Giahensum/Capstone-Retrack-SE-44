@@ -146,6 +146,8 @@ Sau khi chuyển:
 
 Tính năng: hợp đồng hợp tác Nhà máy – Vựa (sau khi Nhà máy đề nghị, trạng thái `PENDING_DEPOT`) được hai bên ký ngay trong hệ thống qua DocuSign sandbox; ký đủ thì hợp đồng `ACTIVE`. Chỉ để minh hoạ đồ án, không có giá trị pháp lý. Nút "Ký chấp thuận" cũ của chủ vựa vẫn dùng được.
 
+Thanh lý nhiều hạng mục (V2): khi DocuSign đã cấu hình, mỗi thỏa thuận (Seller – kho thắng) phải được hai bên ký hợp đồng mua bán qua DocuSign **sau khi chốt số cân/kiểm đếm** (phiên cũ tính theo lượng đăng thì ký ngay sau khi đóng phiên) và **trước khi kho báo thanh toán**; máy chủ từ chối `REPORT_PAYMENT` cho tới khi envelope `COMPLETED`. API `api/liquidations/v2/esign/{agreementId}` (Chủ kho gửi kèm `depotId`). Không cấu hình DocuSign thì luồng thanh lý giữ nguyên, không bị chặn. Các cột `esign_*`, `seller_signed_at`, `buyer_signed_at` của `liquidation_agreements` đã có trong `db/bootstrap/retrack-system.sql` (khối `RETRACK_LIQUIDATION_DEPOSIT_V1`/`RETRACK_LIQUIDATION_ESIGN_V1`), không cần SQL mới. PDF hợp đồng (cả hai loại) do máy chủ dựng với phông Noto Serif nhúng (`Assets/Fonts`, giấy phép OFL) để không lỗi tiếng Việt.
+
 **Thứ tự bắt buộc: chạy SQL thêm cột TRƯỚC khi deploy bản mã mới** (mã mới đọc 5 cột mới của bảng `factory_depot_partnerships`, thiếu cột là mọi truy vấn bảng này lỗi). Trên VPS:
 ```bash
 cd /opt/retrack && docker compose --env-file .env.production -f docker-compose.prod.yml exec -T db psql -U retrack -d retrack -v ON_ERROR_STOP=1 -c "ALTER TABLE factory_depot_partnerships ADD COLUMN IF NOT EXISTS esign_envelope_id VARCHAR(64), ADD COLUMN IF NOT EXISTS esign_status VARCHAR(30), ADD COLUMN IF NOT EXISTS esign_terms_hash VARCHAR(64), ADD COLUMN IF NOT EXISTS esign_sent_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS esign_completed_at TIMESTAMPTZ;"
@@ -170,7 +172,7 @@ Mã hoá khóa RSA thành một dòng (PowerShell trên máy bạn), rồi dán 
 ```
 Ứng dụng DocuSign phải được cấp quyền (consent) một lần cho tài khoản (đường dẫn `https://account-d.docusign.com/oauth/auth?response_type=code&scope=signature%20impersonation&client_id=<Integration Key>&redirect_uri=<Redirect URI đã khai trong app>`).
 
-`FRONTEND_URL` phải là địa chỉ frontend thật đang dùng (DocuSign đưa người ký quay về đó sau khi ký): nhà máy về `<FRONTEND_URL>/factory/`, chủ vựa về `<FRONTEND_URL>/depot/partners`.
+`FRONTEND_URL` phải là địa chỉ frontend thật đang dùng (DocuSign đưa người ký quay về đó sau khi ký): nhà máy về `<FRONTEND_URL>/factory/`, chủ vựa về `<FRONTEND_URL>/depot/partners`; hợp đồng thanh lý: Seller về `<FRONTEND_URL>/seller/liquidations/v2/<lotId>`, chủ kho về `<FRONTEND_URL>/depot/liquidations?view=PURCHASES&campaignId=<lotId>`.
 
 Áp dụng cấu hình mới (tạo lại container API với biến mới):
 ```bash

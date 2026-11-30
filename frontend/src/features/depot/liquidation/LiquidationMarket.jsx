@@ -1,4 +1,6 @@
 import { useSearchParams } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
+import { useLiquidationEsignReturn } from '@/features/esign/LiquidationEsign';
 import { Page } from '@/features/depot/components/DepotUI';
 import { useLiquidationScope } from './liquidationApi';
 import LiquidationV2List from './v2/LiquidationV2List';
@@ -13,6 +15,9 @@ const views = {
 
 export default function LiquidationMarket() {
   const { depotId } = useLiquidationScope();
+  const client = useQueryClient();
+  // DocuSign đưa người ký quay lại trang này (view=PURCHASES&campaignId=...): đọc lại trạng thái ký rồi tải lại thỏa thuận.
+  useLiquidationEsignReturn(() => client.invalidateQueries({ queryKey: ['liquidation-v2'] }), depotId ?? null);
   const [params, setParams] = useSearchParams();
   const requestedView = params.get('view');
   const view = Object.hasOwn(views, requestedView) ? requestedView : 'OPEN';
