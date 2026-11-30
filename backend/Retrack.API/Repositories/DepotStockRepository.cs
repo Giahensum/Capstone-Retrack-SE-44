@@ -148,9 +148,15 @@ public sealed partial class DepotStockRepository(AppDbContext db) : IDepotStockR
         .Select(x => new BatchCostSourceDto(x.SourceType, x.SourceLabel, x.Quantity, x.UnitCost,
             db.DepotCostReconciliations.Where(r => r.BatchSourceId == x.Id).OrderByDescending(r => r.SequenceNo).Select(r => r.UnitCost).FirstOrDefault(),
             db.DepotCostReconciliations.Any(r => r.BatchSourceId == x.Id))), query);
-    public Task<List<BatchExpenseDto>> BatchExpensesAsync(Guid batchId, DepotQuery? query = null) => ReadRowsAsync(db.DepotBatchExpenses.AsNoTracking()
-        .Where(x => x.BatchId == batchId).OrderBy(x => x.CreatedAt).ThenBy(x => x.Id)
-        .Select(x => new BatchExpenseDto(x.Id, x.Description, x.Amount, x.CreatedAt)), query);
+    public Task<List<BatchExpenseDto>> BatchExpensesAsync(Guid batchId, DepotQuery? query = null) => ReadRowsAsync(
+        db.Database.SqlQuery<BatchExpenseDto>($"""
+            SELECT id AS "Id", description AS "Description", amount AS "Amount", created_at AS "CreatedAt"
+            FROM depot_batch_expenses WHERE batch_id={batchId}
+            UNION ALL
+            SELECT id AS "Id", 'Cước thuê ngoài — ' || COALESCE(provider_order_id,id::text) AS "Description",
+                   amount AS "Amount", updated_at AS "CreatedAt"
+            FROM external_shipments WHERE batch_id={batchId} AND status='COMPLETED'
+            """).OrderBy(x => x.CreatedAt).ThenBy(x => x.Id), query);
 
     // Tính trên toàn lô, độc lập với trang nguồn và trang chi phí đang xem.
     public Task<BatchCostTotals> BatchCostTotalsAsync(Guid batchId) => db.Database.SqlQuery<BatchCostTotals>($"""
@@ -166,7 +172,8 @@ public sealed partial class DepotStockRepository(AppDbContext db) : IDepotStockR
             WHERE s.batch_id = {batchId}
         ), expenses AS (
             SELECT COUNT(*)::int AS count, COALESCE(SUM(amount), 0) AS amount
-            FROM depot_batch_expenses WHERE batch_id = {batchId}
+            FROM (SELECT amount FROM depot_batch_expenses WHERE batch_id = {batchId}
+                  UNION ALL SELECT amount FROM external_shipments WHERE batch_id = {batchId} AND status = 'COMPLETED') recorded_expenses
         )
         SELECT COUNT(*)::int AS "SourceCount", COALESCE(SUM(quantity), 0) AS "Quantity",
                (COUNT(*) FILTER (WHERE unit_cost IS NULL))::int AS "MissingOriginal",
@@ -179,6 +186,18 @@ public sealed partial class DepotStockRepository(AppDbContext db) : IDepotStockR
         FROM sources
         """).SingleAsync();
 
+    public async Task<BatchFreightDto> FreightAsync(Guid batchId)
+    {
+        var batch = await db.InventoryBatches.AsNoTracking().SingleAsync(x => x.Id == batchId);
+        var estimated = await db.ShippingQuotes.AsNoTracking().Where(x => x.Id == batch.ShippingQuoteId).Select(x => (decimal?)x.EstimatedCost).SingleOrDefaultAsync();
+        var internalId = FreightIdentity.InternalExpense(batchId);
+        var recorded = await db.DepotBatchExpenses.AsNoTracking().Where(x => x.BatchId == batchId && x.Id == internalId).Select(x => (decimal?)x.Amount).SingleOrDefaultAsync();
+        var external = await db.ExternalShipments.AsNoTracking().Where(x => x.BatchId == batchId && x.Status == "COMPLETED").Select(x => (decimal?)x.Amount).SumAsync();
+        var hasExternal = await db.ExternalShipments.AnyAsync(x => x.BatchId == batchId && x.Status == "COMPLETED");
+        return new(batch.ShippingMethod, estimated, batch.ShippingMethod == "EXTERNAL" ? external ?? 0 : recorded ?? 0,
+            batch.ShippingMethod == "EXTERNAL" ? !hasExternal : estimated.HasValue && !recorded.HasValue, recorded.HasValue,
+            batch.ShippingMethod == "INTERNAL" && batch.Status is not ("DRAFT" or "LISTED" or "MARKETPLACE" or "PENDING_APPROVAL" or "PENDING_FACTORY" or "TRANSPORT_READY" or "ACCEPTED" or "READY_FOR_PICKUP" or "CANCELLED"));
+    }
     private static Task<List<T>> ReadRowsAsync<T>(IQueryable<T> source, DepotQuery? query)
     {
         if (query is null) return source.ToListAsync();

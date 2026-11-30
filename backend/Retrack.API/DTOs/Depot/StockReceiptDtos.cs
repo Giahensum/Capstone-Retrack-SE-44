@@ -68,14 +68,16 @@ public record ReuseSaleDto(Guid Id, Guid LineId, string Name, decimal Quantity, 
     decimal? CostOfGoods, decimal? PretaxDifference, string Note, DateTime CreatedAt, decimal? AdjustedCostOfGoods = null, bool HasReconciliation = false);
 public record BatchCostSourceDto(string SourceType, string SourceLabel, decimal Quantity, decimal? UnitCost,
     decimal? EffectiveUnitCost = null, bool HasReconciliation = false);
-public record CreateBatchExpenseDto(Guid OperationId, [Required, StringLength(255)] string Description, decimal Amount);
+public record CreateBatchExpenseDto(Guid OperationId, [Required, StringLength(255)] string Description, decimal Amount, string Source = "OTHER");
 public record BatchExpenseDto(Guid Id, string Description, decimal Amount, DateTime CreatedAt);
 public record BatchCostDto(List<BatchCostSourceDto> Sources, List<BatchExpenseDto> Expenses, bool HasCompleteCost,
     decimal? CostOfGoods, decimal SellingCosts, decimal? Revenue,
     decimal? PretaxDifference, bool IsSettled, string Note, bool NeedsCostReconciliation = false, decimal? AdjustedCostOfGoods = null,
     int SourceCount = 0, int ExpenseCount = 0, bool HasReconciliation = false,
-    decimal? OutputVat = null, decimal? SettlementAmount = null);
+    decimal? OutputVat = null, decimal? SettlementAmount = null, BatchFreightDto? Freight = null);
 
 public record CreateStockAdjustmentDto(Guid OperationId, Guid LineId, string Kind, decimal Amount, string Reason);
 public record StockAdjustmentDto(Guid Id, Guid LineId, string LineName, string Kind, decimal Amount, string Reason, Guid CreatedBy, DateTime CreatedAt);
 public record StockLineCostBalanceDto(Guid LineId, string Name, decimal Quantity, decimal? OriginalCost, decimal? EffectiveCost);
+
+public record BatchFreightDto(string Method, decimal? EstimatedCost, decimal RecordedCost, bool IsPending, bool InternalConfirmed, bool CanConfirm);
