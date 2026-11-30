@@ -1509,19 +1509,19 @@ export default function SellerAiScanner() {
                   </div>
                 </div>
 
-                {/* Top 5 Selector Section */}
+                {/* Top 3 Selector Section */}
                 <div className="space-y-3">
                   <div>
                     <h4 className="font-bold text-d-on-surface text-base flex items-center gap-1.5">
                       <Layers size={16} className="text-d-primary" />
-                      <span>Chọn loại phế liệu để tạo đơn (Top 5 AI nhận diện):</span>
+                      <span>Chọn loại phế liệu để tạo đơn (Top 3 AI nhận diện):</span>
                     </h4>
                     <p className="text-xs text-d-on-surface-variant mt-0.5">
-                      Hệ thống tự động ưu tiên Top 1 có độ khớp cao nhất. Bạn có thể bấm chọn bất kỳ loại nào trong 5 gợi ý bên dưới để tạo đơn thu gom:
+                      Hệ thống tự động ưu tiên Top 1 có độ khớp cao nhất. Bạn có thể bấm chọn bất kỳ loại nào trong 3 gợi ý bên dưới để tạo đơn thu gom:
                     </p>
                   </div>
 
-                  {/* Cards List for Top 5 */}
+                  {/* Cards List for Top 3 */}
                   <div className="space-y-2">
                     {predictions.map((pred, idx) => {
                       const isSelected = selectedPredictionIndex === idx;

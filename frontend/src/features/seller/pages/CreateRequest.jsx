@@ -98,7 +98,9 @@ export default function CreateRequest() {
       const normalized = normalizeAiPredictions(ai);
       const enrichedAi = {
         ...ai,
-        top_predictions: (ai.top_predictions && ai.top_predictions.length > 0) ? ai.top_predictions : normalized,
+        top_predictions: (ai.top_predictions && ai.top_predictions.length > 0)
+          ? ai.top_predictions.slice(0, 3)
+          : normalized,
       };
       const cleanDescription = enrichedAi.suggested_description || buildLogicalOrderDescription({
         mode: enrichedAi.scan_mode || 'single',
@@ -155,7 +157,7 @@ export default function CreateRequest() {
     }
   }, [location.state]);
 
-  // ── Switch prediction among top 5 ──
+  // ── Switch prediction among top 3 ──
   const handleSwitchAiPrediction = (pred) => {
     if (!detectedAiData) return;
     const meta = CLASS_METADATA_MAP[pred.class_key] || {};
@@ -658,15 +660,15 @@ export default function CreateRequest() {
                 </button>
               </div>
 
-              {/* Selector for other predictions in Top 5 */}
+              {/* Selector for other predictions in Top 3 */}
               {detectedAiData.top_predictions && detectedAiData.top_predictions.length > 1 && (
                 <div className="pt-2.5 border-t border-emerald-500/20 space-y-1.5">
                   <div className="flex items-center gap-1.5 text-[11px] font-semibold text-d-on-surface">
                     <Layers size={13} className="text-emerald-600" />
-                    <span>Hoặc chọn nhanh loại khác từ Top 5 AI nhận diện:</span>
+                    <span>Hoặc chọn nhanh loại khác từ Top 3 AI nhận diện:</span>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
-                    {detectedAiData.top_predictions.map((pred, pIdx) => {
+                    {detectedAiData.top_predictions.slice(0, 3).map((pred, pIdx) => {
                       const isCurrent = (detectedAiData.primary_class === pred.class_key) || (detectedAiData.name_vi === pred.name_vi);
                       return (
                         <button
