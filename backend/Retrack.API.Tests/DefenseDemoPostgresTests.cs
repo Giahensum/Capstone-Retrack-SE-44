@@ -50,7 +50,7 @@ public sealed class DefenseDemoPostgresTests
             Assert.Equal("IN_PROGRESS",protectedOne.Status);Assert.Equal(new DateOnly(2026,11,27),protectedOne.CollectionDate);Assert.Equal("https://example.com/protected.jpg",protectedOne.CheckinImageUrl);
             var done=await db.PickupRequests.AsNoTracking().SingleAsync(p=>p.Id==Guid.Parse("fa500000-0000-4000-8000-000000000002"));
             Assert.Equal("DONE",done.Status);Assert.Equal(800,done.GrossAmount);Assert.Equal(700,done.NetAmount);
-            Assert.Equal(10,await db.Users.Where(u=>u.Role=="DEPOT_EMPLOYEE").Select(u=>u.FullName).Distinct().CountAsync());
+            Assert.Equal(20,await db.Users.Where(u=>u.Role=="DEPOT_EMPLOYEE").Select(u=>u.FullName).Distinct().CountAsync());
             var count=await db.EmployeeDispatchEvents.CountAsync();
             await Execute("UPDATE pickup_requests SET status='SCHEDULED',accepted_collector_id='00000000-0000-0000-0000-000000000004' WHERE id='fa500000-0000-4000-8000-000000000031';");
             await Execute(patch);

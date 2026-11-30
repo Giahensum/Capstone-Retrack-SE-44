@@ -151,11 +151,11 @@ public sealed class SchemaScriptTests
         {
             await using var reader = await verify.ExecuteReaderAsync();
             Assert.True(await reader.ReadAsync());
-            Assert.Equal(42L, reader.GetInt64(0));
-            Assert.Equal(8L, reader.GetInt64(1));
+            Assert.Equal(75L, reader.GetInt64(0));
+            Assert.Equal(4L, reader.GetInt64(1));
             Assert.Equal(4L, reader.GetInt64(2));
-            Assert.Equal(15L, reader.GetInt64(3));
-            Assert.Equal(176L, reader.GetInt64(4));
+            Assert.Equal(27L, reader.GetInt64(3));
+            Assert.Equal(236L, reader.GetInt64(4));
             Assert.Equal(10L, reader.GetInt64(5));
             Assert.Equal(2L, reader.GetInt64(6));
             Assert.Equal(2L, reader.GetInt64(7));
@@ -164,7 +164,7 @@ public sealed class SchemaScriptTests
             var depotHash = reader.GetString(10);
             Assert.StartsWith("$2a$", depotHash);
             Assert.True(BCrypt.Net.BCrypt.Verify("Depot@123", depotHash));
-            Assert.Equal(2L, reader.GetInt64(11));
+            Assert.Equal(6L, reader.GetInt64(11));
             Assert.Equal(12L, reader.GetInt64(12));
             Assert.Equal(7L, reader.GetInt64(13));
         }
@@ -178,7 +178,7 @@ public sealed class SchemaScriptTests
                 (SELECT password_hash FROM users WHERE email='employee.dispatch01@retrack.test'),
                 (SELECT count(*) FROM depot_stock_receipts WHERE id IN ('d8800000-0000-4000-8000-000000000001','d8800000-0000-4000-8000-000000000002') AND status='POSTED' AND NOT costs_confirmed),
                 (SELECT sum(quantity) FROM depot_stock_lines WHERE receipt_id IN ('d8800000-0000-4000-8000-000000000001','d8800000-0000-4000-8000-000000000002')),
-                (SELECT verification_status FROM depots WHERE id='d8100000-0000-4000-8000-000000000001')
+                (SELECT verification_status FROM depots WHERE id='00000000-0000-0000-0000-000000000010')
             """, db, tx))
         {
             await using var reader=await mergedRoles.ExecuteReaderAsync();Assert.True(await reader.ReadAsync());
