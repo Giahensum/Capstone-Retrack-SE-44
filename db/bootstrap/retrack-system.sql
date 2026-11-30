@@ -1563,6 +1563,57 @@ ALTER TABLE depot_stock_lines ADD COLUMN IF NOT EXISTS agreement_item_id UUID RE
 CREATE INDEX IF NOT EXISTS ix_depot_stock_lines_agreement_item ON depot_stock_lines(agreement_item_id) WHERE agreement_item_id IS NOT NULL;
 -- RETRACK_HANDOVER_QUANTITY_V1_END
 
+-- RETRACK_SUBSCRIPTION_AUTO_REFUND_V1_BEGIN
+-- Hoàn tiền GÓI Depot tự động qua chi hộ (payOS hoặc mô phỏng) sau khi Admin duyệt. CHỈ tiền gói; không thu chi tiền hàng qua sàn.
+-- Chạy lại nhiều lần an toàn; không sửa dữ liệu cũ: yêu cầu hoàn đã có giữ payout_status NULL (chuyển tay như trước).
+-- Tài khoản nhận tiền: cột ngân hàng của users (chủ kho nhập, mọi thay đổi chờ Admin duyệt, không có thời gian chờ).
+ALTER TABLE users ADD COLUMN IF NOT EXISTS bank_name VARCHAR(255);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS bank_account_number VARCHAR(100);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS bank_account_name VARCHAR(255);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS bank_bin VARCHAR(6);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS bank_status VARCHAR(30);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS bank_verified_at TIMESTAMPTZ;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS bank_changed_at TIMESTAMPTZ;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS bank_reject_reason TEXT;
+ALTER TABLE users DROP CONSTRAINT IF EXISTS ck_users_bank_status;
+ALTER TABLE users ADD CONSTRAINT ck_users_bank_status CHECK (bank_status IS NULL OR bank_status IN ('PENDING_VERIFICATION', 'VERIFIED', 'REJECTED'));
+
+-- Lệnh chuyển tiền tự động gắn trên chính yêu cầu hoàn gói (một yêu cầu tối đa một lệnh; thử lại sau lỗi rõ ràng dùng khóa code-N).
+ALTER TABLE depot_subscription_refunds ADD COLUMN IF NOT EXISTS payout_code VARCHAR(40);
+ALTER TABLE depot_subscription_refunds ADD COLUMN IF NOT EXISTS payout_provider VARCHAR(20);
+ALTER TABLE depot_subscription_refunds ADD COLUMN IF NOT EXISTS payout_provider_ref VARCHAR(100);
+ALTER TABLE depot_subscription_refunds ADD COLUMN IF NOT EXISTS payout_status VARCHAR(20);
+ALTER TABLE depot_subscription_refunds ADD COLUMN IF NOT EXISTS payout_attempt INT NOT NULL DEFAULT 1;
+ALTER TABLE depot_subscription_refunds ADD COLUMN IF NOT EXISTS payout_last_attempt_at TIMESTAMPTZ;
+ALTER TABLE depot_subscription_refunds ADD COLUMN IF NOT EXISTS payout_fail_reason TEXT;
+ALTER TABLE depot_subscription_refunds ADD COLUMN IF NOT EXISTS payout_gateway_status VARCHAR(40);
+ALTER TABLE depot_subscription_refunds ADD COLUMN IF NOT EXISTS payout_bank_snapshot JSONB;
+ALTER TABLE depot_subscription_refunds ADD COLUMN IF NOT EXISTS payout_requested_by UUID REFERENCES users(id) ON DELETE RESTRICT;
+ALTER TABLE depot_subscription_refunds ADD COLUMN IF NOT EXISTS payout_requested_at TIMESTAMPTZ;
+ALTER TABLE depot_subscription_refunds ADD COLUMN IF NOT EXISTS payout_paid_at TIMESTAMPTZ;
+ALTER TABLE depot_subscription_refunds ADD COLUMN IF NOT EXISTS payout_version INT NOT NULL DEFAULT 0;
+ALTER TABLE depot_subscription_refunds DROP CONSTRAINT IF EXISTS ck_subscription_refund_payout;
+-- PENDING/PROCESSING/FAILED/UNKNOWN chỉ khi yêu cầu còn APPROVED; PAID (tự động) và MANUAL (Admin chuyển tay thay lệnh) đi cùng REFUNDED.
+ALTER TABLE depot_subscription_refunds ADD CONSTRAINT ck_subscription_refund_payout CHECK (
+  (payout_status IS NULL AND payout_code IS NULL)
+  OR (payout_status IN ('PENDING', 'PROCESSING', 'FAILED', 'UNKNOWN') AND status = 'APPROVED' AND payout_code IS NOT NULL AND payout_provider IS NOT NULL)
+  OR (payout_status IN ('PAID', 'MANUAL') AND status = 'REFUNDED' AND payout_code IS NOT NULL));
+ALTER TABLE depot_subscription_refunds DROP CONSTRAINT IF EXISTS ck_subscription_refund_payout_provider;
+ALTER TABLE depot_subscription_refunds ADD CONSTRAINT ck_subscription_refund_payout_provider CHECK (payout_provider IS NULL OR payout_provider IN ('SIMULATED', 'PAYOS'));
+ALTER TABLE depot_subscription_refunds DROP CONSTRAINT IF EXISTS ck_subscription_refund_payout_attempt;
+ALTER TABLE depot_subscription_refunds ADD CONSTRAINT ck_subscription_refund_payout_attempt CHECK (payout_attempt >= 1 AND payout_version >= 0);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_subscription_refund_payout_code ON depot_subscription_refunds(payout_code) WHERE payout_code IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS ux_subscription_refund_payout_ref ON depot_subscription_refunds(payout_provider_ref) WHERE payout_provider_ref IS NOT NULL AND payout_provider_ref <> '';
+CREATE INDEX IF NOT EXISTS ix_subscription_refund_payout_due ON depot_subscription_refunds(payout_last_attempt_at, id) WHERE payout_status IN ('PROCESSING', 'UNKNOWN');
+
+-- Cấu hình mặc định (không ghi đè giá trị Admin đã đặt): mô phỏng, tắt chuyển thử.
+INSERT INTO system_configs (config_key, config_value, description) VALUES
+    ('payout.provider', 'SIMULATED', 'Nhà cung cấp chi hộ hoàn tiền gói: SIMULATED hoặc PAYOS'),
+    ('payout.test_enabled', 'false', 'Cho phép Admin chuyển thử số nhỏ qua kênh chi'),
+    ('payout.test_max_amount', '10000', 'Số tiền tối đa mỗi lần chuyển thử (VND)')
+ON CONFLICT (config_key) DO NOTHING;
+-- RETRACK_SUBSCRIPTION_AUTO_REFUND_V1_END
+
 -- RETRACK_SCHEMA_END
 
 -- RETRACK_SEED_BEGIN

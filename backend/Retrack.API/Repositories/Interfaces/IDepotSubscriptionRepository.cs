@@ -28,7 +28,7 @@ public interface IDepotSubscriptionRepository
     Task<DepotSubscriptionRefund?> RefundAsync(Guid id);
     Task<List<DepotSubscriptionRefund>> OrderRefundsAsync(Guid orderId);
     Task<DateTime?> PreviousPaidEndAsync(Guid depotId, Guid excludeOrderId);
-    Task<PagedResult<SubscriptionRefundDto>> RefundsAsync(Guid? depotId, int page, int pageSize, string? status, Guid? refundId = null);
+    Task<PagedResult<SubscriptionRefundDto>> RefundsAsync(Guid? depotId, int page, int pageSize, string? status, Guid? refundId = null, bool admin = false);
     Task<bool> TrialUsedByTaxCodeAsync(Guid depotId, string taxCode);
     void Add(DepotSubscriptionRefund refund);
     void Notify(Guid depotId, Guid ownerId, string title, string message);

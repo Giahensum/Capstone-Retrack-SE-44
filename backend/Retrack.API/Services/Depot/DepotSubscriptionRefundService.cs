@@ -41,7 +41,7 @@ public sealed partial class DepotSubscriptionService
             if (existing.OrderId != dto.OrderId || existing.RequestedBy != userId || existing.Kind != dto.Kind || existing.RequestedAmount != dto.Amount)
                 throw new DepotConflictException("Mã thao tác đã dùng cho yêu cầu hoàn tiền khác.");
             await tx.CommitAsync();
-            return await RefundDtoAsync(existing.Id, existing.DepotId);
+            return await RefundDtoAsync(existing.Id, existing.DepotId, isAdmin);
         }
         var order = (await repository.OrderAsync(dto.OrderId))!;
         var refunds = await repository.OrderRefundsAsync(order.Id);
@@ -57,7 +57,7 @@ public sealed partial class DepotSubscriptionService
         repository.Audit(userId, "SUBSCRIPTION_REFUND_REQUESTED", refund.Id,
             JsonSerializer.Serialize(new { order.Id, order.OrderCode, refund.Kind, refund.RequestedAmount, refund.Reason, refund.EvidenceUrl, refund.EvidenceReference }));
         await repository.SaveAsync(); await tx.CommitAsync();
-        return await RefundDtoAsync(refund.Id, refund.DepotId);
+        return await RefundDtoAsync(refund.Id, refund.DepotId, isAdmin);
     }
 
     public async Task<PagedResult<SubscriptionRefundDto>> RefundsAsync(Guid userId, Guid? depotId, int page, int pageSize, string? status = null)
@@ -65,7 +65,15 @@ public sealed partial class DepotSubscriptionService
         if (page < 1 || pageSize is < 1 or > 100 || (long)(page - 1) * pageSize > int.MaxValue || status is not (null or "" or "REQUESTED" or "APPROVED" or "REJECTED" or "REFUNDED"))
             throw new ArgumentException("Phân trang hoặc trạng thái hoàn tiền không hợp lệ.");
         if (depotId.HasValue) await OwnerAsync(userId, depotId.Value); else await AdminAsync(userId);
-        return await repository.RefundsAsync(depotId, page, pageSize, status);
+        // Chủ kho chỉ thấy trạng thái tiền; chi tiết lệnh chuyển (mã, khóa, lỗi nội bộ, tài khoản) chỉ trả cho Admin.
+        return await repository.RefundsAsync(depotId, page, pageSize, status, admin: !depotId.HasValue);
+    }
+
+    public async Task<SubscriptionRefundDto> AdminRefundAsync(Guid adminId, Guid refundId)
+    {
+        await AdminAsync(adminId);
+        var found = await repository.RefundAsync(refundId) ?? throw new KeyNotFoundException("Không tìm thấy yêu cầu hoàn tiền.");
+        return await RefundDtoAsync(found.Id, found.DepotId, true);
     }
 
     public async Task<SubscriptionRefundDto> DecideRefundAsync(Guid adminId, Guid refundId, SubscriptionRefundDecisionDto dto)
@@ -81,7 +89,7 @@ public sealed partial class DepotSubscriptionService
         if (refund.Status != "REQUESTED")
         {
             // Gửi lại đúng quyết định đã ghi: trả kết quả cũ, không đổi gì.
-            if (refund.Status == target || refund.Status == "REFUNDED" && target == "APPROVED") { await tx.CommitAsync(); return await RefundDtoAsync(refund.Id, refund.DepotId); }
+            if (refund.Status == target || refund.Status == "REFUNDED" && target == "APPROVED") { await tx.CommitAsync(); return await RefundDtoAsync(refund.Id, refund.DepotId, true); }
             throw new DepotConflictException("Yêu cầu hoàn tiền đã được xử lý.");
         }
         var order = (await repository.OrderAsync(refund.OrderId))!;
@@ -121,7 +129,7 @@ public sealed partial class DepotSubscriptionService
         repository.Audit(adminId, "SUBSCRIPTION_REFUND_" + refund.Status, refund.Id,
             JsonSerializer.Serialize(new { refund.OrderId, refund.Kind, refund.ApprovedAmount, Note = note, refund.PeriodRevoked }));
         await repository.SaveAsync(); await tx.CommitAsync();
-        return await RefundDtoAsync(refund.Id, refund.DepotId);
+        return await RefundDtoAsync(refund.Id, refund.DepotId, true);
     }
 
     public async Task<SubscriptionRefundDto> MarkRefundTransferredAsync(Guid adminId, Guid refundId, SubscriptionRefundTransferDto dto)
@@ -138,17 +146,25 @@ public sealed partial class DepotSubscriptionService
         var refund = (await repository.RefundAsync(refundId))!;
         if (refund.Status == "REFUNDED")
         {
-            if (refund.RefundReference == reference) { await tx.CommitAsync(); return await RefundDtoAsync(refund.Id, refund.DepotId); }
+            if (refund.RefundReference == reference) { await tx.CommitAsync(); return await RefundDtoAsync(refund.Id, refund.DepotId, true); }
             throw new DepotConflictException("Đã ghi nhận chuyển tiền hoàn với mã khác; không sửa ngầm.");
         }
         if (refund.Status != "APPROVED") throw new DepotConflictException("Chỉ ghi nhận chuyển tiền cho yêu cầu đã được duyệt.");
+        // Lệnh chuyển tự động có thể đang chạy ở nhà cung cấp: chuyển tay thêm dễ chi trùng nên phải đối soát trước hoặc xác nhận rõ.
+        var payoutBefore = refund.PayoutStatus;
+        if (payoutBefore is SubscriptionPayoutStatuses.Processing or SubscriptionPayoutStatuses.Unknown && !dto.Confirm)
+            throw new DepotConflictException("Lệnh chuyển tự động đang chạy hoặc chưa rõ kết quả, tiền có thể đã được chuyển. Hãy Đối soát trước, hoặc xác nhận bạn đã chuyển tay và chấp nhận rủi ro chi trùng.");
+        if (payoutBefore != null) { refund.PayoutStatus = SubscriptionPayoutStatuses.Manual; refund.PayoutVersion++; }
         refund.Status = "REFUNDED"; refund.RefundedBy = adminId; refund.RefundedAt = Now; refund.RefundReference = reference; refund.RefundProofUrl = proof;
         var order = (await repository.OrderAsync(refund.OrderId))!;
         repository.Notify(refund.DepotId, depot.OwnerId, "Đã chuyển tiền hoàn gói",
             $"Đơn gói #{order.OrderCode}: đã chuyển hoàn {refund.ApprovedAmount:N0} đ, mã giao dịch {reference}. Kiểm tra tài khoản và liên hệ Admin nếu chưa nhận được.");
-        repository.Audit(adminId, "SUBSCRIPTION_REFUND_TRANSFERRED", refund.Id, JsonSerializer.Serialize(new { refund.OrderId, refund.ApprovedAmount, reference, proof }));
-        await repository.SaveAsync(); await tx.CommitAsync();
-        return await RefundDtoAsync(refund.Id, refund.DepotId);
+        repository.Audit(adminId, "SUBSCRIPTION_REFUND_TRANSFERRED", refund.Id,
+            JsonSerializer.Serialize(new { refund.OrderId, refund.ApprovedAmount, reference, proof, payoutBefore, refund.PayoutCode, confirmed = dto.Confirm }));
+        try { await repository.SaveAsync(); }
+        catch (Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException) { throw new DepotConflictException("Lệnh chuyển tự động vừa đổi trạng thái. Hãy tải lại rồi thao tác lại."); }
+        await tx.CommitAsync();
+        return await RefundDtoAsync(refund.Id, refund.DepotId, true);
     }
 
     private static void CheckRefundAmount(decimal amount)
@@ -185,6 +201,6 @@ public sealed partial class DepotSubscriptionService
         }
     }
 
-    private async Task<SubscriptionRefundDto> RefundDtoAsync(Guid refundId, Guid depotId) =>
-        (await repository.RefundsAsync(depotId, 1, 1, null, refundId)).Items.Single();
+    private async Task<SubscriptionRefundDto> RefundDtoAsync(Guid refundId, Guid depotId, bool admin) =>
+        (await repository.RefundsAsync(depotId, 1, 1, null, refundId, admin)).Items.Single();
 }
