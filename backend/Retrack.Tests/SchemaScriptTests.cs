@@ -155,8 +155,9 @@ public sealed class SchemaScriptTests
             Assert.Equal(4L, reader.GetInt64(1));
             Assert.Equal(4L, reader.GetInt64(2));
             Assert.Equal(27L, reader.GetInt64(3));
-            Assert.Equal(236L, reader.GetInt64(4));
-            Assert.Equal(10L, reader.GetInt64(5));
+            // Thêm 4 đơn DONE có cân/tiền làm nguồn đánh giá cho hai kho mới.
+            Assert.Equal(240L, reader.GetInt64(4));
+            Assert.Equal(14L, reader.GetInt64(5));
             Assert.Equal(2L, reader.GetInt64(6));
             Assert.Equal(2L, reader.GetInt64(7));
             Assert.Equal(8L, reader.GetInt64(8));
@@ -186,6 +187,31 @@ public sealed class SchemaScriptTests
             Assert.Equal("CANCELLED",reader.GetString(2));Assert.Equal("CANCELLED",reader.GetString(3));
             Assert.Equal("fixture-custom-hash",reader.GetString(4));Assert.Equal(2L,reader.GetInt64(5));
             Assert.Equal(900m,reader.GetDecimal(6));Assert.Equal("APPROVED",reader.GetString(7));
+        }
+
+        await using (var stockDemo = new NpgsqlCommand("""
+            WITH incoming AS (
+                SELECT p.target_depot_id depot_id,i.material_type,sum(i.weight_kg) qty
+                FROM pickup_request_items i JOIN pickup_requests p ON p.id=i.pickup_request_id
+                WHERE p.status='DONE' GROUP BY 1,2
+                UNION ALL
+                SELECT r.depot_id,l.material_type,sum(l.quantity)
+                FROM depot_stock_lines l JOIN depot_stock_receipts r ON r.id=l.receipt_id
+                WHERE r.status='POSTED' AND l.kind='MATERIAL' GROUP BY 1,2
+            ), stock AS (SELECT depot_id,material_type,sum(qty) qty FROM incoming GROUP BY 1,2), allocated AS (
+                SELECT depot_id,material_type,sum(declared_weight_kg) qty FROM inventory_batches
+                WHERE status NOT IN ('CANCELLED','RETURNED') GROUP BY 1,2
+            )
+            SELECT (SELECT count(*) FROM stock s LEFT JOIN allocated a USING(depot_id,material_type) WHERE s.qty-coalesce(a.qty,0)=1000),
+                (SELECT count(*) FROM depot_buying_prices WHERE is_active),
+                (SELECT count(DISTINCT allocated_cost/quantity) FROM depot_stock_lines WHERE receipt_id::text LIKE 'fc300000%' AND material_type='IRON'),
+                (SELECT count(*) FROM depots d WHERE d.rating=(SELECT round(avg(r.rating),2) FROM seller_depot_reviews r WHERE r.depot_id=d.id)),
+                (SELECT count(*) FROM seller_depot_reviews r JOIN pickup_requests p ON p.id=r.pickup_request_id WHERE p.status<>'DONE' OR p.target_depot_id<>r.depot_id)
+            """, db, tx))
+        {
+            await using var reader=await stockDemo.ExecuteReaderAsync();Assert.True(await reader.ReadAsync());
+            Assert.Equal(44L,reader.GetInt64(0)); Assert.Equal(44L,reader.GetInt64(1));
+            Assert.Equal(8L,reader.GetInt64(2)); Assert.Equal(4L,reader.GetInt64(3)); Assert.Equal(0L,reader.GetInt64(4));
         }
 
         await tx.RollbackAsync();

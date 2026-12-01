@@ -39,7 +39,8 @@ public sealed class EmployeeDispatchPostgresTests
             var demoDate=new DateOnly(2026,12,7);var now=PickupSchedule.At(demoDate,7);
             var clock=new DispatchTestClock(now);
             EmployeeDispatchService Dispatch(AppDbContext c)=>new(new Retrack.API.Repositories.EmployeeDispatchRepository(c),new Retrack.API.Repositories.StaffUnitOfWork(c),clock);
-            var fixtureOrders=db.PickupRequests.Where(p=>p.TargetDepotId==depotId || p.TargetDepotId==otherDepotId);
+            // Chỉ xét bộ đơn điều phối; các đơn DONE dùng đánh giá kho được kiểm tra riêng bên dưới.
+            var fixtureOrders=db.PickupRequests.Where(p=>(p.TargetDepotId==depotId || p.TargetDepotId==otherDepotId) && p.CollectionDate==demoDate);
             Assert.Equal(160,await fixtureOrders.CountAsync());
             Assert.Equal(160,await fixtureOrders.Select(p=>new{p.Latitude,p.Longitude}).Distinct().CountAsync());
             Assert.Equal(20,await fixtureOrders.Select(p=>p.SellerId).Distinct().CountAsync());

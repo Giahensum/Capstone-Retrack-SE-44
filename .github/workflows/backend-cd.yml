@@ -15,6 +15,7 @@ on:
       - "backend/**"
       - "deploy/**"
       - "db/bootstrap/retrack-system.sql"
+      - ".github/workflows/backend-ci.yml"
       - ".github/workflows/backend-cd.yml"
   workflow_dispatch:
 
@@ -27,7 +28,12 @@ permissions:
   packages: write
 
 jobs:
+  verify:
+    # Cùng commit với image sắp phát hành; lỗi bất kỳ thì không push image/deploy.
+    uses: ./.github/workflows/backend-ci.yml
+
   build:
+    needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 20
     outputs:
