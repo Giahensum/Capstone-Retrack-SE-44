@@ -227,24 +227,25 @@ builder.Services.AddScoped<Retrack.API.Services.Factory.FactoryNotificationServi
 builder.Services.AddScoped<Retrack.API.Repositories.Interfaces.ISellerNotificationRepository, Retrack.API.Repositories.SellerNotificationRepository>();
 builder.Services.AddScoped<Retrack.API.Services.Seller.SellerNotificationService>();
 
-// Vận chuyển ngoài chỉ Sandbox hoặc Demo theo cấu hình; không tự chuyển chế độ.
+// Vận chuyển ngoài chỉ Ahamove Staging hoặc Demo theo cấu hình; không tự chuyển chế độ.
 builder.Services.AddOptions<Retrack.API.Services.Shipping.ShippingOptions>()
     .Bind(builder.Configuration.GetSection("Shipping"))
-    .Validate(o => o.Mode is "Disabled" or "Demo" or "LalamoveSandbox", "Shipping:Mode không hợp lệ.")
-    .Validate(o => o.InternalFactor is > 0 and <= 1 && o.MaxWeightKg is > 0 and <= 3000, "Hệ số/tải trọng vận chuyển không hợp lệ.")
+    .Validate(o => o.Mode is "Disabled" or "Demo" or "AhamoveSandbox", "Shipping:Mode không hợp lệ.")
+    .Validate(o => o.InternalFactor is > 0 and <= 1 && o.MaxWeightKg is > 0 and <= 5000, "Hệ số/tải trọng vận chuyển không hợp lệ.")
     .ValidateOnStart();
-builder.Services.AddHttpClient<Retrack.API.Services.Shipping.LalamoveSandboxProvider>(c => c.Timeout = TimeSpan.FromSeconds(20))
+builder.Services.AddSingleton<Retrack.API.Services.Shipping.AhamoveTokenCache>();
+builder.Services.AddHttpClient<Retrack.API.Services.Shipping.AhamoveSandboxProvider>(c => c.Timeout = TimeSpan.FromSeconds(20))
     .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false })
     .RemoveAllLoggers();
 builder.Services.AddScoped<Retrack.API.Services.Shipping.DemoShippingProvider>();
 builder.Services.AddScoped<Retrack.API.Services.Shipping.IShippingProvider>(sp =>
-    sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<Retrack.API.Services.Shipping.ShippingOptions>>().Value.Mode == "LalamoveSandbox"
-        ? sp.GetRequiredService<Retrack.API.Services.Shipping.LalamoveSandboxProvider>()
+    sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<Retrack.API.Services.Shipping.ShippingOptions>>().Value.Mode == "AhamoveSandbox"
+        ? sp.GetRequiredService<Retrack.API.Services.Shipping.AhamoveSandboxProvider>()
         : sp.GetRequiredService<Retrack.API.Services.Shipping.DemoShippingProvider>());
 builder.Services.AddScoped<Retrack.API.Repositories.Interfaces.IShippingRepository, Retrack.API.Repositories.ShippingRepository>();
 builder.Services.AddScoped<Retrack.API.Services.Shipping.ShippingWebhookService>();
 builder.Services.AddScoped<Retrack.API.Services.Shipping.ShippingService>();
-if (builder.Configuration["Shipping:Mode"] is "Demo" or "LalamoveSandbox")
+if (builder.Configuration["Shipping:Mode"] is "Demo" or "AhamoveSandbox")
     builder.Services.AddHostedService<Retrack.API.Services.Shipping.ShippingWorker>();
 
 // ===== CONTROLLERS & SWAGGER =====

@@ -99,7 +99,7 @@ public sealed class ShippingTests : IAsyncLifetime
     }
     private sealed class TimeoutProvider: IShippingProvider {
         public string Name=>"DEMO";
-        public Task<ProviderQuote> QuoteAsync(ShippingRoute r,CancellationToken ct)=>throw new NotSupportedException();
+        public Task<ProviderQuote> QuoteAsync(ShippingRoute r,string? serviceType,CancellationToken ct)=>throw new NotSupportedException();
         public Task<ProviderOrder> BookAsync(ShippingQuote q,ShippingContacts c,Guid op,Guid batch,CancellationToken ct)=>throw new HttpRequestException("timeout");
         public Task<ProviderOrder> GetAsync(ExternalShipment s,CancellationToken ct)=>throw new NotSupportedException();
         public Task CancelAsync(ExternalShipment s,CancellationToken ct)=>throw new NotSupportedException();
@@ -130,10 +130,10 @@ public sealed class ShippingTests : IAsyncLifetime
     }
     [Fact] public async Task Webhook_only_marks_known_sandbox_shipment_without_advancing_batch_or_payment() {
         var quote=await Quote();
-        var shipment=new ExternalShipment {BatchId=batch.Id,QuoteId=quote.Id,OperationId=Guid.NewGuid(),Provider="LALAMOVE_SANDBOX",ProviderOrderId="sandbox-only",Status="ASSIGNING_DRIVER",Amount=12345};
+        var shipment=new ExternalShipment {BatchId=batch.Id,QuoteId=quote.Id,OperationId=Guid.NewGuid(),Provider="AHAMOVE_SANDBOX",ProviderOrderId="sandbox-only",Status="ASSIGNING_DRIVER",Amount=12345};
         db.ExternalShipments.Add(shipment);await db.SaveChangesAsync();
         var controller=new Retrack.API.Controllers.Depot.ShippingWebhookController(new ShippingWebhookService(new ShippingRepository(db)));
-        var payload=System.Text.Json.JsonSerializer.SerializeToElement(new {data=new {orderId="sandbox-only",status="COMPLETED",amount=1}});
+        var payload=System.Text.Json.JsonSerializer.SerializeToElement(new {_id="sandbox-only",status="COMPLETED",total_price=1});
         await controller.Receive(payload,default); db.ChangeTracker.Clear();
         var row=await db.ExternalShipments.SingleAsync(); Assert.NotNull(row.LastWebhookAt);Assert.Equal("ASSIGNING_DRIVER",row.Status);Assert.Equal(12345,row.Amount);
         Assert.Equal("TRANSPORT_READY",(await db.InventoryBatches.SingleAsync()).Status);Assert.Empty(await db.ShippingEvents.ToListAsync());
