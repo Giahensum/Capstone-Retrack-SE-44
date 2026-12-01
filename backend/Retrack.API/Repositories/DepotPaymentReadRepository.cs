@@ -22,8 +22,8 @@ public sealed class DepotPaymentReadRepository(AppDbContext db) : IDepotPaymentR
         }
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
-            var search = query.Search.Trim();
-            source = source.Where(p => p.Seller.FullName.Contains(search) || p.Id.ToString().Contains(search));
+            var search = query.Search.Trim().ToLowerInvariant();
+            source = source.Where(p => p.Seller.FullName.ToLower().Contains(search) || p.Seller.Phone.Contains(search) || p.Id.ToString().Contains(search));
         }
         var count = await source.CountAsync();
         source = query.Sort switch

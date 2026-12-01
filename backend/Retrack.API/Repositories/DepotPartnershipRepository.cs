@@ -11,7 +11,14 @@ public sealed class DepotPartnershipRepository(AppDbContext db) : IDepotPartners
 {
     public async Task<PagedResult<DepotPartnershipDto>> ListAsync(Guid depotId, DepotQuery query, CancellationToken ct)
     {
-        var source = db.FactoryDepotPartnerships.AsNoTracking().Where(x => x.DepotId == depotId)
+        var rows = db.FactoryDepotPartnerships.AsNoTracking().Where(x => x.DepotId == depotId);
+        if (!string.IsNullOrWhiteSpace(query.Search))
+        {
+            var search = query.Search.Trim().ToLowerInvariant();
+            rows = rows.Where(x => x.Factory.Name.ToLower().Contains(search) || x.ContractCode != null && x.ContractCode.ToLower().Contains(search));
+        }
+        if (!string.IsNullOrEmpty(query.Status)) rows = rows.Where(x => x.ContractStatus == query.Status);
+        var source = rows
             .OrderByDescending(x => x.CreatedAt).ThenBy(x => x.Id)
             .Select(x => new DepotPartnershipDto(x.Id, x.FactoryId, x.Factory.Name, x.Factory.Owner!.Phone,
                 x.Status == "BLOCKED" || x.BlockedByDepot || x.BlockedByFactory ? "BLOCKED" : x.Status, x.CreatedAt, x.UpdatedAt,

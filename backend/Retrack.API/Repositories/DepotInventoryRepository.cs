@@ -35,8 +35,9 @@ public sealed class DepotInventoryRepository(AppDbContext db) : IDepotInventoryR
             all = all.Where(x => x.Title.ToLower().Contains(search) || x.Id.ToString().Contains(search));
         }
         var count = await all.CountAsync();
-        var headers = await all.OrderByDescending(x => x.ReceivedAt).ThenBy(x => x.Id).ThenBy(x => x.SourceType)
-            .Skip((query.Page - 1) * query.PageSize).Take(query.PageSize).ToListAsync();
+        var offset = (long)(query.Page - 1) * query.PageSize;
+        var headers = offset > int.MaxValue ? [] : await all.OrderByDescending(x => x.ReceivedAt).ThenBy(x => x.Id).ThenBy(x => x.SourceType)
+            .Skip((int)offset).Take(query.PageSize).ToListAsync();
         var pickupIds = headers.Where(x => x.SourceType == "PICKUP").Select(x => x.Id).ToArray();
         var receiptIds = headers.Where(x => x.SourceType != "PICKUP").Select(x => x.Id).ToArray();
         // Chỉ lấy dòng hàng của trang đang xem; không tải toàn bộ lịch sử về frontend.

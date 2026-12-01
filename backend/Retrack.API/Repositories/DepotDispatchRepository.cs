@@ -19,7 +19,7 @@ public sealed class DepotDispatchRepository(AppDbContext db) : IDepotDispatchRep
     public Task<PagedResult<DispatchAreaDto>> AreasAsync(Guid depot, DepotQuery query)
     {
         var rows = db.EmployeeCollectionAreas.AsNoTracking().Where(x => x.DepotId == depot);
-        if (!string.IsNullOrWhiteSpace(query.Search)) rows = rows.Where(x => x.Name.Contains(query.Search));
+        if (!string.IsNullOrWhiteSpace(query.Search)) rows = rows.Where(x => x.Name.ToLower().Contains(query.Search.Trim().ToLower()));
         return DepotRepositoryPage.ReadAsync(rows.OrderBy(x => x.Name).ThenBy(x => x.Id).Select(x => new DispatchAreaDto(x.Id, x.Name, x.Latitude, x.Longitude, x.RadiusMeters, x.IsActive, x.DepotId)), query);
     }
     public Task<PagedResult<DispatchShiftDto>> ShiftsAsync(Guid depot, DepotQuery query, DateTime now, bool availableOnly = false, Guid? excludeEmployeeId = null, DateTime? preferredDatetime = null)
@@ -35,7 +35,7 @@ public sealed class DepotDispatchRepository(AppDbContext db) : IDepotDispatchRep
         if (query.Status == "ENDED") rows = rows.Where(x => x.shift.EndsAt <= now);
         if(availableOnly) rows=rows.Where(x=>x.shift.EndsAt>now && x.shift.StartsAt<now.AddHours(7).Date.AddDays(1).AddHours(-7));
         if (availableOnly && preferredDatetime.HasValue) rows = rows.Where(x => preferredDatetime < x.shift.EndsAt);
-        if (!string.IsNullOrWhiteSpace(query.Search)) rows = rows.Where(x => x.employee.FullName.Contains(query.Search) || x.area.Name.Contains(query.Search));
+        if (!string.IsNullOrWhiteSpace(query.Search)) rows = rows.Where(x => x.employee.FullName.ToLower().Contains(query.Search.Trim().ToLower()) || x.area.Name.ToLower().Contains(query.Search.Trim().ToLower()));
         if (availableOnly) rows = rows.Where(x => x.shift.Availability == "AVAILABLE" && x.area.IsActive && x.employee.IsActive && x.employee.Role == "DEPOT_EMPLOYEE" &&
             db.DepotStaffs.Any(s => s.DepotId == depot && s.UserId == x.employee.Id && s.IsActive && s.StaffType == "DEPOT_EMPLOYEE") &&
             (x.shift.IsAutomatic || db.PickupRequests.Count(p => p.TargetDepotId == depot && p.AcceptedCollectorId == x.employee.Id && (p.Status == "SCHEDULED" || p.Status == "IN_PROGRESS")) < x.shift.MaxPendingOrders));
@@ -57,7 +57,7 @@ public sealed class DepotDispatchRepository(AppDbContext db) : IDepotDispatchRep
         if (query.Status is "TODAY" or "EXCEPTIONS") ids = ids.Where(x => x.CollectionDate.HasValue ? x.CollectionDate<=today : x.PreferredDatetime == null || x.PreferredDatetime < endDay);
         if (query.Status == "UPCOMING") ids = ids.Where(x => x.CollectionDate.HasValue ? x.CollectionDate>today : x.PreferredDatetime >= endDay);
         if (query.Status == "EXCEPTIONS") ids = ids.Where(x => x.RequiresOwnerReview || (x.AcceptedCollectorId == null && db.EmployeeDispatchQueues.Any(q => q.PickupId == x.Id && q.Reason != "ASSIGNED" && q.Reason != "ASSIGNED_MANUAL")));
-        if (!string.IsNullOrWhiteSpace(query.Search)) ids = ids.Where(x => x.Address.Contains(query.Search) || x.Seller.FullName.Contains(query.Search));
+        if (!string.IsNullOrWhiteSpace(query.Search)) ids = ids.Where(x => x.Address.ToLower().Contains(query.Search.Trim().ToLower()) || x.Seller.FullName.ToLower().Contains(query.Search.Trim().ToLower()));
         return DepotRepositoryPage.ReadAsync(MapPickups(ids.AsNoTracking().OrderBy(x => x.CreatedAt).ThenBy(x => x.Id)), query);
     }
     public Task<DispatchPickupDto?> DetailAsync(Guid depot, Guid id) => MapPickups(db.PickupRequests.AsNoTracking().Where(x => x.TargetDepotId == depot && x.Id == id)).SingleOrDefaultAsync();

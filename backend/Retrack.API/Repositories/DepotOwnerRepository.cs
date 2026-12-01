@@ -33,7 +33,11 @@ public sealed class DepotOwnerRepository(AppDbContext db) : IDepotOwnerRepositor
         var now = DateTime.UtcNow;
         var source = db.Factories.AsNoTracking().Where(f => f.Owner != null && f.Owner.IsActive);
         if (query.FactoryId.HasValue) source = source.Where(f => f.Id == query.FactoryId.Value);
-        if (!string.IsNullOrWhiteSpace(query.Search)) source = source.Where(f => EF.Functions.ILike(f.Name, $"%{query.Search}%"));
+        if (!string.IsNullOrWhiteSpace(query.Search))
+        {
+            var search = query.Search.Trim().ToLowerInvariant();
+            source = source.Where(f => f.Name.ToLower().Contains(search));
+        }
         if (!string.IsNullOrWhiteSpace(query.MaterialType))
         {
             var materialCode = Retrack.API.Services.Shared.MaterialCatalog.RequireCode(query.MaterialType);
@@ -49,7 +53,9 @@ public sealed class DepotOwnerRepository(AppDbContext db) : IDepotOwnerRepositor
         }
         if (!string.IsNullOrEmpty(query.Status))
         {
-            source = source.Where(f => db.FactoryDepotPartnerships.Any(p => p.DepotId == depotId && p.FactoryId == f.Id && (p.Status == "BLOCKED" || p.BlockedByDepot || p.BlockedByFactory ? "BLOCKED" : p.Status) == query.Status));
+            source = source.Where(f =>
+                query.Status == "PENDING" && !db.FactoryDepotPartnerships.Any(p => p.DepotId == depotId && p.FactoryId == f.Id) ||
+                db.FactoryDepotPartnerships.Any(p => p.DepotId == depotId && p.FactoryId == f.Id && (p.Status == "BLOCKED" || p.BlockedByDepot || p.BlockedByFactory ? "BLOCKED" : p.Status) == query.Status));
         }
         var depot = await db.Depots.AsNoTracking().Where(d => d.Id == depotId)
             .Select(d => new { d.Latitude, d.Longitude }).SingleAsync();
@@ -87,7 +93,12 @@ public sealed class DepotOwnerRepository(AppDbContext db) : IDepotOwnerRepositor
     public async Task<PagedResult<DemandDto>> DemandsAsync(Guid depotId, DepotQuery query, DateTime now)
     {
         var source = db.FactoryDemands.AsNoTracking().Where(d => d.IsActive && d.Deadline >= now && d.Factory.Owner != null && d.Factory.Owner.IsActive);
-        if (!string.IsNullOrWhiteSpace(query.Search)) source = source.Where(d => EF.Functions.ILike(d.MaterialType, $"%{query.Search}%") || EF.Functions.ILike(d.Factory.Name, $"%{query.Search}%"));
+        if (!string.IsNullOrWhiteSpace(query.Search))
+        {
+            var search = query.Search.Trim().ToLowerInvariant();
+            var materials = Retrack.API.Services.Shared.MaterialCatalog.SearchValues(search);
+            source = source.Where(d => materials.Contains(d.MaterialType) || d.MaterialType.ToLower().Contains(search) || d.Factory.Name.ToLower().Contains(search));
+        }
         return await DepotRepositoryPage.ReadAsync(source.OrderBy(d => d.Deadline).ThenBy(d => d.Id).Select(d => new DemandDto(d.Id,
             d.FactoryId, d.Factory.Name, d.MaterialType, d.RequiredWeightKg, d.MinPricePerKg, d.MaxPricePerKg, d.Deadline,
             db.FactoryDepotPartnerships.Any(p => p.DepotId == depotId && p.FactoryId == d.FactoryId &&

@@ -26,4 +26,13 @@ public static class MaterialCatalog
         return code;
     }
     public static string[] Values(string code) => Aliases.Where(x => x.Value == code).Select(x => x.Key).Append(code).ToArray();
+
+    // Tìm theo cả mã và nhãn tiếng Việt; danh mục nhỏ, còn lọc dữ liệu vẫn thực hiện trong SQL.
+    public static string[] SearchValues(string search)
+    {
+        var term = search.Trim();
+        var codes = Enum.GetNames<MaterialType>().Where(code => code.Contains(term, StringComparison.OrdinalIgnoreCase))
+            .Concat(Aliases.Where(x => x.Key.Contains(term, StringComparison.OrdinalIgnoreCase)).Select(x => x.Value)).Distinct();
+        return codes.SelectMany(Values).Distinct().ToArray();
+    }
 }
