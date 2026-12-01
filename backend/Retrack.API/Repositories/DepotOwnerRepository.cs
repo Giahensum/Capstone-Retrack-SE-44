@@ -104,4 +104,92 @@ public sealed class DepotOwnerRepository(AppDbContext db) : IDepotOwnerRepositor
             db.FactoryDepotPartnerships.Any(p => p.DepotId == depotId && p.FactoryId == d.FactoryId &&
                 (p.Status == "BLOCKED" || p.BlockedByDepot || p.BlockedByFactory)))), query);
     }
+
+    public async Task<DepotReviewListDto> ReviewsAsync(Guid depotId, DepotReviewQuery query)
+    {
+        var page = Math.Max(1, query.Page);
+        var pageSize = Math.Clamp(query.PageSize, 1, 50);
+        var sourceFilter = (query.Source ?? "").Trim().ToUpperInvariant();
+
+        var sellerBase = db.SellerDepotReviews.AsNoTracking().Where(r => r.DepotId == depotId && r.Rating != null);
+        var factoryBase = db.FactoryDepotReviews.AsNoTracking().Where(r => r.DepotId == depotId && r.Rating != null);
+
+        var sellerStats = await sellerBase
+            .GroupBy(_ => 1)
+            .Select(g => new { Count = g.Count(), Sum = g.Sum(r => r.Rating!.Value) })
+            .FirstOrDefaultAsync();
+        var factoryStats = await factoryBase
+            .GroupBy(_ => 1)
+            .Select(g => new { Count = g.Count(), Sum = g.Sum(r => r.Rating!.Value) })
+            .FirstOrDefaultAsync();
+
+        var sellerCount = sellerStats?.Count ?? 0;
+        var sellerSum = sellerStats?.Sum ?? 0;
+        var factoryCount = factoryStats?.Count ?? 0;
+        var factorySum = factoryStats?.Sum ?? 0;
+        var totalAll = sellerCount + factoryCount;
+
+        var summary = new DepotReviewSummaryDto(
+            totalAll,
+            totalAll > 0 ? Math.Round((decimal)(sellerSum + factorySum) / totalAll, 2) : 0m,
+            sellerCount,
+            sellerCount > 0 ? Math.Round((decimal)sellerSum / sellerCount, 2) : 0m,
+            factoryCount,
+            factoryCount > 0 ? Math.Round((decimal)factorySum / factoryCount, 2) : 0m);
+
+        var sellerItems = sellerBase
+            .Where(r => !query.Rating.HasValue || r.Rating == query.Rating.Value)
+            .Select(r => new
+            {
+                r.Id,
+                Source = "SELLER",
+                Rating = r.Rating!.Value,
+                r.Comment,
+                ReviewerName = r.PickupRequest.Seller.FullName,
+                ReferenceCode = (string?)null,
+                ReferenceId = r.PickupRequestId,
+                r.CreatedAt
+            });
+
+        var factoryItems = factoryBase
+            .Where(r => !query.Rating.HasValue || r.Rating == query.Rating.Value)
+            .Select(r => new
+            {
+                r.Id,
+                Source = "FACTORY",
+                Rating = r.Rating!.Value,
+                r.Comment,
+                ReviewerName = r.Factory.Name,
+                ReferenceCode = (string?)r.Batch.Code,
+                ReferenceId = r.BatchId,
+                r.CreatedAt
+            });
+
+        var combined = sourceFilter switch
+        {
+            "SELLER" => sellerItems,
+            "FACTORY" => factoryItems,
+            _ => sellerItems.Concat(factoryItems)
+        };
+
+        var totalFiltered = await combined.CountAsync();
+        var rows = await combined
+            .OrderByDescending(x => x.CreatedAt)
+            .ThenByDescending(x => x.Id)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync();
+
+        var items = rows
+            .Select(x => new DepotReviewItemDto(x.Id, x.Source, x.Rating, x.Comment, x.ReviewerName, x.ReferenceCode, x.ReferenceId, x.CreatedAt))
+            .ToList();
+
+        return new DepotReviewListDto(summary, new PagedResult<DepotReviewItemDto>
+        {
+            Items = items,
+            TotalCount = totalFiltered,
+            Page = page,
+            PageSize = pageSize
+        });
+    }
 }
