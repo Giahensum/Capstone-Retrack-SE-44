@@ -9,12 +9,11 @@ import { MaterialIcon } from './components/DepotIcon';
 import { materialLabel } from './materialLabels';
 import CreateBatchModal from './components/CreateBatchModal';
 import ContractDocument from '../../components/ui/ContractDocument';
+import { PARTNERSHIP_LABELS, CONTRACT_STATUS_LABELS, contractActionLabel, contractExpired, contractStatusLabel } from '../esign/partnershipLabels';
 import { PartnershipEsignPanel, isPartnershipEsignActive, usePartnershipEsign, usePartnershipEsignReturn } from '../esign/PartnershipEsign';
 import { PageHeader, StatCard, buttonClass as kitButton } from '@/components/ui/kit';
 
-const labels = { APPROVED: 'Đang hợp tác', PENDING: 'Chưa hợp tác', DECLINED: 'Không hợp tác', BLOCKED: 'Đã chặn' };
-const contractLabels = { PENDING_DEPOT: 'Chờ chủ vựa ký', ACTIVE: 'Đang hiệu lực', REJECTED: 'Đã từ chối', TERMINATED: 'Đã chấm dứt' };
-const contractExpired = (p) => p?.contractStatus === 'ACTIVE' && p.contractExpiresAt && new Date(p.contractExpiresAt) <= new Date();
+const labels = PARTNERSHIP_LABELS;
 
 export default function Partners() {
   const { depotId, setSelected } = useDepot();
@@ -25,6 +24,7 @@ export default function Partners() {
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
+  const [contractStatus, setContractStatus] = useState('');
   const [maxDistanceKm, setMaxDistanceKm] = useState('');
   const [nearestFirst, setNearestFirst] = useState(false);
   const [createFor, setCreateFor] = useState(null);
@@ -42,7 +42,8 @@ export default function Partners() {
     maxDistanceKm: hasCoordinates && validRadius ? radius : undefined,
     nearestFirst: hasCoordinates && nearestFirst }, activeTab === 'list');
   const demands = useDepotQuery('partners/demands', { page, search }, activeTab === 'demand');
-  const requests = useDepotQuery('partnerships', { page });
+  const requests = useDepotQuery('partnerships', { page, search: activeTab === 'requests' ? search : '', status: activeTab === 'requests' ? contractStatus : '' }, activeTab === 'requests');
+  const pending = useDepotQuery('partnerships', { pageSize: 1, status: 'PENDING_DEPOT' });
   const [returnedId, setReturnedId] = useState(null);
   usePartnershipEsignReturn((_, id) => { setActiveTab('requests'); setReturnedId(id); requests.refetch(); }, { onDepot: setSelected });
   // Sau khi quay lại từ DocuSign, mở lại hộp thoại hợp đồng vừa ký nếu nó có trong trang danh sách hiện tại.
@@ -59,7 +60,7 @@ export default function Partners() {
     const fresh = result.data?.items?.find((x) => x.id === contractDecision?.id);
     if (fresh) setContractDecision((current) => (current ? { ...fresh, confirmed: current.confirmed } : current));
   };
-  const pendingContracts = requests.data?.items?.filter((item) => item.contractStatus === 'PENDING_DEPOT') || [];
+  const pendingCount = pending.data?.totalCount ?? 0;
   const update = useDepotMutation('put', (id) => `partnerships/${id}/status`, () => setDecision(null));
   const decideContract = useDepotMutation('post', (id) => `partnerships/${id}/contract/decision`, () => {
     setContractDecision(null);
@@ -116,18 +117,18 @@ export default function Partners() {
         >
           Nhu cầu thu mua
         </button>
-        <button onClick={() => { setActiveTab('requests'); setPage(1); setSearch(''); }} className={`pb-3 px-1 font-d-body-md text-d-body-md font-bold whitespace-nowrap transition-colors ${activeTab === 'requests' ? 'text-d-primary border-b-2 border-d-primary' : 'text-d-on-surface-variant hover:text-d-primary'}`}>Hợp đồng & yêu cầu{pendingContracts.length ? ` (${pendingContracts.length})` : ''}</button>
+        <button onClick={() => { setActiveTab('requests'); setPage(1); setSearch(''); }} className={`pb-3 px-1 font-d-body-md text-d-body-md font-bold whitespace-nowrap transition-colors ${activeTab === 'requests' ? 'text-d-primary border-b-2 border-d-primary' : 'text-d-on-surface-variant hover:text-d-primary'}`}>Hợp đồng & yêu cầu{pendingCount ? ` (${pendingCount})` : ''}</button>
       </div>
 
-      {pendingContracts.length > 0 && activeTab !== 'requests' && (
+      {pendingCount > 0 && activeTab !== 'requests' && (
         <button
           type="button"
-          onClick={() => { setActiveTab('requests'); setPage(1); setSearch(''); }}
+          onClick={() => { setActiveTab('requests'); setPage(1); setSearch(''); setContractStatus('PENDING_DEPOT'); }}
           className="flex w-full items-center justify-between gap-4 rounded-2xl border border-d-primary bg-d-surface-accent px-5 py-4 text-left text-d-on-surface shadow-sm transition hover:shadow-md"
         >
           <span className="flex items-center gap-3">
             <MaterialIcon name="contract" className="text-2xl text-d-primary" />
-            <span><strong className="block text-d-primary">Có {pendingContracts.length} hợp đồng đang chờ bạn ký</strong><span className="text-sm text-d-on-surface-variant">Mở danh sách để xem nội dung và xác nhận hợp đồng điện tử.</span></span>
+            <span><strong className="block text-d-primary">Có {pendingCount} hợp đồng đang chờ bạn ký</strong><span className="text-sm text-d-on-surface-variant">Mở danh sách để xem nội dung và xác nhận hợp đồng điện tử.</span></span>
           </span>
           <span className="shrink-0 font-bold text-d-primary">Xem hợp đồng →</span>
         </button>
@@ -140,7 +141,7 @@ export default function Partners() {
             <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
               <StatCard label="Nhà máy trong danh sách" value={query.data?.totalCount ?? 0} icon={<MaterialIcon name="domain" className="text-xl" />} />
               <StatCard label="Đang hợp tác" value={query.data?.items.filter((f) => f.partnershipStatus === 'APPROVED' && f.canDirectDelivery).length ?? 0} hint="Trong trang này" icon={<MaterialIcon name="handshake" className="text-xl" />} />
-              <StatCard label="Chưa hợp tác" value={query.data?.items.filter((f) => f.partnershipStatus === 'PENDING').length ?? 0} hint="Trong trang này" tone="slate" icon={<MaterialIcon name="hourglass_empty" className="text-xl" />} />
+              <StatCard label="Chưa hợp tác" value={query.data?.items.filter((f) => f.partnershipStatus == null || f.partnershipStatus === 'PENDING').length ?? 0} hint="Trong trang này" tone="slate" icon={<MaterialIcon name="hourglass_empty" className="text-xl" />} />
             </div>
 
             {/* Data Table Section */}
@@ -250,10 +251,11 @@ export default function Partners() {
             </div>
           </>
         ) : activeTab === 'requests' ? (
+          <><div className="grid gap-3 sm:grid-cols-2"><label>Tìm nhà máy / mã hợp đồng<Input type="search" maxLength={255} className={inputClass} value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} /></label><label>Trạng thái hợp đồng<Select aria-label="Trạng thái hợp đồng" className={inputClass} value={contractStatus} onChange={e => { setContractStatus(e.target.value); setPage(1); }}><option value="">Tất cả</option>{Object.entries(CONTRACT_STATUS_LABELS).map(([key, label]) => <option key={key} value={key}>{key === 'ACTIVE' ? 'Đã ký / kích hoạt' : label}</option>)}</Select></label></div>
           <QueryState query={requests}><div className="bg-white rounded-2xl border border-d-border-subtle overflow-x-auto"><table className="w-full min-w-[650px] text-left"><thead><tr className="border-b border-d-border-subtle"><th className="p-4">Nhà máy</th><th className="p-4">Liên hệ</th><th className="p-4">Ngày gửi</th><th className="p-4">Trạng thái</th><th className="p-4">Thao tác</th></tr></thead><tbody>
-            {requests.data?.items.map((p) => <tr key={p.id} className="border-b border-d-border-subtle"><td className="p-4">{p.factoryName}</td><td className="p-4">{p.contactPhone || 'Chưa cập nhật'}</td><td className="p-4">{date(p.createdAt)}</td><td className="p-4">{contractExpired(p) && p.status === 'APPROVED' ? 'Chờ gia hạn / duyệt lại' : labels[p.status] ?? p.status}{p.contractStatus && <span className="block text-sm text-d-primary">Hợp đồng: {contractExpired(p) ? 'Đã hết hạn' : contractLabels[p.contractStatus] || p.contractStatus}</span>}{p.blockedByFactory && <span className="block text-sm text-d-on-surface-variant">Nhà máy đã chặn</span>}{p.legacyBlocked && <span className="block text-sm text-d-on-surface-variant">Trạng thái chặn cũ cần đối chiếu</span>}</td><td className="p-4"><div className="flex flex-col items-start gap-2">{p.contractTerms && <button className="text-d-primary underline" onClick={() => setContractDecision(p)}>{p.contractStatus === 'PENDING_DEPOT' ? 'Xem và ký hợp đồng' : 'Xem hợp đồng'}</button>}{p.blockedByDepot ? <button className="text-d-primary underline" onClick={() => setDecision({ factoryId: p.factoryId, factoryName: p.factoryName, status: 'UNBLOCKED' })}>Bỏ chặn phía kho</button> : !p.blockedByFactory && !p.legacyBlocked ? <button className="text-d-error underline" onClick={() => setDecision({ factoryId: p.factoryId, factoryName: p.factoryName, status: 'BLOCKED' })}>Chặn</button> : <span className="text-sm text-d-on-surface-variant">—</span>}</div></td></tr>)}
+            {requests.data?.items.map((p) => <tr key={p.id} className="border-b border-d-border-subtle"><td className="p-4">{p.factoryName}</td><td className="p-4">{p.contactPhone || 'Chưa cập nhật'}</td><td className="p-4">{date(p.createdAt)}</td><td className="p-4">{contractExpired(p) && p.status === 'APPROVED' ? 'Chờ gia hạn / duyệt lại' : labels[p.status] ?? p.status}{p.contractStatus && <span className="block text-sm text-d-primary">Hợp đồng: {contractStatusLabel(p)}</span>}{p.blockedByFactory && <span className="block text-sm text-d-on-surface-variant">Nhà máy đã chặn</span>}{p.legacyBlocked && <span className="block text-sm text-d-on-surface-variant">Trạng thái chặn cũ cần đối chiếu</span>}</td><td className="p-4"><div className="flex flex-col items-start gap-2">{p.contractTerms && <button className="text-d-primary underline" onClick={() => setContractDecision(p)}>{contractActionLabel(p, 'DEPOT')}</button>}{p.blockedByDepot ? <button className="text-d-primary underline" onClick={() => setDecision({ factoryId: p.factoryId, factoryName: p.factoryName, status: 'UNBLOCKED' })}>Bỏ chặn phía kho</button> : !p.blockedByFactory && !p.legacyBlocked ? <button className="text-d-error underline" onClick={() => setDecision({ factoryId: p.factoryId, factoryName: p.factoryName, status: 'BLOCKED' })}>Chặn</button> : <span className="text-sm text-d-on-surface-variant">—</span>}</div></td></tr>)}
             {!requests.data?.items.length && <tr><td colSpan="5" className="p-6 text-center">Chưa có yêu cầu hợp tác.</td></tr>}
-          </tbody></table><Pager page={page} setPage={setPage} total={requests.data?.totalCount} /></div></QueryState>
+          </tbody></table><Pager page={page} setPage={setPage} total={requests.data?.totalCount} /></div></QueryState></>
         ) : (
           <div className="flex flex-col gap-6">
             {/* Filter Bar */}

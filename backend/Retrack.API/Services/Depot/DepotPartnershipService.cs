@@ -18,8 +18,13 @@ public sealed class DepotPartnershipService(IDepotService scope, IDepotPartnersh
         if (depots.Count > 1) throw new ArgumentException("Vui lòng chọn kho bằng depotId.");
         return depots.SingleOrDefault()?.Id ?? throw new KeyNotFoundException("Tài khoản chưa có hồ sơ vựa.");
     }
-    public async Task<PagedResult<DepotPartnershipDto>> ListAsync(Guid ownerId, Guid? depotId, DepotQuery query, CancellationToken ct) =>
-        await repository.ListAsync(await ResolveAsync(ownerId, depotId), query, ct);
+    public async Task<PagedResult<DepotPartnershipDto>> ListAsync(Guid ownerId, Guid? depotId, DepotQuery query, CancellationToken ct)
+    {
+        var selected = await ResolveAsync(ownerId, depotId);
+        if (query.Status is not (null or "" or "PENDING_DEPOT" or "ACTIVE" or "REJECTED" or "TERMINATED"))
+            throw new ArgumentException("Trạng thái hợp đồng không hợp lệ.");
+        return await repository.ListAsync(selected, query, ct);
+    }
     public async Task<DepotPartnershipStatusDto> UpdateAsync(Guid ownerId, Guid? depotId, Guid factoryId, string status, CancellationToken ct)
     {
         var selected = await ResolveAsync(ownerId, depotId);

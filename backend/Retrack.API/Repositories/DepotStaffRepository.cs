@@ -32,7 +32,11 @@ public sealed class DepotStaffRepository(AppDbContext db) : IDepotStaffRepositor
     public async Task<PagedResult<StaffDto>> ListAsync(Guid depotId, DepotQuery query)
     {
         var source = db.DepotStaffs.AsNoTracking().Where(s => s.DepotId == depotId);
-        if (!string.IsNullOrWhiteSpace(query.Search)) source = source.Where(s => s.User.FullName.Contains(query.Search) || s.User.Email.Contains(query.Search));
+        if (!string.IsNullOrWhiteSpace(query.Search))
+        {
+            var search = query.Search.Trim().ToLowerInvariant();
+            source = source.Where(s => s.User.FullName.ToLower().Contains(search) || s.User.Email.ToLower().Contains(search) || s.User.Phone.Contains(search));
+        }
         if (!string.IsNullOrEmpty(query.Status)) source = source.Where(s => (s.IsActive && s.User.IsActive) == (query.Status == "ACTIVE"));
         return await DepotRepositoryPage.ReadAsync(source.OrderBy(s => s.User.FullName).ThenBy(s => s.Id)
             .Select(s => new StaffDto(s.Id, s.UserId, s.User.FullName, s.User.Email, s.User.Phone, s.StaffType, s.IsActive && s.User.IsActive)), query);

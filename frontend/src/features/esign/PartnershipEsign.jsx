@@ -83,6 +83,22 @@ export function PartnershipEsignPanel({ partnershipId, depotId, status, onChange
   const client = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const synced = useRef(null);
+  const changedRef = useRef(onChanged);
+  useEffect(() => { changedRef.current = onChanged; }, [onChanged]);
+  // Mỗi lần mở hợp đồng đã phát hành: đọc lại từ DocuSign (nếu còn đang ký) rồi tải lại danh sách, để hai bên thấy cùng trạng thái và mốc ký
+  // mà không phải tự bấm "Cập nhật trạng thái". Lỗi đọc lại thì giữ trạng thái đang có, người dùng vẫn bấm cập nhật được.
+  const started = !!status?.configured && status.state !== 'NOT_STARTED';
+  const openEnvelope = started && status.state !== 'COMPLETED' && status.contractStatus === 'PENDING_DEPOT';
+  useEffect(() => {
+    if (!started || synced.current === partnershipId) return;
+    synced.current = partnershipId;
+    const read = openEnvelope ? refreshEsign(partnershipId, depotId) : Promise.resolve(null);
+    read.then((next) => {
+      if (next) client.setQueryData(esignKey(partnershipId, depotId), next);
+      changedRef.current?.(next ?? undefined);
+    }).catch(() => {});
+  }, [started, openEnvelope, partnershipId, depotId, client]);
   if (!status?.configured || (status.legacyAllowed && status.state === 'NOT_STARTED')) return null;
 
   async function run(action) {
@@ -100,7 +116,6 @@ export function PartnershipEsignPanel({ partnershipId, depotId, status, onChange
     toast.success('Đã cập nhật trạng thái ký.');
   });
   const download = () => run(() => downloadSignedContract(partnershipId, depotId, `${status.contractCode || 'hop-dong-hop-tac'}-da-ky.pdf`));
-  const started = status.state !== 'NOT_STARTED';
   const canSign = isPartnershipEsignActive(status) && status.canSign && !status.mySideSigned;
 
   return (

@@ -71,7 +71,7 @@ export default function TermsPage() {
               <li>Mỗi phiên có thể gồm nhiều hạng mục; mỗi hạng mục có số lượng, đơn vị, giá khởi điểm, bước giá và người thắng riêng.</li>
               <li>Tiền mua = đơn giá trúng × số lượng Seller đã đăng. Số lượng và đơn vị hiển thị trước khi trả giá và không được sửa sau khi đã có người trả giá.</li>
               <li>Kho vựa khảo sát trước khi trả giá và tự chịu hao hụt, tạp chất, chi phí phân loại sau khi mua. Lượng thực nhập kho chỉ dùng để tính giá vốn, không làm giảm tiền phải trả Seller.</li>
-              <li>Có giá hợp lệ trong 2 phút cuối thì phiên được gia hạn thêm 2 phút, tối đa 5 lần (10 phút).</li>
+              <li>Phiên đóng đúng giờ đã công bố; trả giá sát giờ không làm lùi giờ đóng.</li>
               <li>Hai bên có thể tự thỏa thuận tiền cọc ngoài RETRACK. Khi người thắng bỏ mua, hệ thống lưu lý do và lịch sử để Admin xử lý; RETRACK không tự phạt tiền, không tự tịch thu cọc và không tự chuyển quyền mua cho người trả giá thứ hai.</li>
             </ul>
           </PublicSection>

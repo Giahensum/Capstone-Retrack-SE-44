@@ -7,9 +7,6 @@ namespace Retrack.API.Services.Liquidation;
 public static class LiquidationV2Rules
 {
     public const int MaxItems = 20;
-    public const int ExtensionMinutes = 2;
-    public const int MaxExtensions = 5;
-    public const int MaxExtensionMinutes = ExtensionMinutes * MaxExtensions; // 10 phút, khớp CHECK của liquidation_lots
     public const int MinCollectionWindowHours = 24, MaxCollectionWindowHours = 1440;
     public const decimal MaxLineAmount = 1_000_000_000_000;
     public const decimal MaxKg = 1_000_000, MaxPieces = 100_000;
@@ -59,12 +56,6 @@ public static class LiquidationV2Rules
             throw new ArgumentException($"Đơn giá phải bằng giá khởi điểm cộng bội số bước giá {item.BidIncrement:N0} đ.");
         if (Amount(item.Quantity, unitPrice) > MaxLineAmount) throw new ArgumentException("Thành tiền hạng mục vượt giới hạn 1.000 tỷ.");
     }
-
-    /// <summary>Có giá hợp lệ trong 2 phút cuối thì cộng 2 phút vào giờ đóng chung của phiên, tối đa 5 lần.</summary>
-    public static (DateTime End, short Count, bool Extended) Extend(DateTime now, DateTime end, short count) =>
-        end - now < TimeSpan.FromMinutes(ExtensionMinutes) && count < MaxExtensions
-            ? (end.AddMinutes(ExtensionMinutes), (short)(count + 1), true)
-            : (end, count, false);
 
     public static string UnitLabel(string unit) => unit switch { "cai" => "cái", "bo" => "bộ", _ => "kg" };
 }

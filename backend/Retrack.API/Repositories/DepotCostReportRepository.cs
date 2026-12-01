@@ -91,8 +91,9 @@ public sealed partial class DepotReportRepository
         if (query.Status == "INCOMPLETE") rows = rows.Where(x => x.PretaxDifference == null);
         if (query.Status == "COMPLETE") rows = rows.Where(x => x.PretaxDifference != null);
         var total = await rows.CountAsync();
-        var items = await rows.OrderByDescending(x => x.Date).ThenBy(x => x.Id).ThenBy(x => x.Channel)
-            .Skip((query.Page - 1) * query.PageSize).Take(query.PageSize).ToListAsync();
+        var offset = (long)(query.Page - 1) * query.PageSize;
+        var items = offset > int.MaxValue ? [] : await rows.OrderByDescending(x => x.Date).ThenBy(x => x.Id).ThenBy(x => x.Channel)
+            .Skip((int)offset).Take(query.PageSize).ToListAsync();
         return new() { Items = items, TotalCount = total, Page = query.Page, PageSize = query.PageSize };
     }
 }

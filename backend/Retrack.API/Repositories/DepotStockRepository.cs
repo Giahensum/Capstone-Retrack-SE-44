@@ -73,7 +73,13 @@ public sealed partial class DepotStockRepository(AppDbContext db) : IDepotStockR
     public Task<PagedResult<ReusableStockDto>> ReusableAsync(Guid depotId, DepotQuery query)
     {
         var source = CostLines().Where(x => x.Line.Receipt.DepotId == depotId && x.Line.Receipt.Status == "POSTED" && x.Line.Kind == "REUSABLE");
-        if (!string.IsNullOrWhiteSpace(query.Search)) source = source.Where(x => x.Line.Name.Contains(query.Search));
+        if (!string.IsNullOrWhiteSpace(query.Search))
+        {
+            var search = query.Search.Trim().ToLowerInvariant();
+            source = source.Where(x => x.Line.Name.ToLower().Contains(search));
+        }
+        if (query.Status == "AVAILABLE") source = source.Where(x => x.Line.Quantity > (db.DepotReuseSales.Where(s => s.LineId == x.Line.Id).Sum(s => (decimal?)s.Quantity) ?? 0));
+        if (query.Status == "SOLD_OUT") source = source.Where(x => x.Line.Quantity <= (db.DepotReuseSales.Where(s => s.LineId == x.Line.Id).Sum(s => (decimal?)s.Quantity) ?? 0));
         return PageAsync(source.OrderByDescending(x => x.Line.Receipt.ReceivedAt).ThenBy(x => x.Line.Id).Select(x =>
             new ReusableStockDto(x.Line.Id, x.Line.Name, x.Line.Unit, x.Line.ConditionNote, x.Line.Receipt.Reference, x.Line.Quantity,
                 db.DepotReuseSales.Where(s => s.LineId == x.Line.Id).Sum(s => (decimal?)s.Quantity) ?? 0,
@@ -96,7 +102,13 @@ public sealed partial class DepotStockRepository(AppDbContext db) : IDepotStockR
     public void AddSale(DepotReuseSale sale) => db.DepotReuseSales.Add(sale);
     public Task<PagedResult<ReuseSaleDto>> SalesAsync(Guid depotId, DepotQuery query)
     {
-        var rows = db.DepotReuseSales.AsNoTracking().Where(x => x.Line.Receipt.DepotId == depotId).Select(x => new {
+        var source = db.DepotReuseSales.AsNoTracking().Where(x => x.Line.Receipt.DepotId == depotId);
+        if (!string.IsNullOrWhiteSpace(query.Search))
+        {
+            var search = query.Search.Trim().ToLowerInvariant();
+            source = source.Where(x => x.Line.Name.ToLower().Contains(search) || x.Note.ToLower().Contains(search));
+        }
+        var rows = source.Select(x => new {
             Sale = x, EffectiveCost = db.DepotCostReconciliations.Where(r => r.ReuseSaleId == x.Id).OrderByDescending(r => r.SequenceNo).Select(r => r.UnitCost).FirstOrDefault() ?? x.UnitCost,
             Reconciled = db.DepotCostReconciliations.Any(r => r.ReuseSaleId == x.Id)
         });

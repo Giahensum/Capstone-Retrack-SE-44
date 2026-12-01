@@ -47,7 +47,6 @@ export default function SellerLiquidationV2Detail() {
     {remaining !== null && <div aria-live="polite" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-gradient-to-br from-[#446900] to-[#2d4700] p-4 text-white">
       <p className="flex items-center gap-2 text-sm font-semibold text-[#a3e635]"><Timer size={16} />Phiên đóng chung sau</p>
       <p className="text-2xl font-black tabular-nums">{formatRemaining(remaining)}</p>
-      {c.extensionCount > 0 && <p className="w-full text-xs text-white/80">Đã gia hạn {c.extensionCount}/5 lần vì có giá phút chót.</p>}
     </div>}
     {d.cancelReason && <Notice tone="red" icon={AlertTriangle}>Đã hủy: {d.cancelReason}</Notice>}
     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

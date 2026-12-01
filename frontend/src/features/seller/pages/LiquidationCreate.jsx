@@ -196,7 +196,7 @@ export default function LiquidationCreate() {
       <section className="grid gap-4 rounded-2xl border border-d-border-subtle bg-d-surface-container-lowest p-5 md:grid-cols-2">
         <h2 className="text-sm font-bold text-d-on-surface md:col-span-2">Lịch chung của phiên (giờ địa phương)</h2>
         {[['surveyStart', 'Bắt đầu khảo sát'], ['surveyEnd', 'Kết thúc khảo sát / hạn đăng ký'], ['biddingStart', 'Mở trả giá'],
-          ['biddingEnd', 'Đóng trả giá (giá hợp lệ trong 2 phút cuối cộng 2 phút, tối đa 5 lần)']].map(([key, text]) => (
+          ['biddingEnd', 'Đóng trả giá (giờ cố định, không gia hạn)']].map(([key, text]) => (
           <div key={key}><label htmlFor={key} className={label}>{text}</label><input id={key} type="datetime-local" className={field} value={form[key]} onChange={set(key)} /></div>
         ))}
         <div><label htmlFor="collectionDays" className={label}>Hạn thu gom sau khi đóng phiên (ngày)</label><input id="collectionDays" inputMode="decimal" className={field} value={form.collectionDays} onChange={set('collectionDays')} />{err('collectionDays')}</div>

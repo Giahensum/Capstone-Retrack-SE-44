@@ -14,7 +14,7 @@ namespace Retrack.API.Tests;
 
 /// <summary>
 /// Phiên nhiều hạng mục trên PostgreSQL thật (schema tạm trong Retrack_TV2_test, tự xóa sau test).
-/// Kiểm tra: hai kho thắng hai hạng mục, tiền theo lượng đã đăng, retry/idempotency, gia hạn, race, quyền, nhập kho TV2, bỏ mua/Admin.
+/// Kiểm tra: hai kho thắng hai hạng mục, tiền theo lượng đã đăng, retry/idempotency, giờ đóng cố định, race, quyền, nhập kho TV2, bỏ mua/Admin.
 /// </summary>
 public sealed class LiquidationV2PostgresTests : IAsyncLifetime
 {
@@ -438,23 +438,27 @@ public sealed class LiquidationV2PostgresTests : IAsyncLifetime
     }
 
     [PostgresV2Fact]
-    public async Task Late_bids_extend_shared_end_two_minutes_at_most_five_times()
+    public async Task Late_bids_never_move_the_closing_time()
     {
         var (lot, iron, _) = await OpenCampaignWithBothDepotsAsync();
-        await using (var db = Open()) clock.Set((await db.LiquidationLots.SingleAsync(x => x.Id == lot)).BiddingEnd.AddSeconds(-30));
+        DateTime end;
+        await using (var db = Open()) end = (await db.LiquidationLots.SingleAsync(x => x.Id == lot)).BiddingEnd;
+        clock.Set(end.AddSeconds(-30));
         decimal price = 3000;
         for (var i = 0; i < 6; i++)
         {
             var who = i % 2 == 0 ? (ownerA, depotA) : (ownerB, depotB);
             var result = await Run(s => s.BidAsync(who.Item1, who.Item2, lot, iron, new(Guid.NewGuid(), price, null)));
-            Assert.Equal(i < 5, result.Extended);
-            Assert.Equal(Math.Min(i + 1, 5), result.ExtensionCount);
-            clock.Set(result.BiddingEnd.AddSeconds(-30));
+            Assert.False(result.Extended);
+            Assert.Equal(0, result.ExtensionCount);
+            Assert.Equal(end, DateTime.SpecifyKind(result.BiddingEnd, DateTimeKind.Utc), TimeSpan.FromMilliseconds(1));
+            clock.Set(end.AddSeconds(-30 + i + 1));
             price += 100;
         }
         await using var check = Open();
         var saved = await check.LiquidationLots.SingleAsync(x => x.Id == lot);
-        Assert.Equal(saved.OriginalEnd.AddMinutes(10), saved.BiddingEnd);
+        Assert.Equal(saved.OriginalEnd, saved.BiddingEnd);
+        Assert.Equal(0, saved.ExtensionCount);
     }
 
     [PostgresV2Fact]
