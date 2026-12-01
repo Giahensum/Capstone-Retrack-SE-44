@@ -35,6 +35,7 @@ public class ProfileRequest
     [StringLength(1000000)] public string? BusinessLicenseUrl { get; set; }
     [StringLength(1000000)] public string? EnvironmentalLicenseUrl { get; set; }
     [Required, StringLength(500)] public string Address { get; set; } = "";
+    [Range(1, 99)] public int? ProvinceCode { get; set; }
     [StringLength(200)] public string? IndustrialZone { get; set; }
     [Phone, StringLength(30)] public string? ContactPhone { get; set; }
     [Range(-90, 90)] public decimal? Latitude { get; set; }
