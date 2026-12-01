@@ -97,6 +97,12 @@ CREATE TABLE IF NOT EXISTS factories (
     created_at      TIMESTAMPTZ  DEFAULT NOW()
 );
 
+-- Tỉnh nhà máy là dữ liệu có cấu trúc; không đoán tỉnh từ địa chỉ/tọa độ của hồ sơ thật.
+ALTER TABLE factories ADD COLUMN IF NOT EXISTS province_code INTEGER
+    CHECK (province_code IS NULL OR province_code BETWEEN 1 AND 99);
+CREATE INDEX IF NOT EXISTS ix_factories_province_code ON factories(province_code)
+    WHERE province_code IS NOT NULL;
+
 -- Nhân viên & Tài xế thuộc về 1 Depot
 CREATE TABLE IF NOT EXISTS depot_staffs (
     id              UUID         PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -1712,17 +1718,17 @@ ON CONFLICT DO NOTHING;
 
 -- Mỗi nhà máy có mã vật liệu chuẩn đúng với MaterialCatalog của API.
 INSERT INTO factories (id, owner_id, name, address, latitude, longitude, rating, contact_phone,
-                       capacity_kg_per_month, minimum_purity_percent, accepted_materials, created_at)
+                       capacity_kg_per_month, minimum_purity_percent, accepted_materials, created_at, province_code)
 VALUES
     ('00000000-0000-0000-0000-000000000020', '00000000-0000-0000-0000-000000000006', 'Eco Plastics Vietnam',
      'Khu đô thị FPT, phường Ngũ Hành Sơn, Đà Nẵng', 15.9832468, 108.2520905, 0,
-     '0955555551', 20000, 0, 'PET,HDPE', NOW()),
+     '0955555551', 20000, 0, 'PET,HDPE', NOW(), 48),
     ('00000000-0000-0000-0000-000000000021', '00000000-0000-0000-0000-000000000007', 'Công Ty Kim Loại Phú Lợi',
      'Khu vực Hòa Khánh, Đà Nẵng', 16.0670000, 108.1500000, 0,
-     '0955555552', 20000, 0, 'ALUMINUM,IRON,STEEL,COPPER', NOW()),
+     '0955555552', 20000, 0, 'ALUMINUM,IRON,STEEL,COPPER', NOW(), 48),
     ('00000000-0000-0000-0000-000000000022', '00000000-0000-0000-0000-000000000008', 'Nhà Máy Giấy Miền Trung',
      'Khu vực Cẩm Lệ, Đà Nẵng', 16.0150000, 108.2100000, 0,
-     '0955555553', 20000, 0, 'PAPER,CARDBOARD', NOW())
+     '0955555553', 20000, 0, 'PAPER,CARDBOARD', NOW(), 48)
 ON CONFLICT DO NOTHING;
 
 INSERT INTO factory_demands (id, factory_id, material_type, required_weight_kg, min_price_per_kg,
@@ -2464,9 +2470,9 @@ BEGIN
 
     IF NOT EXISTS (SELECT 1 FROM factories WHERE id = v_factory) THEN
         INSERT INTO factories(id, owner_id, name, address, latitude, longitude, rating,
-            capacity_kg_per_month, minimum_purity_percent, accepted_materials, created_at)
+            capacity_kg_per_month, minimum_purity_percent, accepted_materials, created_at, province_code)
         VALUES(v_factory, v_factory_user, '[DEMO-DRIVER-LOCAL] Nhà máy test tại chỗ Đà Nẵng',
-            v_address, v_lat, v_lng, 0, 10000, 0, 'PET', CURRENT_TIMESTAMP);
+            v_address, v_lat, v_lng, 0, 10000, 0, 'PET', CURRENT_TIMESTAMP, 48);
     END IF;
     IF NOT EXISTS (SELECT 1 FROM factories WHERE id = v_factory AND owner_id = v_factory_user
         AND name LIKE '[DEMO-DRIVER-LOCAL]%' AND address = v_address

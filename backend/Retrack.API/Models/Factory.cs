@@ -22,6 +22,7 @@ namespace Retrack.API.Models
         [Required]
         [Column("address")]
         public string Address { get; set; } = string.Empty;
+        [Column("province_code")] public int? ProvinceCode { get; set; }
 
         [Column("latitude")]
         public decimal? Latitude { get; set; }

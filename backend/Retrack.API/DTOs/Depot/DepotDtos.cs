@@ -19,6 +19,13 @@ public sealed class FactorySearchQuery : DepotQuery
     [StringLength(100)] public string? MaterialType { get; set; }
 }
 
+public sealed class DemandSearchQuery : DepotQuery
+{
+    [Range(1, 99)] public int? ProvinceCode { get; set; }
+    [Range(1, 2000)] public double? MaxDistanceKm { get; set; }
+    public bool NearestFirst { get; set; } = true;
+}
+
 public record DepotSummaryDto(Guid Id, string Name);
 public record PaymentItemDto(string MaterialType, decimal WeightKg, decimal PricePerKg, decimal SubTotal);
 public record DepotPaymentDto(Guid Id, Guid DepotId, string SellerName, string SellerPhone,

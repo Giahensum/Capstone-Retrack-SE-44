@@ -24,6 +24,8 @@ public class FactoryProfileService(AppDbContext db, FactoryAttachmentService? at
             CompanyName = factory.Name,
             TaxCode = factory.TaxCode,
             Address = factory.Address,
+            ProvinceCode = factory.ProvinceCode,
+            ProvinceName = VietnamProvinces.Name(factory.ProvinceCode),
             IndustrialZone = factory.IndustrialZone,
             ContactPhone = factory.ContactPhone ?? factory.Owner?.Phone,
             BusinessLicenseUrl = factory.BusinessLicenseUrl,
@@ -46,6 +48,7 @@ public class FactoryProfileService(AppDbContext db, FactoryAttachmentService? at
 
     public async Task<ServiceResult<ProfileUpdatedResponse>> UpdateAsync(Guid userId, ProfileRequest request, CancellationToken ct)
     {
+        VietnamProvinces.Validate(request.ProvinceCode);
         var factory = await Profiles.FindByOwnerAsync(userId, ct);
         if (factory is null)
         {
@@ -58,6 +61,8 @@ public class FactoryProfileService(AppDbContext db, FactoryAttachmentService? at
             return ServiceResult<ProfileUpdatedResponse>.Invalid("Tệp hồ sơ phải được tải lên qua chức năng đính kèm của nhà máy.");
         factory.Name = request.CompanyName.Trim();
         factory.TaxCode = request.TaxCode?.Trim();
+        // Client cũ không gửi tỉnh vẫn lưu được; đổi địa chỉ phải bỏ tỉnh cũ để tránh lọc sai.
+        factory.ProvinceCode = request.ProvinceCode ?? (factory.Address == request.Address.Trim() ? factory.ProvinceCode : null);
         factory.Address = request.Address.Trim();
         factory.IndustrialZone = request.IndustrialZone?.Trim();
         factory.ContactPhone = request.ContactPhone?.Trim();

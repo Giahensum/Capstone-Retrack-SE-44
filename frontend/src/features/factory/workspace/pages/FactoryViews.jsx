@@ -1,5 +1,6 @@
 import { Form, Input, Select, Textarea } from '@/components/forms/ValidatedForm';
 import { useEffect, useState } from "react";
+import ProvinceSelect from "@/components/ui/ProvinceSelect";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   Attachment,
@@ -807,6 +808,7 @@ export function Profile() {
         }}
       >
         <Card title="Thông tin doanh nghiệp">
+          <div className="mb-4"><ProvinceSelect required label="Tỉnh/thành phố nhà máy" value={form.provinceCode} onChange={value => set("provinceCode", value)} className="mt-1 w-full rounded-xl border border-gray-300 bg-white px-3 py-2" /></div>
           <div className="form-grid">
             {[
               ["companyName", "Tên nhà máy"],
