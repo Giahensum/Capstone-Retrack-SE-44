@@ -133,7 +133,7 @@ export const normalizeAiPredictions = (aiRes) => {
         is_recyclable: aiRes.is_recyclable,
       }];
 
-  return rawList.slice(0, 5).map((item, idx) => {
+  return rawList.slice(0, 3).map((item, idx) => {
     const meta = CLASS_METADATA_MAP[item.class_key] || {};
     const rank = idx + 1;
     return {

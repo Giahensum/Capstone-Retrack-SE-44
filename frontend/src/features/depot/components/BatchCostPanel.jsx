@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useDepotQuery, useDepotMutation, money, number } from '../depotApi';
 import { QueryState, MutationError, Pager, inputClass, buttonClass } from './DepotUI';
 import BatchDetailSection from './BatchDetailSection';
+import BatchFreightCost from './BatchFreightCost';
 
 export default function BatchCostPanel({ id, quantity }) {
   const [sourcePage, setSourcePage] = useState(1);
@@ -24,9 +25,11 @@ export default function BatchCostPanel({ id, quantity }) {
   return <section className="space-y-4">
     <p className="text-sm text-d-on-surface-variant">Dùng để đối chiếu chi phí nội bộ, không bắt buộc để giao hàng hoặc nhận tiền. Không thay đổi giá đã thỏa thuận với nhà máy.</p>
     <QueryState query={query}>{d && <>
+      <BatchFreightCost id={id} freight={d.freight} disabled={d.freight?.canConfirm === false} />
       <dl className="grid sm:grid-cols-2 gap-3"><div><dt className="text-sm">Giá vốn sau đối soát</dt><dd className="font-semibold">{(d.adjustedCostOfGoods ?? d.costOfGoods) == null ? 'Chưa đủ dữ liệu' : money(d.adjustedCostOfGoods ?? d.costOfGoods)}</dd></div><div><dt className="text-sm">Chi phí giao/bán đã ghi</dt><dd className="font-semibold">{money(d.sellingCosts)}</dd></div><div><dt className="text-sm">Tiền hàng trước VAT</dt><dd>{d.revenue == null ? 'Chưa quyết toán' : money(d.revenue)}</dd></div><div><dt className="text-sm">Chênh lệch tiền hàng, chưa VAT</dt><dd className="font-semibold">{d.pretaxDifference == null ? 'Chưa đủ dữ liệu để kết luận' : money(d.pretaxDifference)}</dd></div></dl>
       {!d.hasCompleteCost && <p role="status" className="rounded-xl bg-d-surface-accent p-3 text-sm">Chưa đủ dữ liệu nguồn giá vốn. Lô vẫn được xử lý giao nhận và thanh toán theo trạng thái hiện tại.</p>}
-      {d.needsCostReconciliation && <p role="status" className="rounded-xl border border-d-border-subtle p-3 text-d-error">Cần đối soát chi phí bổ sung trước khi kết luận chênh lệch.</p>}
+      {quantity > 0 && <p className="rounded-xl bg-d-surface-accent p-3 text-sm">Tổng vốn phần xuất và chi phí giao/bán / kg: <strong>{!d.hasCompleteCost || d.needsCostReconciliation ? 'Chưa đủ dữ liệu' : `${money(Number((((d.adjustedCostOfGoods ?? d.costOfGoods) + d.sellingCosts) / quantity).toFixed(2)))} / kg`}</strong>. Không cộng lại cước đã nằm trong chi phí bán.</p>}
+      {d.needsCostReconciliation && <p role="status" className="rounded-xl border border-d-border-subtle p-3 text-d-error">Cần đối soát chi phí hoặc xác nhận cước vận chuyển trước khi kết luận chênh lệch.</p>}
       <BatchDetailSection title="Xem nguồn hàng và cách tính chênh lệch">
       <p className="text-sm text-d-on-surface-variant">{d.note}</p>
       {(d.hasReconciliation ?? d.sources.some(x => x.hasReconciliation)) && <p className="rounded-xl bg-d-surface-accent p-3 text-sm">Giá vốn sau đối soát: <strong>{d.adjustedCostOfGoods == null ? 'Chưa đủ dữ liệu' : money(d.adjustedCostOfGoods)}</strong>. Các dòng bên dưới giữ snapshot ban đầu; phần chênh do chi phí bổ sung được lưu riêng, không thay đổi giá mua/bán đã chốt.</p>}

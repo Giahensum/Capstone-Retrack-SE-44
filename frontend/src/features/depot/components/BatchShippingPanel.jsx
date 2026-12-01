@@ -71,7 +71,7 @@ function ShippingActions({ batch, data }) {
       {['UNKNOWN', 'BOOKING'].includes(shipment.status) && <div className="space-y-2"><p>Mã thao tác đối soát: {shipment.operationId}</p><label className="block">Mã vận đơn từ nhà vận chuyển<Input className={inputClass} maxLength={100} value={recoveryId} onChange={e => setRecoveryId(e.target.value)} /></label><button type="button" className={secondaryButtonClass} disabled={busy || !recoveryId.trim()} onClick={() => recover.mutate({ body: { orderId: recoveryId.trim() } })}>Đối soát vận đơn</button><MutationError mutation={recover} /></div>}
       {['ASSIGNING_DRIVER', 'ON_GOING'].includes(shipment.status) && <button type="button" disabled={busy} className={secondaryButtonClass} onClick={() => { if (window.confirm('Yêu cầu hủy vận chuyển? Chỉ chuyển phương thức sau khi đã xác nhận hủy.')) cancel.mutate(); }}>Yêu cầu hủy vận chuyển</button>}
       <MutationError mutation={cancel} />
-      {shipment.status === 'COMPLETED' && <p>{data.receivedAt
+      {shipment.status === 'COMPLETED' && <p>Cước vận đơn giao thành công được tính vào chi phí giao/bán và báo cáo; không nhập lại ở chi phí khác. {data.receivedAt
         ? `Nhà máy đã xác nhận nhận hàng lúc ${new Date(data.receivedAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}. Tiếp tục theo dõi KCS và quyết toán ở các mục tương ứng.`
         : 'Đối tác đã báo giao hàng. Đang chờ nhà máy xác nhận tiếp nhận; đây là bước riêng với kết quả giao của đơn vị vận chuyển.'}</p>}
     </div>}

@@ -76,6 +76,12 @@ nano /opt/retrack/.env.production
 
 ## 4. Triển khai lần đầu
 
+### Cổng kiểm tra trước khi CD phát hành
+
+`Backend CD (VPS)` gọi lại workflow `Backend CI` trên đúng commit release, đợi kiểm thử backend/PostgreSQL, frontend (ci/lint/unit/build), cú pháp script và Docker build đạt rồi mới đẩy image và triển khai. Một job lỗi sẽ chặn các bước build/push/deploy tiếp theo. Frontend chỉ được kiểm tra tại đây; việc publish frontend vẫn theo cấu hình hosting riêng của nhóm.
+
+Seed 4 kho trong SQL được chép lên VPS cùng release, nhưng **không tự chạy lại trên volume PostgreSQL đã có dữ liệu**. Không xóa volume để lấy seed mới. Bản sửa tính cước không thêm schema; seed mới dành cho database demo mới. Nếu DB dùng chung cần thêm hàng, dùng phiếu nhập hoặc lập bước bổ sung demo riêng sau sao lưu và duyệt rõ phạm vi.
+
 Workflow `Backend CD (VPS)` chạy khi push vào **`main`** có đụng `backend/`, `deploy/` hoặc `db/bootstrap/retrack-system.sql`; hoặc chạy tay ở tab Actions (*Run workflow*). File workflow phải nằm trên nhánh `main` thì mới có nút chạy tay, nên merge PR chứa các file này vào `main` trước.
 
 Luồng: build → đẩy `ghcr.io/<owner>/retrack-api:<sha>` → chép file lên `/opt/retrack` → `deploy-remote.sh`:

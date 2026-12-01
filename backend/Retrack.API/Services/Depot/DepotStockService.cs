@@ -237,12 +237,13 @@ public sealed partial class DepotStockService(IDepotStockRepository repository, 
         var selling = totals.SellingCosts;
         var settled = batch.SettledAt != null;
         var outputVat = batch.VatAmount ?? 0;
-        var late = await repository.HasLateCostsAsync(batchId);
+        var freight = await repository.FreightAsync(batchId);
+        var late = await repository.HasLateCostsAsync(batchId) || freight.IsPending;
         return new(sources, expenses, complete, cost, selling, settled ? batch.GrossAmount : null,
             settled && !late ? batch.NetAmount - outputVat - adjustedCost - selling : null, settled,
             "FIFO theo nguồn nhận; nguồn pickup cũ thiếu nhật ký dùng mốc ước tính. Snapshot ban đầu giữ nguyên. Vốn sau đối soát cộng các bút toán bổ sung theo tỷ lệ lượng hàng từ nguồn; không thay đổi tiền mua/bán đã thỏa thuận. Chưa gồm thuế thu nhập/hàng trả/chi phí chưa ghi.", late, adjustedCost,
             totals.SourceCount, totals.ExpenseCount, totals.HasReconciliation,
-            settled ? batch.VatAmount : null, settled ? batch.NetAmount : null);
+            settled ? batch.VatAmount : null, settled ? batch.NetAmount : null, freight);
     }
     public async Task AddBatchExpenseAsync(Guid ownerId, Guid depotId, Guid batchId, CreateBatchExpenseDto dto)
     {
@@ -250,7 +251,17 @@ public sealed partial class DepotStockService(IDepotStockRepository repository, 
         if (dto.OperationId == Guid.Empty || string.IsNullOrWhiteSpace(dto.Description) || dto.Description.Length > 255)
             throw new ArgumentException("Cần mã thao tác và mô tả chi phí.");
         await using var tx = await work.BeginAsync(); await batches.LockDepotAsync(depotId);
-        if (await repository.FindBatchAsync(depotId, batchId) == null) throw new KeyNotFoundException("Không tìm thấy lô.");
+        var batch = await repository.FindBatchAsync(depotId, batchId) ?? throw new KeyNotFoundException("Không tìm thấy lô.");
+        if (dto.Source is not ("OTHER" or "INTERNAL_SHIPPING")) throw new ArgumentException("Nguồn chi phí không hợp lệ.");
+        var freightId = FreightIdentity.InternalExpense(batchId);
+        if (dto.Source == "INTERNAL_SHIPPING")
+        {
+            if (batch.ShippingMethod != "INTERNAL") throw new DepotConflictException("Lô đang thuê ngoài; cước được lấy từ vận đơn đã giao. Không ghi lại cước ở đây.");
+            if (batch.Status is "DRAFT" or "LISTED" or "MARKETPLACE" or "PENDING_APPROVAL" or "PENDING_FACTORY" or "TRANSPORT_READY" or "ACCEPTED" or "READY_FOR_PICKUP" or "CANCELLED")
+                throw new DepotConflictException("Chỉ xác nhận chi phí thực tế xe kho khi lô đã bắt đầu vận chuyển. Trước đó dùng báo giá dự kiến.");
+            dto = dto with { OperationId = freightId, Description = "Vận chuyển bằng xe kho — chi phí đã xác nhận" };
+        }
+        else if (dto.OperationId == freightId) throw new ArgumentException("Mã này dành riêng cho chi phí xe kho.");
         var old = await repository.FindExpenseAsync(dto.OperationId);
         if (old != null)
         {
