@@ -13,6 +13,7 @@ public interface IDepotService
     Task<PaymentSummaryDto> GetPaymentSummaryAsync(Guid ownerId, Guid depotId);
     Task<DepotProfileDto> GetProfileAsync(Guid ownerId, Guid depotId);
     Task<DepotProfileDto> UpdateProfileAsync(Guid ownerId, Guid depotId, UpdateDepotProfileDto dto);
+    Task<DepotReviewListDto> GetReviewsAsync(Guid ownerId, Guid depotId, DepotReviewQuery query);
     Task<PagedResult<FactoryPartnerDto>> GetFactoriesAsync(Guid ownerId, Guid depotId, FactorySearchQuery query);
     Task<PagedResult<DemandDto>> GetDemandsAsync(Guid ownerId, Guid depotId, DepotQuery query);
 }

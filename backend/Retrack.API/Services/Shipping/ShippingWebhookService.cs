@@ -11,7 +11,7 @@ public sealed class ShippingWebhookService(IShippingRepository repository)
         string? FindId(JsonElement item,int depth=0) {
             if(depth>5 || item.ValueKind!=JsonValueKind.Object)return null;
             foreach(var property in item.EnumerateObject()) {
-                if(property.Name is "orderId" or "orderID" && property.Value.ValueKind==JsonValueKind.String)return property.Value.GetString();
+                if(property.Name is "_id" or "order_id" or "orderId" or "orderID" && property.Value.ValueKind==JsonValueKind.String)return property.Value.GetString();
                 if(property.Value.ValueKind==JsonValueKind.Object && FindId(property.Value,depth+1) is {} id)return id;
             }
             return null;
