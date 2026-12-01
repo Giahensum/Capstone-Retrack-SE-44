@@ -58,6 +58,7 @@ export default function Batches() {
             <MaterialIcon name="search" className="absolute left-3 top-1/2 -translate-y-1/2 text-d-on-surface-variant" />
             <input
               aria-label="Tìm mã lô hoặc vật liệu"
+              type="search" maxLength={255}
               className={`${inputClass} pl-10 w-full bg-white`}
               placeholder="Tìm mã lô hoặc vật liệu..."
               value={search}

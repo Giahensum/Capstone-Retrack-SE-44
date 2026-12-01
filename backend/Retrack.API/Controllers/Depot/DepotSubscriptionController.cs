@@ -14,7 +14,7 @@ public sealed class DepotSubscriptionController(IDepotSubscriptionService servic
     [HttpGet] public async Task<IActionResult> Get(Guid depotId) => Ok(ApiResponse<DepotSubscriptionDto>.Ok(await service.GetAsync(Owner, depotId)));
     [HttpGet("payment-account")] public async Task<IActionResult> Account(Guid depotId) => Ok(ApiResponse<PlatformPaymentAccountDto>.Ok(await service.PaymentAccountAsync(Owner, depotId)));
     [HttpPost("trial")] public async Task<IActionResult> Trial(Guid depotId) => Ok(ApiResponse<DepotSubscriptionDto>.Ok(await service.StartTrialAsync(Owner, depotId)));
-    [HttpGet("orders")] public async Task<IActionResult> Orders(Guid depotId, int page = 1, int pageSize = 20) => Ok(ApiResponse<PagedResult<SubscriptionOrderDto>>.Ok(await service.OrdersAsync(Owner, depotId, page, pageSize)));
+    [HttpGet("orders")] public async Task<IActionResult> Orders(Guid depotId, int page = 1, int pageSize = 20, string? status = null) => Ok(ApiResponse<PagedResult<SubscriptionOrderDto>>.Ok(await service.OrdersAsync(Owner, depotId, page, pageSize, status)));
     [HttpPost("orders")] public async Task<IActionResult> Create(Guid depotId, CreateSubscriptionOrderDto dto) => Ok(ApiResponse<SubscriptionOrderDto>.Ok(await service.CreateOrderAsync(Owner, depotId, dto.OperationId)));
     [HttpPost("orders/{id:guid}/payos-link")] public async Task<IActionResult> Link(Guid depotId, Guid id) => Ok(ApiResponse<PayOsLinkDto>.Ok(await service.CreateLinkAsync(Owner, depotId, id)));
     [HttpPost("orders/{id:guid}/payos-sync")] public async Task<IActionResult> Sync(Guid depotId, Guid id) => Ok(ApiResponse<string>.Ok(await service.SyncAsync(Owner, depotId, id)));

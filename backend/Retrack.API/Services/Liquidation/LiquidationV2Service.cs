@@ -62,7 +62,7 @@ public sealed partial class LiquidationV2Service(ILiquidationV2Repository reposi
             throw new ArgumentException("Thời hạn thu gom sau khi đóng phiên phải từ 24 giờ đến 60 ngày.");
         var times = new[] { ToUtc(dto.SurveyStart, "Khảo sát bắt đầu"), ToUtc(dto.SurveyEnd, "Khảo sát kết thúc"),
             ToUtc(dto.BiddingStart, "Mở trả giá"), ToUtc(dto.BiddingEnd, "Đóng trả giá") };
-        var deadline = times[3].AddMinutes(LiquidationV2Rules.MaxExtensionMinutes).AddHours(dto.CollectionWindowHours);
+        var deadline = times[3].AddHours(dto.CollectionWindowHours);
         LiquidationRules.CheckSchedule(times[0], times[1], times[2], times[3], deadline);
         var now = Now;
         if (times[0] < now.AddMinutes(-5)) throw new ArgumentException("Lịch khảo sát không được bắt đầu trong quá khứ.");
@@ -363,17 +363,14 @@ public sealed partial class LiquidationV2Service(ILiquidationV2Repository reposi
             repository.AddNotice(Notification.ForDepot(previous.OwnerId, previous.DepotId, "LIQUIDATION", "Giá của bạn đã bị vượt",
                 $"Hạng mục {item.Name} của phiên {lot.Title} có đơn giá cao hơn. Xem giá hiện tại và thời gian còn lại trước khi trả tiếp.",
                 targetType: "LIQUIDATION_V2", targetId: lot.Id));
-        var (end, count, extended) = LiquidationV2Rules.Extend(now, lot.BiddingEnd, lot.ExtensionCount);
+        // Giờ đóng phiên cố định theo lịch Seller đặt: trả giá sát giờ không làm lùi giờ đóng.
         var bid = new LiquidationItemBid { Id = input.OperationId, LotId = lot.Id, ItemId = item.Id, OwnerId = ownerId, DepotId = depotId,
-            UnitPrice = input.UnitPrice, CreatedAt = now, ExtendedEnd = extended ? end : null };
+            UnitPrice = input.UnitPrice, CreatedAt = now };
         repository.AddBid(bid);
         item.HighestUnitPrice = input.UnitPrice; item.HighestBidId = bid.Id; item.BidCount++;
-        lot.BidCount++; lot.BiddingEnd = end; lot.ExtensionCount = count;
-        if (extended)
-            repository.AddNotice(SellerNotice(lot.SellerId, lot.Id, "Phiên được gia hạn sát giờ",
-                $"Phiên {lot.Title} nhận giá mới trong 2 phút cuối nên giờ đóng chung lùi thêm {LiquidationV2Rules.ExtensionMinutes} phút (lần {count}/{LiquidationV2Rules.MaxExtensions})."));
+        lot.BidCount++;
         await work.SaveAsync(); await tx.CommitAsync();
-        return new(bid.Id, item.Id, bid.UnitPrice, LiquidationV2Rules.Amount(item.Quantity, bid.UnitPrice), bid.CreatedAt, lot.BiddingEnd, lot.ExtensionCount, extended);
+        return new(bid.Id, item.Id, bid.UnitPrice, LiquidationV2Rules.Amount(item.Quantity, bid.UnitPrice), bid.CreatedAt, lot.BiddingEnd, lot.ExtensionCount, false);
     }
 
     public async Task<PagedResult<LiquidationV2MyBidDto>> MyBidsAsync(Guid ownerId, Guid depotId, Guid lotId, Guid itemId, int page)
@@ -638,6 +635,6 @@ public sealed partial class LiquidationV2Service(ILiquidationV2Repository reposi
 
     private static LiquidationV2SummaryDto Summary(LiquidationLot x, DateTime now, int itemCount, string[] names) => new(x.Id, x.Title, x.PublicArea,
         itemCount, names, x.BidCount, LiquidationRules.Phase(x.Status, now, x.SurveyStart, x.SurveyEnd, x.BiddingStart, x.BiddingEnd), x.Status,
-        x.SurveyStart, x.SurveyEnd, x.BiddingStart, x.BiddingEnd, x.OriginalEnd.AddMinutes(LiquidationV2Rules.MaxExtensionMinutes), x.ExtensionCount,
-        LiquidationV2Rules.MaxExtensions - x.ExtensionCount, x.CollectionDeadline, x.CollectionWindowHours ?? 0, x.ImageUrls, now, PricingBasis: x.PricingBasis);
+        x.SurveyStart, x.SurveyEnd, x.BiddingStart, x.BiddingEnd, x.BiddingEnd, x.ExtensionCount,
+        0, x.CollectionDeadline, x.CollectionWindowHours ?? 0, x.ImageUrls, now, PricingBasis: x.PricingBasis);
 }

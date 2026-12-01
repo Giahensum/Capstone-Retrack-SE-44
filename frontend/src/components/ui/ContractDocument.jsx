@@ -1,11 +1,5 @@
 import './contract-document.css';
-
-const statusLabels = {
-  PENDING_DEPOT: 'Chờ chủ vựa ký',
-  ACTIVE: 'Đang hiệu lực',
-  REJECTED: 'Đã từ chối',
-  TERMINATED: 'Đã chấm dứt',
-};
+import { contractStatusLabel } from '../../features/esign/partnershipLabels';
 
 const formatDate = (value, includeTime = true) => value
   ? new Intl.DateTimeFormat('vi-VN', includeTime
@@ -32,7 +26,7 @@ export default function ContractDocument({ contract, factoryName = 'Nhà máy tr
     <header className="contract-letterhead">
       <div><strong>RETRACK</strong><span>Nền tảng truy xuất và thu mua tái chế</span></div>
       <div className={`contract-status status-${String(contract.contractStatus || '').toLowerCase()}`}>
-        {statusLabels[contract.contractStatus] || contract.contractStatus || 'Chưa xác định'}
+        {contractStatusLabel(contract)}
       </div>
     </header>
 

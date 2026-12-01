@@ -7,16 +7,17 @@ import BatchDetailSection from './components/BatchDetailSection';
 export default function ReusableInventory() {
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
+  const [status, setStatus] = useState('AVAILABLE');
   const [view, setView] = useState('stock');
   const [selected, setSelected] = useState(null);
   const [showCosts, setShowCosts] = useState(false);
-  const stock = useDepotQuery('stock/reusable', { page, search }, view === 'stock');
-  const sales = useDepotQuery('stock/sales', { page }, view === 'sales');
+  const stock = useDepotQuery('stock/reusable', { page, search, status }, view === 'stock');
+  const sales = useDepotQuery('stock/sales', { page, search }, view === 'sales');
   return <section className="space-y-4">
     <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-d-on-surface-variant">Tivi, điện lạnh, nội thất… đã nhận và duyệt nhập. Ghi bán ngoài app sau khi giao hàng thực tế.</p><div className="flex gap-2">{[['stock', 'Hàng còn trong kho'], ['sales', 'Lịch sử bán ngoài']].map(([key, label]) => <button type="button" key={key} aria-pressed={view === key} className={view === key ? buttonClass : 'rounded-full border border-d-border-subtle px-4 py-2.5'} onClick={() => { setView(key); setPage(1); }}>{label}</button>)}</div></div>
     <label className="inline-flex gap-2 items-center text-sm text-d-on-surface-variant"><Input type="checkbox" checked={showCosts} onChange={e => setShowCosts(e.target.checked)} />Hiện giá vốn và chênh lệch (nâng cao)</label>
+    <div className="grid gap-3 sm:grid-cols-2"><label>Tìm {view === 'stock' ? 'theo tên đồ' : 'tên đồ / ghi chú bán'}<Input type="search" maxLength={255} className={inputClass} value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} /></label>{view === 'stock' && <label>Tồn đồ cũ<select aria-label="Tồn đồ cũ" className={inputClass} value={status} onChange={e => { setStatus(e.target.value); setPage(1); }}><option value="AVAILABLE">Còn hàng</option><option value="SOLD_OUT">Đã bán hết</option><option value="">Tất cả</option></select></label>}</div>
     {view === 'stock' ? <>
-      <label className="block max-w-lg">Tìm theo tên đồ<Input type="search" maxLength={255} className={inputClass} value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} /></label>
       <QueryState query={stock}><GridTable headers={['Món đồ / tình trạng', 'Nguồn', 'Đã nhận', 'Đã bán', 'Khả dụng', ...(showCosts ? ['Giá vốn / đơn vị'] : []), 'Thao tác']} empty={!stock.data?.items.length}>
         {stock.data?.items.map(x => <tr key={x.id}><td className={cellClass}><p className="font-semibold">{x.name}</p><p className="text-sm text-d-on-surface-variant">{x.conditionNote || 'Chưa kiểm tra / chưa ghi tình trạng'}</p></td><td className={cellClass}>{x.source}</td><td className={cellClass}>{number(x.receivedQuantity)} {x.unit}</td><td className={cellClass}>{number(x.soldQuantity)}</td><td className={cellClass}>{number(x.availableQuantity)} {x.unit}</td>{showCosts && <td className={cellClass}>{x.unitCost == null ? 'Chưa xác định' : money(x.unitCost)}</td>}<td className={cellClass}><button type="button" className={buttonClass} disabled={x.availableQuantity <= 0} onClick={() => setSelected(x)}>Ghi bán ngoài</button></td></tr>)}
       </GridTable><Pager page={page} setPage={setPage} total={stock.data?.totalCount} /></QueryState>

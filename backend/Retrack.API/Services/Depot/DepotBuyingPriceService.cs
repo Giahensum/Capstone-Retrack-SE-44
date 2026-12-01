@@ -14,6 +14,7 @@ public sealed class DepotBuyingPriceService(IDepotBuyingPriceRepository prices, 
     {
         await scope.RequireOwnerAsync(ownerId, depotId);
         if (query.Page < 1 || query.PageSize is < 1 or > 100 || query.Search?.Length > 100) throw new ArgumentException("Phân trang không hợp lệ.");
+        if (query.Status is not (null or "" or "ACTIVE" or "INACTIVE")) throw new ArgumentException("Trạng thái công bố không hợp lệ.");
         return await prices.ListAsync(depotId, query);
     }
     public async Task<DepotBuyingPriceDto> SaveAsync(Guid ownerId, Guid depotId, string material, SaveDepotBuyingPriceDto dto)

@@ -39,7 +39,12 @@ public sealed class DepotBatchRepository(AppDbContext db) : IDepotBatchRepositor
             source = source.Where(b => b.Status == query.Status);
         }
         if (!string.IsNullOrWhiteSpace(query.Search))
-            source = source.Where(b => b.MaterialType.Contains(query.Search) || b.Id.ToString().Contains(query.Search) || (b.Code != null && b.Code.Contains(query.Search)));
+        {
+            var search = query.Search.Trim().ToLowerInvariant();
+            var materials = Retrack.API.Services.Shared.MaterialCatalog.SearchValues(search);
+            source = source.Where(b => materials.Contains(b.MaterialType) || b.MaterialType.ToLower().Contains(search) ||
+                b.Id.ToString().Contains(search) || (b.Code != null && b.Code.ToLower().Contains(search)));
+        }
         var total = await source.CountAsync();
         source = query.Sort switch
         {

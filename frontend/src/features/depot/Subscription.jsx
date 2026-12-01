@@ -80,13 +80,16 @@ function ManualPaymentAccount({ account }) {
 export default function Subscription() {
   const [page, setPage] = useState(1);
   const [operationId, setOperationId] = useState(() => crypto.randomUUID());
+  const [orderStatus, setOrderStatus] = useState('');
   const [refundOrder, setRefundOrder] = useState(null);
   const q = useDepotQuery('subscription');
-  const orders = useDepotQuery('subscription/orders', { page, pageSize: 20 });
+  const orders = useDepotQuery('subscription/orders', { page, pageSize: 20, status: orderStatus });
+  // Đơn cần thanh toán độc lập với trang lịch sử đang xem.
+  const pendingOrder = useDepotQuery('subscription/orders', { pageSize: 1, status: 'PENDING' });
   const trial = useDepotMutation('post', 'subscription/trial');
   const buy = useDepotMutation('post', 'subscription/orders', () => { setPage(1); setOperationId(crypto.randomUUID()); });
   const d = q.data;
-  const pending = orders.data?.items.find(x => x.status === 'PENDING');
+  const pending = pendingOrder.data?.items[0];
   const busy = trial.isPending || buy.isPending;
   return <div className="mx-auto w-full max-w-7xl space-y-6 p-4 md:p-6">
     <PageHeader title="Gói quản lý kho" description="Thanh toán cho phần mềm quản lý của kho đang chọn. RETRACK không thu hoa hồng giao dịch; tiền hàng do các bên tự thanh toán." />
@@ -96,11 +99,12 @@ export default function Subscription() {
       <p className="text-sm">Hạn trả phí: <strong>{d.paidUntil ? date(d.paidUntil) : 'Chưa có'}</strong>{d.trialEndsAt && <> · Hạn dùng thử: <strong>{date(d.trialEndsAt)}</strong></>}</p>
       <p className="text-sm text-d-on-surface-variant">Gia hạn cộng một tháng lịch vào hạn còn lại; gói hết hạn thì tính từ ngày kích hoạt. Không tự gia hạn. Hết hạn vẫn xem dữ liệu, đối soát và hoàn tất giao dịch đang có; cần gói để mở nghiệp vụ mới. Hồ sơ kho vẫn cần Admin xác minh.</p>
       <div className="flex flex-wrap gap-3">{d.canStartTrial && <button className={buttonClass} disabled={busy} onClick={() => trial.mutate()}>Dùng thử {d.trialDays} ngày</button>}
-        {d.status !== 'DISABLED' && <button className={buttonClass} disabled={busy || orders.isPending || orders.isError || !!pending} onClick={() => buy.mutate({ body: { operationId } })}>{buy.isPending ? 'Đang lập đơn…' : pending ? (pending.proofUrl ? 'Đang chờ đối soát gói' : 'Đang có đơn chờ thanh toán') : d.hasAccess ? 'Gia hạn một tháng' : 'Mua gói một tháng'}</button>}</div>
+        {d.status !== 'DISABLED' && <button className={buttonClass} disabled={busy || pendingOrder.isPending || pendingOrder.isError || !!pending} onClick={() => buy.mutate({ body: { operationId } })}>{buy.isPending ? 'Đang lập đơn…' : pending ? (pending.proofUrl ? 'Đang chờ đối soát gói' : 'Đang có đơn chờ thanh toán') : d.hasAccess ? 'Gia hạn một tháng' : 'Mua gói một tháng'}</button>}</div>
       <MutationError mutation={trial} /><MutationError mutation={buy} />
     </section>}</QueryState>
+    <QueryState query={pendingOrder}>{pending && <OrderPayment key={pending.id} order={pending} payOsAvailable={d?.payOsAvailable} />}</QueryState>
+    <label className="block max-w-sm">Trạng thái đơn mua gói<select aria-label="Trạng thái đơn mua gói" className={inputClass} value={orderStatus} onChange={e => { setOrderStatus(e.target.value); setPage(1); }}><option value="">Tất cả</option>{Object.entries(orderLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
     <QueryState query={orders}>
-      {pending && <OrderPayment key={pending.id} order={pending} payOsAvailable={d?.payOsAvailable} />}
       <section className="space-y-3"><h2 className="text-lg font-bold">Lịch sử mua và gia hạn</h2><div className="overflow-x-auto rounded-2xl border border-d-border-subtle bg-white shadow-sm"><table className="w-full min-w-[560px] text-left text-sm"><thead><tr>{['Mã đơn', 'Ngày lập', 'Số tiền', 'Trạng thái', 'Thời hạn được cộng', 'Thao tác'].map(x => <th key={x} className="p-4">{x}</th>)}</tr></thead><tbody>{orders.data?.items.map(o => <tr key={o.id} className="border-t border-d-border-subtle"><td className="p-4">#{o.orderCode}</td><td className="p-4">{date(o.createdAt)}</td><td className="p-4">{money(o.amount)}</td><td className="p-4">{o.status === 'PENDING' && o.proofUrl ? 'Chờ đối soát' : orderLabels[o.status] ?? o.status}</td><td className="p-4">{o.periodRevokedAt ? 'Đã hoàn kỳ này' : o.periodStart && o.periodEnd ? `${date(o.periodStart)} – ${date(o.periodEnd)}` : 'Chưa kích hoạt'}</td><td className="p-4">{refundKindsFor(o).length > 0 && <button type="button" className="min-h-11 text-sm font-semibold text-d-primary underline" onClick={() => setRefundOrder(o)}>Yêu cầu hoàn tiền</button>}</td></tr>)}</tbody></table>{orders.data?.items.length === 0 && <p className="p-5">Chưa có đơn mua gói.</p>}</div><Pager page={page} setPage={setPage} total={orders.data?.totalCount} /></section>
     </QueryState>
     <Refunds />

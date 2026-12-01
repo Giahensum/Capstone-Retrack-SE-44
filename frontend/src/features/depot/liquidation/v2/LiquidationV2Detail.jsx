@@ -44,7 +44,7 @@ export default function LiquidationV2Detail({ id, onClose, startWithAgreement = 
       <BatchDetailSection title="Lịch, địa chỉ và liên hệ khảo sát" initiallyOpen={['UPCOMING', 'SURVEY'].includes(c.phase)}><div className="grid gap-3 sm:grid-cols-2">
         <Tile icon={Search} tone="blue" label="Khảo sát" value={`${localTime(c.surveyStart)} → ${localTime(c.surveyEnd)}`} hint="Đăng ký hạng mục trước giờ kết thúc khảo sát" />
         <Tile icon={Gavel} tone="primary" label="Mở trả giá" value={localTime(c.biddingStart)} hint="Mọi hạng mục dùng chung một giờ đóng" />
-        <Tile icon={Timer} tone="amber" label="Đóng hiện tại" value={localTime(c.biddingEnd)} hint={`Còn ${c.extensionsLeft}/5 lượt gia hạn 2 phút, tối đa tới ${localTime(c.hardEnd)}`} />
+        <Tile icon={Timer} tone="amber" label="Đóng hiện tại" value={localTime(c.biddingEnd)} hint="Giờ đóng cố định, không gia hạn" />
         <Tile icon={PackageCheck} tone="teal" label="Hạn thu gom" value={c.phase === 'AWARDED' || c.phase === 'NO_SALE' ? localTime(c.collectionDeadline) : `${Math.round(c.collectionWindowHours / 24 * 10) / 10} ngày sau khi đóng`} />
         <Tile icon={d.address ? MapPin : Lock} tone={d.address ? 'blue' : 'slate'} label="Địa chỉ khảo sát" value={d.address ?? 'Đăng ký khảo sát để xem'} />
         <Tile icon={d.contactPhone ? Phone : Lock} tone={d.contactPhone ? 'blue' : 'slate'} label="Liên hệ bên bán" value={d.contactPhone ?? 'Chỉ hiện cho kho đã đăng ký'} />
@@ -56,7 +56,7 @@ export default function LiquidationV2Detail({ id, onClose, startWithAgreement = 
       {c.imageUrls.length > 0 && <Section icon={Images} title={`Ảnh hiện trạng (${c.imageUrls.length})`}>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">{c.imageUrls.map((url, i) => <a key={url} href={url} target="_blank" rel="noopener noreferrer"><img src={url} alt={`Hiện trạng ảnh ${i + 1}`} className="h-28 w-full rounded-xl object-cover" /></a>)}</div>
       </Section>}
-      <BatchDetailSection title="Quy tắc trả giá và thanh toán"><Notice tone="blue" icon={Info}>Trả giá theo đơn giá (đ/kg, đ/cái, đ/bộ) cho từng hạng mục, mỗi hạng mục có kho thắng riêng và kho thắng nhận toàn bộ hạng mục. {c.pricingBasis === 'CONFIRMED_HANDOVER_QUANTITY' ? 'Tiền mua theo cân / kiểm đếm bàn giao được Seller xác nhận; hao hụt sau phân loại do kho chịu.' : 'Phiên cũ tính tiền theo lượng đã đăng.'} Giá hợp lệ trong 2 phút cuối cộng thêm 2 phút cho giờ đóng chung, tối đa 5 lần. RETRACK không thu hộ tiền hàng hay cọc.</Notice></BatchDetailSection>
+      <BatchDetailSection title="Quy tắc trả giá và thanh toán"><Notice tone="blue" icon={Info}>Trả giá theo đơn giá (đ/kg, đ/cái, đ/bộ) cho từng hạng mục, mỗi hạng mục có kho thắng riêng và kho thắng nhận toàn bộ hạng mục. {c.pricingBasis === 'CONFIRMED_HANDOVER_QUANTITY' ? 'Tiền mua theo cân / kiểm đếm bàn giao được Seller xác nhận; hao hụt sau phân loại do kho chịu.' : 'Phiên cũ tính tiền theo lượng đã đăng.'} Giờ đóng phiên cố định: trả giá sát giờ không làm lùi giờ đóng. RETRACK không thu hộ tiền hàng hay cọc.</Notice></BatchDetailSection>
     </>}</QueryState>
   </Modal>;
 }
@@ -68,7 +68,6 @@ function Clock({ campaign: c, fetchedAt }) {
   return <div aria-live="polite" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-gradient-to-br from-[#446900] to-[#2d4700] p-4 text-white">
     <p className="flex items-center gap-2 text-sm font-semibold text-[#a3e635]"><Timer size={16} aria-hidden="true" />{bidding ? 'Phiên đóng chung sau' : 'Mở trả giá sau'}</p>
     <p className="text-2xl font-black tabular-nums">{formatRemaining(remaining)}</p>
-    {c.extensionCount > 0 && <p className="w-full text-xs text-white/80">Đã gia hạn {c.extensionCount} lần (còn {c.extensionsLeft}). Giờ đóng mới: {localTime(c.biddingEnd)}.</p>}
   </div>;
 }
 

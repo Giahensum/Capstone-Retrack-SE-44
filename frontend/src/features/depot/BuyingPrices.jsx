@@ -31,13 +31,16 @@ function PriceForm({ price, existingMaterials, onClose }) {
 }
 export default function BuyingPrices() {
   const [page, setPage] = useState(1);
+  const [search, setSearch] = useState(''), [status, setStatus] = useState('');
   const [editing, setEditing] = useState(null);
-  const query = useDepotQuery('buying-prices', { page }, true, 30000);
+  const query = useDepotQuery('buying-prices', { page, search, status }, true, 30000);
+  const catalog = useDepotQuery('buying-prices', { pageSize: 100 }, !!editing);
   return <Page title="Giá thu mua của kho" description="Công bố giá riêng theo vật liệu để người bán cân nhắc khi chọn kho chỉ định.">
     <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-d-on-surface-variant">Giá đ/kg; chỉ giá đang công bố được gửi cho Seller. Giờ cập nhật theo Việt Nam.</p><div className="flex gap-2"><button type="button" className="inline-flex items-center justify-center gap-2 rounded-full font-semibold transition active:scale-[.98] disabled:pointer-events-none disabled:opacity-50 outline-none focus-visible:ring-2 focus-visible:ring-d-primary/30 focus-visible:ring-offset-1 min-h-11 px-5 py-2 text-sm border border-d-border-subtle bg-white text-d-on-surface hover:bg-d-surface-container" onClick={() => query.refetch()}>Tải lại</button><button type="button" className={buttonClass} onClick={() => setEditing({})}>Công bố giá thu mua</button></div></div>
+    <div className="grid gap-3 sm:grid-cols-2"><label>Vật liệu<Select aria-label="Vật liệu" className={inputClass} value={search} onChange={e => { setSearch(e.target.value); setPage(1); }}><option value="">Tất cả vật liệu</option>{materials.map(x => <option key={x} value={x}>{materialLabel(x)}</option>)}</Select></label><label>Trạng thái công bố<Select aria-label="Trạng thái công bố" className={inputClass} value={status} onChange={e => { setStatus(e.target.value); setPage(1); }}><option value="">Tất cả</option><option value="ACTIVE">Đang công bố</option><option value="INACTIVE">Đã ẩn</option></Select></label></div>
     <QueryState query={query}><GridTable headers={['Vật liệu', 'Giá tham khảo', 'Điều kiện', 'Cập nhật', 'Công bố', 'Thao tác']} empty={!query.data?.items.length}>
       {query.data?.items.map(x => <tr key={x.materialType}><td className={cellClass}>{materialLabel(x.materialType)}</td><td className={cellClass}><strong>{money(x.pricePerKg)} / kg</strong></td><td className={cellClass}><p className="max-w-sm whitespace-pre-wrap break-words">{x.conditionNote || 'Chốt theo hàng thực tế'}</p></td><td className={cellClass}>{new Date(x.updatedAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</td><td className={cellClass}><span className={`rounded-full px-3 py-1 text-sm ${x.isActive ? 'bg-d-primary/10 text-d-primary' : 'bg-d-surface-container text-d-on-surface-variant'}`}>{x.isActive ? 'Đang công bố' : 'Đã ẩn'}</span></td><td className={cellClass}><button type="button" className={buttonClass} onClick={() => setEditing(x)}>Cập nhật</button></td></tr>)}
     </GridTable><Pager page={page} setPage={setPage} total={query.data?.totalCount} /></QueryState>
-    {editing && <PriceForm price={editing} existingMaterials={query.data?.items.map(x => x.materialType) ?? []} onClose={() => { setEditing(null); query.refetch(); }} />}
+    {editing && <QueryState query={catalog}><PriceForm price={editing} existingMaterials={catalog.data?.items.map(x => x.materialType) ?? []} onClose={() => { setEditing(null); query.refetch(); }} /></QueryState>}
   </Page>;
 }

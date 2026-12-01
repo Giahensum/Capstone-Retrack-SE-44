@@ -40,7 +40,7 @@ export default function Payments() {
     {summary.isError ? <ErrorState onRetry={() => summary.refetch()}>{depotError(summary.error)}</ErrorState> : <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
       {cards.map(([icon, label, value]) => <StatCard key={label} label={label} value={value} loading={summary.isPending} icon={<MaterialIcon name={icon} className="text-xl" />} />)}</div>}
     <div className="bg-white rounded-2xl border border-d-border-subtle shadow-sm p-4 flex flex-col xl:flex-row gap-4">
-      <label className="flex-1">Tìm người bán hoặc mã đơn<input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+      <label className="flex-1">Tìm người bán / số điện thoại / mã đơn<input type="search" maxLength={255} value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }}
         className={inputClass} /></label>
       <label>Trạng thái<select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} className={inputClass}>
         <option value="">Tất cả</option>{paymentStates.map(value => <option key={value} value={value}>{PICKUP_STATUS_LABEL[value]}</option>)}
