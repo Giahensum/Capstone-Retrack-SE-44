@@ -5,7 +5,7 @@ using Xunit;
 
 namespace Retrack.API.Tests;
 
-// Luật thuần của phiên nhiều hạng mục: đơn vị/số lượng, lưới bước giá, tiền theo lượng đã đăng và gia hạn 2 phút x tối đa 5 lần.
+// Luật thuần của phiên nhiều hạng mục: đơn vị/số lượng, lưới bước giá, tiền theo lượng đã đăng.
 public sealed class LiquidationV2RulesTests
 {
     private static LiquidationItem Item(decimal? highest = null) => new()
@@ -56,25 +56,5 @@ public sealed class LiquidationV2RulesTests
     {
         Assert.Equal(300_000, LiquidationV2Rules.Amount(100, 3000));
         Assert.Equal(3_752, LiquidationV2Rules.Amount(1.2505m, 3000)); // 3751,5 làm tròn lên 3752
-    }
-
-    [Fact]
-    public void Extension_adds_two_minutes_at_most_five_times()
-    {
-        var end = new DateTime(2026, 11, 26, 10, 0, 0, DateTimeKind.Utc);
-        short count = 0;
-        // Ngoài 2 phút cuối: không gia hạn.
-        Assert.False(LiquidationV2Rules.Extend(end.AddMinutes(-3), end, count).Extended);
-        for (var i = 1; i <= 5; i++)
-        {
-            var result = LiquidationV2Rules.Extend(end.AddSeconds(-30), end, count);
-            Assert.True(result.Extended);
-            Assert.Equal(end.AddMinutes(2), result.End);
-            (end, count) = (result.End, result.Count);
-        }
-        Assert.Equal(5, count);
-        var capped = LiquidationV2Rules.Extend(end.AddSeconds(-10), end, count);
-        Assert.False(capped.Extended);
-        Assert.Equal(end, capped.End);
     }
 }

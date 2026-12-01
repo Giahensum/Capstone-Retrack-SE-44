@@ -18,6 +18,7 @@ import { materials, money, number, today } from "../data/factoryState";
 import { mapOrder } from "../data/factoryApi";
 import { useFactoryDashboard, useFactoryPage, useFactoryPrices } from "../data/useFactoryData";
 import ContractDocument from "../../../../components/ui/ContractDocument";
+import { PARTNERSHIP_LABELS, contractActionLabel, contractExpired as isContractExpired, contractStatusLabel, partnershipLabel } from "../../../esign/partnershipLabels";
 import { PartnershipEsignPanel, usePartnershipEsign, usePartnershipEsignReturn } from "../../../esign/PartnershipEsign";
 
 const MaterialSelect = ({ value, onChange, all = false }) => (
@@ -613,7 +614,8 @@ export function Demands() {
   );
 }
 export function Partners({ navigate }) {
-  const { act } = useFactory();
+  const { state, act } = useFactory();
+  const factoryName = state.profile.companyName || undefined;
   const [filter, setFilter] = useState("");
   const [change, setChange] = useState(null);
   const [contract, setContract] = useState(null);
@@ -650,28 +652,20 @@ export function Partners({ navigate }) {
         <Field label="Trạng thái">
           <Select value={filter} onChange={(e) => { setFilter(e.target.value); setPage(1); }}>
             <option value="">Tất cả</option>
-            {["PENDING", "APPROVED", "DECLINED", "BLOCKED"].map((s) => (
-              <option key={s} value={s}>
-                {
-                  {
-                    PENDING: "Chưa quyết định", DECLINED: "Không hợp tác",
-                    APPROVED: "Đã duyệt",
-                    BLOCKED: "Đã chặn",
-                  }[s]
-                }
-              </option>
+            {Object.entries(PARTNERSHIP_LABELS).map(([value, text]) => (
+              <option key={value} value={value}>{text}</option>
             ))}
           </Select>
         </Field>
       </div>
       <div className="partner-grid">
         {depots.map((d) => {
-            const contractExpired = d.contractStatus === "ACTIVE" && d.contractExpiresAt && new Date(d.contractExpiresAt) <= new Date();
+            const contractExpired = isContractExpired(d);
             return (
               <Card
                 key={d.id}
                 title={d.name}
-                action={<Status value={d.status} />}
+                action={<span className={`status status-${d.status}`}>{partnershipLabel(d.status)}</span>}
               >
                 <p>
                   {d.address}
@@ -699,7 +693,7 @@ export function Partners({ navigate }) {
                   >
                     Xem đơn & đánh giá
                   </Button>
-                  {d.contractTerms && <Button secondary onClick={() => setContractView(d)}>Xem hợp đồng</Button>}
+                  {d.contractTerms && <Button secondary={contractActionLabel(d, "FACTORY") === "Xem hợp đồng"} onClick={() => setContractView(d)}>{contractActionLabel(d, "FACTORY")}</Button>}
                   {d.contractStatus === "ACTIVE" && !["PENDING_DEPOT", "PENDING_FACTORY"].includes(d.terminationStatus) && <Button danger onClick={() => setTermination({ ...d, mode: "request", reason: "" })}>Đề nghị chấm dứt</Button>}
                   {d.terminationStatus === "PENDING_FACTORY" && <Button danger onClick={() => setTermination({ ...d, mode: "decision" })}>Xử lý đề nghị chấm dứt</Button>}
                   {d.status !== "BLOCKED" && (d.contractStatus !== "ACTIVE" || contractExpired) && <><Button onClick={() => setContract({ ...d, terms: d.contractTerms || `HỢP ĐỒNG HỢP TÁC THU MUA NGUYÊN LIỆU TÁI CHẾ\n\nBên mua: Nhà máy trên hệ thống RETRACK.\nBên bán: ${d.name}.\n\nHai bên thống nhất giao nhận nguyên liệu theo từng lô trên RETRACK; khối lượng và chất lượng được chốt theo kết quả cân và KCS; tiền quyết toán được xác định từ khối lượng nghiệm thu nhân đơn giá đã thống nhất. Hai bên cam kết cung cấp thông tin hợp pháp, bảo mật dữ liệu và xử lý tranh chấp theo pháp luật Việt Nam.`, validMonths: 12, confirmed: false })}>{contractExpired ? "Đề nghị gia hạn hợp đồng" : d.contractStatus === "PENDING_DEPOT" ? "Cập nhật và gửi lại" : "Lập hợp đồng điện tử"}</Button>
@@ -708,7 +702,7 @@ export function Partners({ navigate }) {
                   {d.blockedByDepot && <p>Kho đang chặn giao dịch.</p>}{d.legacyBlocked && <p>Trạng thái chặn cũ cần đối chiếu với quản trị viên.</p>}
                 </div>
                 {d.comment && <p className="review">Đánh giá gần nhất: {d.comment}</p>}
-                {d.contractStatus && <p className="muted">Hợp đồng {d.contractCode || ""}: {contractExpired ? "Đã hết hạn" : { PENDING_DEPOT: "Chờ chủ vựa ký", ACTIVE: "Đang hiệu lực", REJECTED: "Đã bị từ chối", TERMINATED: "Đã chấm dứt" }[d.contractStatus] || d.contractStatus}</p>}
+                {d.contractStatus && <p className="muted">Hợp đồng {d.contractCode || ""}: {contractStatusLabel(d)}</p>}
                 {d.terminationStatus === "PENDING_DEPOT" && <p className="info-box warning">Đang chờ chủ vựa xác nhận đề nghị chấm dứt.</p>}
                 {d.terminationStatus === "PENDING_FACTORY" && <p className="info-box warning">Chủ vựa đề nghị chấm dứt: {d.terminationReason}</p>}
               </Card>
@@ -759,8 +753,8 @@ export function Partners({ navigate }) {
         </Modal>
       )}
       {contractView && (
-        <Modal title={`Xem hợp đồng • ${contractView.contractCode || contractView.name}`} onClose={() => setContractView(null)}>
-          <ContractDocument contract={contractView} depotName={contractView.name} />
+        <Modal title={`Hợp đồng ${contractView.contractCode || contractView.name}`} onClose={() => setContractView(null)}>
+          <ContractDocument contract={contractView} factoryName={factoryName} depotName={contractView.name} />
           {viewEsign.isPending && viewEsign.fetchStatus !== "idle" && <p role="status" className="muted">Đang tải trạng thái ký điện tử…</p>}
           {viewEsign.isError && <p role="alert" className="info-box warning">Không tải được trạng thái ký điện tử. Đóng rồi mở lại hợp đồng để thử lại.</p>}
           <PartnershipEsignPanel partnershipId={contractView.partnershipId} status={viewEsign.data} onChanged={refreshView} />
