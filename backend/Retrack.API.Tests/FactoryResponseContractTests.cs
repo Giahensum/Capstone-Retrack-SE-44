@@ -160,7 +160,8 @@ public class FactoryResponseContractTests
         var owner = new User { Role = "FACTORY", FullName = "Factory owner" };
         var factory = new Factory { Owner = owner };
         var depot = new Depot { Name = "Depot", Owner = new User { Role = "DEPOT_OWNER" } };
-        var settledAt = DateTime.UtcNow.AddDays(-2);
+        // Giao dịch thuộc tháng hiện tại kể cả khi test chạy vào ngày đầu tháng.
+        var settledAt = DateTime.UtcNow;
         var settled = new InventoryBatch
         {
             TargetFactory = factory,
