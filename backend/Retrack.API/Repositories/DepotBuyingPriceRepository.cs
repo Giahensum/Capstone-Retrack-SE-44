@@ -12,7 +12,13 @@ public sealed class DepotBuyingPriceRepository(AppDbContext db) : IDepotBuyingPr
     public async Task<PagedResult<DepotBuyingPriceDto>> ListAsync(Guid depotId, DepotQuery query)
     {
         var rows = db.DepotBuyingPrices.AsNoTracking().Where(x => x.DepotId == depotId);
-        if (!string.IsNullOrWhiteSpace(query.Search)) rows = rows.Where(x => x.MaterialType.Contains(query.Search));
+        if (!string.IsNullOrWhiteSpace(query.Search))
+        {
+            var search = query.Search.Trim().ToLowerInvariant();
+            var materials = Retrack.API.Services.Shared.MaterialCatalog.SearchValues(search);
+            rows = rows.Where(x => materials.Contains(x.MaterialType) || x.MaterialType.ToLower().Contains(search));
+        }
+        if (!string.IsNullOrEmpty(query.Status)) rows = rows.Where(x => x.IsActive == (query.Status == "ACTIVE"));
         var count = await rows.CountAsync();
         var offset = (long)(query.Page - 1) * query.PageSize;
         return new() { Page = query.Page, PageSize = query.PageSize, TotalCount = count,

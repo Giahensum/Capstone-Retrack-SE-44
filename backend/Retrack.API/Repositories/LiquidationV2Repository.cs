@@ -73,7 +73,11 @@ public sealed class LiquidationV2Repository(AppDbContext db) : ILiquidationV2Rep
                 mine.Any(p => p.LotId == x.Id) && !bought.Any(a => a.LotId == x.Id))),
             _ => source.Where(x => x.Seller.IsActive && (x.Status != "CANCELLED" || mine.Any(p => p.LotId == x.Id)))
         };
-        if (!string.IsNullOrWhiteSpace(search)) source = source.Where(x => x.Title.Contains(search) || x.PublicArea.Contains(search));
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim().ToLowerInvariant();
+            source = source.Where(x => x.Title.ToLower().Contains(term) || x.PublicArea.ToLower().Contains(term));
+        }
         var total = await source.CountAsync();
         var offset = (long)(page - 1) * pageSize;
         var ordered = view == "OPEN" ? source.OrderBy(x => x.BiddingEnd).ThenBy(x => x.Id) : source.OrderByDescending(x => x.BiddingEnd).ThenBy(x => x.Id);

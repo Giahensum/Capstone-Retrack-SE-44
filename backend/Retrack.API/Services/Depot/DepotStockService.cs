@@ -179,6 +179,7 @@ public sealed partial class DepotStockService(IDepotStockRepository repository, 
     }
     public async Task<PagedResult<ReusableStockDto>> ReusableAsync(Guid userId, Guid depotId, DepotQuery query)
     {
+        if (query.Status is not (null or "" or "AVAILABLE" or "SOLD_OUT")) throw new ArgumentException("Trạng thái tồn đồ cũ không hợp lệ.");
         await scope.RequireOwnerAsync(userId, depotId); ValidatePage(query);
         return await repository.ReusableAsync(depotId, query);
     }

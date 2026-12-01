@@ -15,6 +15,7 @@ export default function CostTransactions({ period }) {
       <label className="text-sm">Tìm mã lô / tên đồ cũ<input type="search" maxLength={255} className={inputClass} value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} /></label>
       <label className="text-sm">Dữ liệu giá vốn<select className={inputClass} value={status} onChange={e => { setStatus(e.target.value); setPage(1); }}><option value="">Tất cả</option><option value="COMPLETE">Đủ dữ liệu</option><option value="INCOMPLETE">Thiếu dữ liệu / cần đối soát</option></select></label>
     </div>
+    <p className="text-xs text-d-on-surface-variant">Bộ lọc trên chỉ áp dụng bảng giao dịch; các thẻ tổng hợp vẫn tính theo khoảng ngày đã chọn.</p>
     <QueryState query={query}>
       <GridTable headers={['Giao dịch', 'Lượng bán', 'Tiền hàng chưa VAT', 'Giá vốn phần bán', 'Chi phí bán', 'Chênh lệch', 'Đối chiếu']} empty={query.isSuccess && !query.data?.items.length}>
         {query.data?.items.map(x => <tr key={`${x.channel}-${x.id}`}>
