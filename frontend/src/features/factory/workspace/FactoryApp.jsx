@@ -78,6 +78,7 @@ function Workspace() {
     >
       <div className="factory-shell factory-shell--embedded">
         <div className="factory-main">
+          {state.profile.verificationStatus !== "APPROVED" && tab !== "profile" && <div className="info-box warning" role="status">Hồ sơ nhà máy {state.profile.verificationStatus === "SUBMITTED" ? "đang chờ Admin RETRACK duyệt" : "chưa được xác minh"}. <button type="button" className="btn" onClick={() => navigate("profile")}>Xem hồ sơ</button></div>}
           {tab === "dashboard" && <Dashboard navigate={navigate} />}
           {tab === "marketplace" && <Marketplace navigate={navigate} directOnly={Boolean(focusId)} />}
           {tab === "demands" && <Demands />}

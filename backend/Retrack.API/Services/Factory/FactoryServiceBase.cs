@@ -36,7 +36,7 @@ public abstract class FactoryServiceBase(AppDbContext db, IFactoryOrderRepositor
         var factory = await Profiles.FindByOwnerAsync(userId, ct);
         if (factory is not null) return factory;
 
-        factory = new Retrack.API.Models.Factory { OwnerId = owner.Id, Name = owner.FullName, Address = "Chưa cập nhật" };
+        factory = new Retrack.API.Models.Factory { OwnerId = owner.Id, Name = owner.FullName, Address = "Chưa cập nhật", VerificationStatus = "UNVERIFIED" };
         Profiles.Add(factory);
         await Work.SaveAsync(ct);
         return factory;

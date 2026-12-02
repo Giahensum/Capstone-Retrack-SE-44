@@ -30,7 +30,7 @@ public class FactoryServiceWorkflowTests
     private static async Task<(Factory Factory, Depot Depot, InventoryBatch Batch)> Seed(AppDbContext db,
         string status = "RECEIVED")
     {
-        var factory = new Factory { Owner = new User { Role = "FACTORY" }, Name = "Factory", MinimumPurityPercent = 90 };
+        var factory = new Factory { Owner = new User { Role = "FACTORY" }, Name = "Factory", MinimumPurityPercent = 90, VerificationStatus = "APPROVED" };
         var depot = new Depot { Owner = new User { Role = "DEPOT_OWNER" }, Name = "Depot" };
         var batch = new InventoryBatch
         {
@@ -40,6 +40,24 @@ public class FactoryServiceWorkflowTests
         db.InventoryBatches.Add(batch);
         await db.SaveChangesAsync();
         return (factory, depot, batch);
+    }
+
+    [Fact]
+    public async Task UnverifiedFactoryCannotPublishDemandOrAcceptBatch()
+    {
+        await using var db = NewDb();
+        var (factory, _, batch) = await Seed(db, "MARKETPLACE");
+        factory.VerificationStatus = "UNVERIFIED";
+        await db.SaveChangesAsync();
+
+        var demand = await new FactoryDemandService(db).CreateAsync(factory.OwnerId,
+            new DemandRequest { MaterialType = MaterialType.PET, QuantityKg = 50, IsActive = true }, default);
+        var acceptance = await new FactoryMarketService(db).AcceptAsync(factory.OwnerId, batch.Id, new(), default);
+
+        Assert.Equal(ServiceOutcome.Conflict, demand.Outcome);
+        Assert.Equal(ServiceOutcome.Conflict, acceptance.Outcome);
+        Assert.Equal("MARKETPLACE", batch.Status);
+        Assert.Empty(db.FactoryDemands);
     }
 
     [Fact]
