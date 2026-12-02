@@ -117,7 +117,7 @@ public sealed class InventoryBatchTests : IAsyncLifetime
         var otherDepotId = Guid.NewGuid();
         db.Users.Add(new User { Id = factoryOwnerId, Email = $"demand-{factoryOwnerId}@test.invalid", Role = "FACTORY", FullName = "Factory" });
         var marker = $"Demand-{factoryOwnerId:N}";
-        var factory = new Factory { OwnerId = factoryOwnerId, Name = marker, Address = "Test", AcceptedMaterialsCsv = "PET" };
+        var factory = new Factory { VerificationStatus = "APPROVED", OwnerId = factoryOwnerId, Name = marker, Address = "Test", AcceptedMaterialsCsv = "PET" };
         db.Factories.Add(factory);
         var demand = new FactoryDemand { Factory = factory, MaterialType = "PET", RequiredWeightKg = 10, Deadline = DateTime.UtcNow.AddDays(3) };
         db.FactoryDemands.Add(demand);
@@ -149,9 +149,9 @@ public sealed class InventoryBatchTests : IAsyncLifetime
         db.Users.Add(new User { Id = factoryOwnerId, Email = $"distance-{factoryOwnerId}@test.invalid", Role = "FACTORY", FullName = "Factory" });
         var marker = $"Distance-{factoryOwnerId:N}";
         db.Factories.AddRange(
-            new Factory { OwnerId = factoryOwnerId, Name = $"{marker}-near", Address = "Test", Latitude = 10.1m, Longitude = 106, AcceptedMaterialsCsv = "PET,PAPER" },
-            new Factory { OwnerId = factoryOwnerId, Name = $"{marker}-far", Address = "Test", Latitude = 11m, Longitude = 106, AcceptedMaterialsCsv = "PET" },
-            new Factory { OwnerId = factoryOwnerId, Name = $"{marker}-unknown", Address = "Test", AcceptedMaterialsCsv = "PET" });
+            new Factory { VerificationStatus = "APPROVED", OwnerId = factoryOwnerId, Name = $"{marker}-near", Address = "Test", Latitude = 10.1m, Longitude = 106, AcceptedMaterialsCsv = "PET,PAPER" },
+            new Factory { VerificationStatus = "APPROVED", OwnerId = factoryOwnerId, Name = $"{marker}-far", Address = "Test", Latitude = 11m, Longitude = 106, AcceptedMaterialsCsv = "PET" },
+            new Factory { VerificationStatus = "APPROVED", OwnerId = factoryOwnerId, Name = $"{marker}-unknown", Address = "Test", AcceptedMaterialsCsv = "PET" });
         await db.SaveChangesAsync();
         var service = new DepotService(new Retrack.API.Repositories.DepotOwnerRepository(db), new Retrack.API.Repositories.DepotPaymentReadRepository(db));
 
@@ -183,10 +183,10 @@ public sealed class InventoryBatchTests : IAsyncLifetime
         db.Users.Add(new User { Id = factoryOwnerId, Email = $"material-filter-{factoryOwnerId}@test.invalid", Role = "FACTORY", FullName = "Factory" });
         var marker = $"MaterialFilter-{factoryOwnerId:N}";
         db.Factories.AddRange(
-            new Factory { OwnerId = factoryOwnerId, Name = $"{marker}-aluminum", Address = "Test", AcceptedMaterialsCsv = "ALUMINUM,IRON" },
-            new Factory { OwnerId = factoryOwnerId, Name = $"{marker}-legacy-label", Address = "Test", AcceptedMaterialsCsv = "Nhôm, Nhựa PET" },
-            new Factory { OwnerId = factoryOwnerId, Name = $"{marker}-pet-only", Address = "Test", AcceptedMaterialsCsv = "PET" },
-            new Factory { OwnerId = factoryOwnerId, Name = $"{marker}-empty", Address = "Test", AcceptedMaterialsCsv = "" });
+            new Factory { VerificationStatus = "APPROVED", OwnerId = factoryOwnerId, Name = $"{marker}-aluminum", Address = "Test", AcceptedMaterialsCsv = "ALUMINUM,IRON" },
+            new Factory { VerificationStatus = "APPROVED", OwnerId = factoryOwnerId, Name = $"{marker}-legacy-label", Address = "Test", AcceptedMaterialsCsv = "Nhôm, Nhựa PET" },
+            new Factory { VerificationStatus = "APPROVED", OwnerId = factoryOwnerId, Name = $"{marker}-pet-only", Address = "Test", AcceptedMaterialsCsv = "PET" },
+            new Factory { VerificationStatus = "APPROVED", OwnerId = factoryOwnerId, Name = $"{marker}-empty", Address = "Test", AcceptedMaterialsCsv = "" });
         await db.SaveChangesAsync();
         var service = new DepotService(new Retrack.API.Repositories.DepotOwnerRepository(db), new Retrack.API.Repositories.DepotPaymentReadRepository(db));
 
@@ -206,7 +206,7 @@ public sealed class InventoryBatchTests : IAsyncLifetime
     {
         await using var db = Open();
         db.Users.Add(new User { Id = factoryOwnerId, Email = $"capacity-{factoryOwnerId}@test.invalid", Role = "FACTORY", FullName = "Factory" });
-        var factory = new Factory { OwnerId = factoryOwnerId, Name = "Factory", Address = "Test", AcceptedMaterialsCsv = "PAPER", CapacityKgPerMonth = 5 };
+        var factory = new Factory { VerificationStatus = "APPROVED", OwnerId = factoryOwnerId, Name = "Factory", Address = "Test", AcceptedMaterialsCsv = "PAPER", CapacityKgPerMonth = 5 };
         db.Factories.Add(factory);
         db.FactoryDepotPartnerships.Add(new FactoryDepotPartnership { DepotId = depotId, Factory = factory, Status = "APPROVED" });
         await db.SaveChangesAsync();
@@ -234,7 +234,7 @@ public sealed class InventoryBatchTests : IAsyncLifetime
     {
         await using var db = Open();
         db.Users.Add(new User { Id = factoryOwnerId, Email = $"photos-{factoryOwnerId}@test.invalid", Role = "FACTORY", FullName = "Nhà máy" });
-        db.Factories.Add(new Factory { OwnerId = factoryOwnerId, Name = "Factory", Address = "Test", AcceptedMaterialsCsv = "PET" });
+        db.Factories.Add(new Factory { VerificationStatus = "APPROVED", OwnerId = factoryOwnerId, Name = "Factory", Address = "Test", AcceptedMaterialsCsv = "PET" });
         await db.SaveChangesAsync();
         var bytes = new byte[] { 137, 80, 78, 71, 13, 10, 26, 10, 1 };
         var file = new FormFile(new MemoryStream(bytes), 0, bytes.Length, "images", "pet.png") { Headers = new HeaderDictionary(), ContentType = "image/png" };
@@ -326,7 +326,7 @@ public sealed class InventoryBatchTests : IAsyncLifetime
     {
         await using var db = Open();
         db.Users.Add(new User { Id = factoryOwnerId, Email = $"material-{factoryOwnerId}@test.invalid", Role = "FACTORY", FullName = "Nhà máy" });
-        var factory = new Factory { OwnerId = factoryOwnerId, Name = "Factory", Address = "Test", AcceptedMaterialsCsv = "PET" };
+        var factory = new Factory { VerificationStatus = "APPROVED", OwnerId = factoryOwnerId, Name = "Factory", Address = "Test", AcceptedMaterialsCsv = "PET" };
         var batch = new InventoryBatch { DepotId = depotId, MaterialType = "Nhựa PET", DeclaredWeightKg = 10, Status = "LISTED" };
         db.Factories.Add(factory); db.InventoryBatches.Add(batch); await db.SaveChangesAsync();
         var market = new Retrack.API.Services.Factory.FactoryMarketService(db);
@@ -340,7 +340,7 @@ public sealed class InventoryBatchTests : IAsyncLifetime
     {
         await using var db = Open();
         db.Users.Add(new User { Id = factoryOwnerId, Email = $"withdraw-{factoryOwnerId}@test.invalid", Role = "FACTORY", FullName = "Nhà máy" });
-        var factory = new Factory { OwnerId = factoryOwnerId, Name = "Factory", Address = "Test" };
+        var factory = new Factory { VerificationStatus = "APPROVED", OwnerId = factoryOwnerId, Name = "Factory", Address = "Test" };
         db.Factories.Add(factory); await db.SaveChangesAsync();
         var input = Input(); input.TargetFactoryId = factory.Id;
         var service = Batches(db);
@@ -363,7 +363,7 @@ public sealed class InventoryBatchTests : IAsyncLifetime
     {
         await using var db = Open();
         db.Users.Add(new User { Id = factoryOwnerId, Email = $"cooperate-{factoryOwnerId}@test.invalid", Role = "FACTORY", FullName = "Nhà máy" });
-        var factory = new Factory { OwnerId = factoryOwnerId, Name = "Factory", Address = "Test" };
+        var factory = new Factory { VerificationStatus = "APPROVED", OwnerId = factoryOwnerId, Name = "Factory", Address = "Test" };
         db.Factories.Add(factory); await db.SaveChangesAsync();
         var input = Input(10); input.TargetFactoryId = factory.Id;
         await Batches(db).CreateAsync(ownerId, depotId, input);
@@ -434,7 +434,7 @@ public sealed class InventoryBatchTests : IAsyncLifetime
     public async Task Factory_receive_cannot_reopen_advanced_or_terminal_batches(string status)
     {
         await using var db = Open();
-        var factory = new Factory { Owner = new User { Id = factoryOwnerId, Role = "FACTORY", Email = $"guard-{factoryOwnerId}@test.invalid" }, Name = "Factory guard", Address = "Đà Nẵng" };
+        var factory = new Factory { VerificationStatus = "APPROVED", Owner = new User { Id = factoryOwnerId, Role = "FACTORY", Email = $"guard-{factoryOwnerId}@test.invalid" }, Name = "Factory guard", Address = "Đà Nẵng" };
         var batch = new InventoryBatch { DepotId = depotId, TargetFactory = factory, MaterialType = "PET", DeclaredWeightKg = 1, Status = status,
             SettledAt = status is "COMPLETED" or "PAID" ? DateTime.UtcNow : null };
         batch.TransportJob = new TransportJob { Batch = batch, Status = "DELIVERED" };
@@ -450,7 +450,7 @@ public sealed class InventoryBatchTests : IAsyncLifetime
     {
         await using var db = Open();
         db.Users.Add(new User { Id = factoryOwnerId, Email = $"roundtrip-{factoryOwnerId}@test.invalid", Role = "FACTORY", FullName = "Nhà máy thử" });
-        var factory = new Factory { OwnerId = factoryOwnerId, Name = "Nhà máy thử", Address = "Đà Nẵng", MinimumPurityPercent = 80, AcceptedMaterialsCsv = "PET" };
+        var factory = new Factory { VerificationStatus = "APPROVED", OwnerId = factoryOwnerId, Name = "Nhà máy thử", Address = "Đà Nẵng", MinimumPurityPercent = 80, AcceptedMaterialsCsv = "PET" };
         db.Factories.Add(factory);
         await db.SaveChangesAsync();
 
@@ -692,7 +692,7 @@ public sealed class InventoryBatchTests : IAsyncLifetime
     {
         await using var db = Open();
         db.Users.Add(new User { Id = factoryOwnerId, Email = $"partner-{factoryOwnerId}@test.invalid", Role = "FACTORY", FullName = "Factory" });
-        var factory = new Factory { OwnerId = factoryOwnerId, Name = "Partner", Address = "Test" };
+        var factory = new Factory { VerificationStatus = "APPROVED", OwnerId = factoryOwnerId, Name = "Partner", Address = "Test" };
         db.Factories.Add(factory);
         db.FactoryDepotPartnerships.Add(new FactoryDepotPartnership { DepotId = depotId, FactoryId = factory.Id });
         await db.SaveChangesAsync();
@@ -713,8 +713,8 @@ public sealed class InventoryBatchTests : IAsyncLifetime
     {
         await using var db = Open();
         db.Users.Add(new User { Id = factoryOwnerId, Email = $"page-{factoryOwnerId}@test.invalid", Role = "FACTORY", FullName = "Factory" });
-        var older = new Factory { OwnerId = factoryOwnerId, Name = "Older", Address = "Test" };
-        var newer = new Factory { OwnerId = factoryOwnerId, Name = "Newer", Address = "Test" };
+        var older = new Factory { VerificationStatus = "APPROVED", OwnerId = factoryOwnerId, Name = "Older", Address = "Test" };
+        var newer = new Factory { VerificationStatus = "APPROVED", OwnerId = factoryOwnerId, Name = "Newer", Address = "Test" };
         db.Factories.AddRange(older, newer);
         db.FactoryDepotPartnerships.AddRange(
             new FactoryDepotPartnership { DepotId = depotId, FactoryId = older.Id, CreatedAt = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc) },
@@ -928,7 +928,7 @@ public sealed class InventoryBatchTests : IAsyncLifetime
     {
         await using var db = Open();
         db.Users.Add(new User { Id = factoryOwnerId, Email = $"factory-{factoryOwnerId}@test.invalid", Role = "FACTORY", FullName = "Factory owner" });
-        var factory = new Factory { OwnerId = factoryOwnerId, Name = "Test factory", Address = "Test" };
+        var factory = new Factory { VerificationStatus = "APPROVED", OwnerId = factoryOwnerId, Name = "Test factory", Address = "Test" };
         db.Factories.Add(factory);
         db.FactoryDepotPartnerships.Add(new FactoryDepotPartnership { DepotId = depotId, FactoryId = factory.Id, Status = relationship });
         await db.SaveChangesAsync();
@@ -979,13 +979,13 @@ public sealed class InventoryBatchTests : IAsyncLifetime
     public async Task Demand_context_is_validated_on_server_before_reserving_stock(string scenario)
     {
         await using var db = Open();
-        var factory = new Factory { Owner = new User { Id = factoryOwnerId, Email = $"demand-{factoryOwnerId}@test.invalid", Role = "FACTORY" }, Name = "Factory demand", AcceptedMaterialsCsv = "PET,IRON" };
+        var factory = new Factory { VerificationStatus = "APPROVED", Owner = new User { Id = factoryOwnerId, Email = $"demand-{factoryOwnerId}@test.invalid", Role = "FACTORY" }, Name = "Factory demand", AcceptedMaterialsCsv = "PET,IRON" };
         db.Factories.Add(factory);
         var demand = new FactoryDemand { Factory = factory, MaterialType = scenario == "material" ? "IRON" : "PET", RequiredWeightKg = scenario == "weight" ? 5 : 50,
             Deadline = DateTime.UtcNow.AddDays(scenario == "expired" ? -1 : 1), IsActive = scenario != "inactive" };
         db.FactoryDemands.Add(demand);
         var target = factory.Id;
-        if (scenario == "factory") { var other = new Factory { OwnerId = factoryOwnerId, Name = "Other factory", AcceptedMaterialsCsv = "PET" }; db.Factories.Add(other); target = other.Id; }
+        if (scenario == "factory") { var other = new Factory { VerificationStatus = "APPROVED", OwnerId = factoryOwnerId, Name = "Other factory", AcceptedMaterialsCsv = "PET" }; db.Factories.Add(other); target = other.Id; }
         await db.SaveChangesAsync();
         var input = Input(10); input.TargetFactoryId = scenario == "public" ? null : target;
         input.SourceDemandId = scenario == "missing" ? Guid.NewGuid() : demand.Id;
@@ -997,7 +997,7 @@ public sealed class InventoryBatchTests : IAsyncLifetime
     public async Task Demand_origin_is_preserved_but_prices_are_only_reference_and_retry_keeps_same_origin()
     {
         await using var db = Open();
-        var factory = new Factory { Owner = new User { Id = factoryOwnerId, Email = $"origin-{factoryOwnerId}@test.invalid", Role = "FACTORY" }, Name = "Factory demand origin", AcceptedMaterialsCsv = "PET" };
+        var factory = new Factory { VerificationStatus = "APPROVED", Owner = new User { Id = factoryOwnerId, Email = $"origin-{factoryOwnerId}@test.invalid", Role = "FACTORY" }, Name = "Factory demand origin", AcceptedMaterialsCsv = "PET" };
         var demand = new FactoryDemand { Factory = factory, MaterialType = "Nhựa PET", RequiredWeightKg = 50, MinPricePerKg = 5000, MaxPricePerKg = 8000, Deadline = DateTime.UtcNow.AddDays(1) };
         db.FactoryDemands.Add(demand); await db.SaveChangesAsync();
         var ownerService = new DepotService(new Retrack.API.Repositories.DepotOwnerRepository(db), new Retrack.API.Repositories.DepotPaymentReadRepository(db));
@@ -1021,7 +1021,7 @@ public sealed class InventoryBatchTests : IAsyncLifetime
     public async Task Expired_contract_can_be_renewed_with_audited_previous_signed_terms()
     {
         await using var db = Open();
-        var factory = new Factory { Owner = new User { Id = factoryOwnerId, Email = $"renew-{factoryOwnerId}@test.invalid", Role = "FACTORY" }, Name = "Renew factory" };
+        var factory = new Factory { VerificationStatus = "APPROVED", Owner = new User { Id = factoryOwnerId, Email = $"renew-{factoryOwnerId}@test.invalid", Role = "FACTORY" }, Name = "Renew factory" };
         var partner = new FactoryDepotPartnership { Factory = factory, DepotId = depotId, Status = "APPROVED", ContractStatus = "ACTIVE", ContractVersion = 1,
             ContractCode = "RENEW-TEST", ContractTerms = new string('A', 80), ContractTermsHash = new string('a', 64), ContractExpiresAt = DateTime.UtcNow.AddDays(-1) };
         db.FactoryDepotPartnerships.Add(partner);
@@ -1040,7 +1040,7 @@ public sealed class InventoryBatchTests : IAsyncLifetime
     public async Task Depot_cannot_sign_an_expired_contract_proposal()
     {
         await using var db = Open();
-        var factory = new Factory { Owner = new User { Id = factoryOwnerId, Email = $"stale-contract-{factoryOwnerId}@test.invalid", Role = "FACTORY" }, Name = "Stale proposal" };
+        var factory = new Factory { VerificationStatus = "APPROVED", Owner = new User { Id = factoryOwnerId, Email = $"stale-contract-{factoryOwnerId}@test.invalid", Role = "FACTORY" }, Name = "Stale proposal" };
         var partner = new FactoryDepotPartnership { Factory = factory, DepotId = depotId, ContractStatus = "PENDING_DEPOT", ContractTermsHash = new string('a', 64), ContractExpiresAt = DateTime.UtcNow.AddDays(-1) };
         db.FactoryDepotPartnerships.Add(partner); await db.SaveChangesAsync();
         var service = new DepotPartnershipService(new DepotService(new Retrack.API.Repositories.DepotOwnerRepository(db), new Retrack.API.Repositories.DepotPaymentReadRepository(db)), new Retrack.API.Repositories.DepotPartnershipRepository(db), new Retrack.API.Repositories.DepotUnitOfWork(db));
@@ -1055,7 +1055,7 @@ public sealed class InventoryBatchTests : IAsyncLifetime
     public async Task Partnership_termination_waits_for_unresolved_QC_returns(string status, bool open)
     {
         await using var db = Open();
-        var factory = new Factory { Owner = new User { Id = factoryOwnerId, Email = $"return-contract-{factoryOwnerId}@test.invalid", Role = "FACTORY" }, Name = "Return factory" };
+        var factory = new Factory { VerificationStatus = "APPROVED", Owner = new User { Id = factoryOwnerId, Email = $"return-contract-{factoryOwnerId}@test.invalid", Role = "FACTORY" }, Name = "Return factory" };
         var batch = new InventoryBatch { DepotId = depotId, TargetFactory = factory, MaterialType = "PET", DeclaredWeightKg = 1, Status = status };
         batch.QualityCheck = new BatchQualityCheck { Batch = batch, Factory = factory, ActualWeightKg = 1, Grade = "C", IsAccepted = false };
         db.InventoryBatches.Add(batch); await db.SaveChangesAsync();

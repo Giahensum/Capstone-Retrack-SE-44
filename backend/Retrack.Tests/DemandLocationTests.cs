@@ -45,7 +45,7 @@ public sealed class DemandLocationTests : IAsyncLifetime
     }
     private Factory AddFactory(string name, int? province, decimal? lat, decimal? lng, int days)
     {
-        var factory = new Factory { Owner = User("FACTORY"), Name = marker + name, Address = name, ProvinceCode = province, Latitude = lat, Longitude = lng };
+        var factory = new Factory { Owner = User("FACTORY"), Name = marker + name, Address = name, ProvinceCode = province, Latitude = lat, Longitude = lng, VerificationStatus = "APPROVED" };
         db.FactoryDemands.Add(new() { Factory = factory, MaterialType = "IRON", RequiredWeightKg = 100, IsActive = true, Deadline = DateTime.UtcNow.AddDays(days) });
         return factory;
     }
