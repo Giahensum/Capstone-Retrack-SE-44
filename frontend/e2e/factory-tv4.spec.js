@@ -2,6 +2,7 @@ import { test, expect } from "@playwright/test";
 
 const factoryId = "10000000-0000-0000-0000-000000000001";
 const depotId = "20000000-0000-0000-0000-000000000001";
+const partnershipId = "25000000-0000-0000-0000-000000000001";
 const batchId = "30000000-0000-0000-0000-000000000001";
 const orderId = "40000000-0000-0000-0000-000000000001";
 
@@ -11,7 +12,7 @@ function apiFixture() {
       ownerId: factoryId, companyName: "Nhà máy kiểm thử", taxCode: "TEST-001",
       address: "Khu công nghiệp thử nghiệm", industrialZone: "KCN Test",
       contactPhone: "0900000000", capacityKgPerMonth: 50000,
-      minimumPurityPercent: 80,
+      minimumPurityPercent: 80, verificationStatus: "APPROVED",
       latitude: 10.8, longitude: 106.6, acceptedMaterials: ["PET"],
     },
     demands: [],
@@ -20,7 +21,7 @@ function apiFixture() {
       materialType: "PET", estimatedWeightKg: 100, isDirectOffer: false,
       status: "LISTED", createdAt: "2026-10-01T00:00:00Z", description: "Lô test", imageUrls: [],
     }],
-    partners: [{ depotId, name: "Vựa kiểm thử", address: "Địa chỉ vựa", contactPhone: "0900000001", status: "APPROVED", blockedByFactory: false, blockedByDepot: false, legacyBlocked: false }],
+    partners: [{ id: partnershipId, depotId, name: "Vựa kiểm thử", address: "Địa chỉ vựa", contactPhone: "0900000001", status: "APPROVED", blockedByFactory: false, blockedByDepot: false, legacyBlocked: false }],
     orders: [{
       id: orderId, batchId, batchCode: "LO-TEST-002", depotId, depotName: "Vựa kiểm thử",
       depotAddress: "Địa chỉ vựa", depotPhone: "0900000001", materialType: "PET",
@@ -33,6 +34,7 @@ function apiFixture() {
     failProfileOnce: false,
     failPrices: false,
     payosAvailable: false,
+    docusignConfigured: false,
     priceCalls: 0,
     demandPostCount: 0,
     demandDelayMs: 0,
@@ -119,6 +121,13 @@ async function useFactoryApi(page, fixture) {
       data = state.prices;
     }
     else if (path === "/api/factory/partners" && method === "GET") data = paged(state.partners);
+    else if (path === `/api/contracts/esign/${partnershipId}` && method === "GET") data = {
+      configured: state.docusignConfigured, canSign: state.partners[0].contractStatus === "PENDING_DEPOT",
+      mySideSigned: false, state: "NOT_STARTED", contractStatus: state.partners[0].contractStatus || "",
+    };
+    else if (path === `/api/contracts/esign/${partnershipId}/sign` && method === "POST") {
+      state.calls.push({ path }); data = { url: "http://localhost:5173/docusign-test" };
+    }
     else if (path === `/api/factory/partners/${depotId}/contract` && method === "POST") {
       state.calls.push({ path, body });
       state.partners = state.partners.map((partner) => partner.depotId === depotId
@@ -149,7 +158,7 @@ async function login(page) {
   await page.getByPlaceholder("••••••••").fill("password");
   await page.getByRole("button", { name: "Đăng nhập" }).click();
   await expect(page).toHaveURL(/\/factory/);
-  await expect(page.getByRole("link", { name: "Về tổng quan nhà máy" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Tổng quan", exact: true })).toBeVisible();
 }
 
 test.describe("Factory TV4 browser flow", () => {
@@ -345,20 +354,41 @@ test.describe("Factory TV4 browser flow", () => {
     await expect(page.getByRole("button", { name: "Bỏ chặn của nhà máy" })).toBeVisible();
   });
 
-  test("sends an electronic partnership contract with the Depot id", async ({ page }) => {
+  test("opens DocuSign directly after creating the partnership contract", async ({ page }) => {
+    const fixture = apiFixture();
+    fixture.state.docusignConfigured = true;
+    await useFactoryApi(page, fixture);
+    await login(page);
+    await page.getByRole("button", { name: "Vựa đối tác" }).click();
+    await page.getByRole("button", { name: "Lập hợp đồng qua DocuSign" }).click();
+    await expect(page).toHaveURL(/\/docusign-test$/);
+    expect(fixture.state.calls[0]).toMatchObject({
+      path: `/api/factory/partners/${depotId}/contract`,
+      body: { validMonths: 12, confirmElectronicSignature: false },
+    });
+    expect(fixture.state.calls[1]).toMatchObject({ path: `/api/contracts/esign/${partnershipId}/sign` });
+  });
+
+  test("continues an existing proposal without creating another contract version", async ({ page }) => {
+    const fixture = apiFixture();
+    fixture.state.docusignConfigured = true;
+    fixture.state.partners[0] = { ...fixture.state.partners[0], contractStatus: "PENDING_DEPOT", contractTerms: "Điều khoản hợp tác đã gửi cho vựa.", contractCode: "HDHT-TEST-001" };
+    await useFactoryApi(page, fixture);
+    await login(page);
+    await page.getByRole("button", { name: "Vựa đối tác" }).click();
+    await page.getByRole("button", { name: "Tiếp tục ký trên DocuSign" }).click();
+    await expect(page).toHaveURL(/\/docusign-test$/);
+    expect(fixture.state.calls).toEqual([{ path: `/api/contracts/esign/${partnershipId}/sign` }]);
+  });
+
+  test("does not create a contract when DocuSign is unavailable", async ({ page }) => {
     const fixture = apiFixture();
     await useFactoryApi(page, fixture);
     await login(page);
     await page.getByRole("button", { name: "Vựa đối tác" }).click();
-    await page.getByRole("button", { name: "Lập hợp đồng điện tử" }).click();
-    await page.getByLabel(/Tôi đã đọc, đồng ý nội dung/).check();
-    await page.getByRole("button", { name: "Ký và gửi chủ vựa" }).click();
-    await expect(page.getByText("Đã ký và gửi hợp đồng cho chủ vựa.")).toBeVisible();
-    expect(fixture.state.calls.at(-1)).toMatchObject({
-      path: `/api/factory/partners/${depotId}/contract`,
-      body: { validMonths: 12, confirmElectronicSignature: true },
-    });
-    await expect(page.getByText(/Chờ chủ vựa ký/)).toBeVisible();
+    await page.getByRole("button", { name: "Lập hợp đồng qua DocuSign" }).click();
+    await expect(page.getByRole("alert")).toContainText("DocuSign chưa sẵn sàng");
+    expect(fixture.state.calls).toEqual([]);
   });
 
   test("requests contract termination and keeps the active contract for review", async ({ page }) => {

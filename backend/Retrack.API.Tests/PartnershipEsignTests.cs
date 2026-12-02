@@ -79,11 +79,11 @@ public sealed class PartnershipEsignPostgresTests : IAsyncLifetime
     private static EnvelopeState State(string status, bool factoryDone, bool depotDone) => new(status, status == "completed" ? DateTime.UtcNow : null,
         [new("1", factoryDone ? "completed" : "sent", factoryDone ? DateTime.UtcNow : null, null), new("2", depotDone ? "completed" : "sent", depotDone ? DateTime.UtcNow : null, null)]);
 
-    private async Task<string> ProposeAsync(string terms = Terms)
+    private async Task<string> ProposeAsync(string terms = Terms, bool confirmed = true)
     {
         await using var db = Open();
         var result = await new FactoryPartnerService(db, docusign: client).ProposeContractAsync(factoryOwner, depotB,
-            new() { Terms = terms, ValidMonths = 12, ConfirmElectronicSignature = true }, default);
+            new() { Terms = terms, ValidMonths = 12, ConfirmElectronicSignature = confirmed }, default);
         return result.Outcome.ToString();
     }
 
@@ -100,6 +100,7 @@ public sealed class PartnershipEsignPostgresTests : IAsyncLifetime
     public async Task Without_docusign_configured_the_flow_is_unchanged_and_signing_is_not_offered()
     {
         client.Configured = false;
+        Assert.Equal("Invalid", await ProposeAsync(confirmed: false));
         Assert.Equal("Success", await ProposeAsync());
         Assert.NotNull((await Saved()).FactorySignedAt); // xác nhận bằng ô đánh dấu như trước
         var status = await Sign(s => s.GetStatusAsync(DepotActor, partnerId, default));
@@ -112,7 +113,7 @@ public sealed class PartnershipEsignPostgresTests : IAsyncLifetime
     [PostgresEsignFact]
     public async Task Accept_is_blocked_on_the_server_until_both_sides_signed_then_signatures_are_recorded_once()
     {
-        Assert.Equal("Success", await ProposeAsync());
+        Assert.Equal("Success", await ProposeAsync(confirmed: false));
         var proposed = await Saved();
         Assert.Null(proposed.FactorySignedAt); Assert.Equal("PENDING_DEPOT", proposed.ContractStatus);
         var before = await Sign(s => s.GetStatusAsync(DepotActor, partnerId, default));

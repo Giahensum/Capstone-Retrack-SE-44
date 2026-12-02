@@ -11,6 +11,7 @@ public class PartnershipContractRequest
     [System.ComponentModel.DataAnnotations.Range(1, 120)]
     public int ValidMonths { get; set; } = 12;
 
+    // Chỉ là xác nhận của luồng ký cũ; khi bật DocuSign, chữ ký được ghi nhận sau khi người dùng ký trên DocuSign.
     public bool ConfirmElectronicSignature { get; set; }
 }
 
