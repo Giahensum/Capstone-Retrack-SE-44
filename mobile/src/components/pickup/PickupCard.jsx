@@ -1,7 +1,8 @@
-import { pickupScheduleLabel } from '../../helpers/pickupSchedule';
 import { Pressable, Text, View } from "react-native";
 import Feather from "@expo/vector-icons/Feather";
+import { pickupScheduleLabel } from "../../helpers/pickupSchedule";
 import Button from "../common/Button";
+import { FadeInView } from "../common/UiKit";
 import { callSeller } from "../../helpers/pickupLinks";
 import { colors, styles as s } from "../../theme";
 
@@ -13,24 +14,20 @@ export default function PickupCard({
   disabled = false,
 }) {
   return (
-    <View
+    <FadeInView
       style={[
         s.card,
         {
-          borderLeftWidth: 5,
-          borderLeftColor: colors.lime,
-          borderRadius: 20,
-          padding: 18,
-          gap: 12,
+          borderLeftWidth: 4,
+          borderLeftColor: colors.primary,
+          gap: 10,
         },
       ]}
     >
-      <View style={s.row}>
+      <View style={[s.row, { justifyContent: "space-between" }]}>
         <Text
-          style={[
-            s.text,
-            { flex: 1, fontFamily: "Inter_700Bold", fontSize: 18 },
-          ]}
+          numberOfLines={1}
+          style={[s.sectionTitle, { flex: 1, fontSize: 16 }]}
         >
           {pickup.sellerName}
         </Text>
@@ -38,38 +35,57 @@ export default function PickupCard({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Gọi ${pickup.sellerName}`}
-            style={{ padding: 12 }}
+            style={{
+              width: 36,
+              height: 36,
+              borderRadius: 18,
+              backgroundColor: colors.primarySoft,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
             onPress={() => callSeller(pickup.sellerPhone || pickup.phone)}
           >
-            <Feather name="phone" size={21} color={colors.primary} />
+            <Feather name="phone" size={17} color={colors.primary} />
           </Pressable>
         ) : null}
       </View>
+
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Xem chi tiết đơn"
         onPress={onDetail}
-        style={{ gap: 9 }}
+        style={{ gap: 6 }}
       >
-        <Text style={s.text}>📍 {pickup.address}</Text>
-        <Text style={s.muted}>
-          ◷ {pickupScheduleLabel(pickup)}
-        </Text>
+        <View style={[s.row, { alignItems: "flex-start", gap: 6 }]}>
+          <Feather name="map-pin" size={14} color={colors.primary} style={{ marginTop: 3 }} />
+          <Text style={[s.text, { flex: 1 }]}>{pickup.address}</Text>
+        </View>
+        <View style={[s.row, { gap: 6 }]}>
+          <Feather name="clock" size={14} color={colors.muted} />
+          <Text style={s.muted}>{pickupScheduleLabel(pickup)}</Text>
+        </View>
         {pickup.description ? (
           <Text style={s.muted} numberOfLines={2}>
             {pickup.description}
           </Text>
         ) : null}
-        <Text style={[s.label, { color: colors.primary }]}>Xem chi tiết →</Text>
+        <View style={[s.row, { gap: 4, marginTop: 2 }]}>
+          <Text style={{ fontFamily: "Inter_600SemiBold", fontSize: 13, color: colors.primary }}>
+            Xem chi tiết
+          </Text>
+          <Feather name="arrow-right" size={14} color={colors.primary} />
+        </View>
       </Pressable>
+
       {onAccept ? (
         <Button
-          title="Nhận đơn →"
+          title="Nhận đơn thu gom"
           onPress={() => onAccept(pickup)}
           loading={busy}
           disabled={disabled}
+          compact
         />
       ) : null}
-    </View>
+    </FadeInView>
   );
 }

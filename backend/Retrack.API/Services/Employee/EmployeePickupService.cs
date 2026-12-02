@@ -34,11 +34,13 @@ public sealed class EmployeePickupService(IEmployeePickupRepository repository, 
             .Select(p => p.Item).ToList();
         return new(filtered, false, filtered.Count);
     }
-    public async Task<object> ActiveAsync(Guid userId, int page, CancellationToken ct)
+    public async Task<object> ActiveAsync(Guid userId, int page, CancellationToken ct, string? status = null, string? search = null)
     {
         if (page is < 1 or > 100000) throw new ArgumentException("Trang không hợp lệ.");
+        if (!string.IsNullOrWhiteSpace(status) && status.Trim().ToUpperInvariant() is not ("SCHEDULED" or "IN_PROGRESS" or "SELLER_CONFIRMED"))
+            throw new ArgumentException("Trạng thái lọc đơn đang thực hiện không hợp lệ.");
         await GetDepotIdAsync(userId, ct);
-        return await repository.ActiveAsync(userId, page, ct);
+        return await repository.ActiveAsync(userId, page, ct, status, search);
     }
     public async Task<EmployeePickupDetailDto> DetailAsync(Guid userId, Guid pickupId, CancellationToken ct)
     {

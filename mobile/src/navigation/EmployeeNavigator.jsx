@@ -1,5 +1,5 @@
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
-import { createStackNavigator } from "@react-navigation/stack";
+import { createStackNavigator, TransitionPresets } from "@react-navigation/stack";
 import Feather from "@expo/vector-icons/Feather";
 import ProfileNavigator from "./ProfileNavigator";
 import DashboardScreen from "../screens/employee/DashboardScreen";
@@ -26,9 +26,11 @@ function PickupStackNavigator() {
       id="PickupStack"
       initialRouteName="PickupPool"
       screenOptions={{
+        ...TransitionPresets.SlideFromRightIOS,
+        gestureEnabled: true,
         headerRight: () => <NotificationBell />,
-        headerStyle: { backgroundColor: "#f8f9ff" },
-        headerTintColor: "#446900",
+        headerStyle: { backgroundColor: "#FFFFFF" },
+        headerTintColor: "#1B5E20",
         headerTitleStyle: { fontFamily: "Inter_700Bold" },
         headerShadowVisible: false,
       }}
@@ -55,13 +57,14 @@ export default function EmployeeNavigator() {
     <Tabs.Navigator
       id="EmployeeTabs"
       screenOptions={({ route }) => ({
+        animation: "fade",
         headerRight: () => <NotificationBell />,
-        tabBarActiveTintColor: "#446900",
-        tabBarInactiveTintColor: "#9ca3af",
-        tabBarStyle: { backgroundColor: "#ffffff", borderTopColor: "#e5e7eb" },
+        tabBarActiveTintColor: "#2E7D32",
+        tabBarInactiveTintColor: "#8B998E",
+        tabBarStyle: { backgroundColor: "#ffffff", borderTopColor: "#DCE5DC" },
         tabBarLabelStyle: { fontFamily: "Inter_600SemiBold", fontSize: 11 },
-        headerStyle: { backgroundColor: "#f8f9ff" },
-        headerTintColor: "#446900",
+        headerStyle: { backgroundColor: "#FFFFFF" },
+        headerTintColor: "#1B5E20",
         headerTitle: () => <Brand />,
         tabBarIcon: ({ color, size }) => (
           <Feather name={icons[route.name]} color={color} size={size} />

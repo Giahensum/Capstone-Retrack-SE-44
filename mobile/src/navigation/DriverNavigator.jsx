@@ -5,14 +5,25 @@ import DashboardScreen from "../screens/driver/DashboardScreen";
 import JobPoolScreen from "../screens/driver/JobPoolScreen";
 import Brand from "../components/common/Brand";
 import HistoryScreen from "../screens/driver/HistoryScreen";
-import { createStackNavigator } from "@react-navigation/stack";
+import { createStackNavigator, TransitionPresets } from "@react-navigation/stack";
 import JobDetailScreen from "../screens/driver/JobDetailScreen";
 import MapScreen from "../screens/driver/MapScreen";
 import NotificationBell from "../components/common/NotificationBell";
 import CheckInDeliveryScreen from "../screens/driver/CheckInDeliveryScreen";
 const Stack = createStackNavigator();
 function JobNavigator() {
-  return <Stack.Navigator id="DriverJobs" screenOptions={{ headerRight: () => <NotificationBell />, headerTintColor: "#446900", headerStyle: { backgroundColor: "#f8f9ff" }, headerShadowVisible: false }}>
+  return <Stack.Navigator
+    id="DriverJobs"
+    screenOptions={{
+      ...TransitionPresets.SlideFromRightIOS,
+      gestureEnabled: true,
+      headerRight: () => <NotificationBell />,
+      headerTintColor: "#1B5E20",
+      headerStyle: { backgroundColor: "#FFFFFF" },
+      headerTitleStyle: { fontFamily: "Inter_700Bold" },
+      headerShadowVisible: false,
+    }}
+  >
     <Stack.Screen name="JobPool" component={JobPoolScreen} options={{ title: "Chuyến vận chuyển" }} />
     <Stack.Screen name="JobDetail" component={JobDetailScreen} options={{ title: "Chi tiết chuyến" }} />
     <Stack.Screen name="JobMap" component={MapScreen} options={{ title: "Bản đồ chuyến" }} />
@@ -31,13 +42,14 @@ export default function DriverNavigator() {
     <Tabs.Navigator
       id="DriverTabs"
       screenOptions={({ route }) => ({
+        animation: "fade",
         headerRight: () => <NotificationBell />,
-        tabBarActiveTintColor: "#446900",
-        tabBarInactiveTintColor: "#9ca3af",
-        tabBarStyle: { backgroundColor: "#ffffff", borderTopColor: "#e5e7eb" },
+        tabBarActiveTintColor: "#2E7D32",
+        tabBarInactiveTintColor: "#8B998E",
+        tabBarStyle: { backgroundColor: "#ffffff", borderTopColor: "#DCE5DC" },
         tabBarLabelStyle: { fontFamily: "Inter_600SemiBold", fontSize: 11 },
-        headerStyle: { backgroundColor: "#f8f9ff" },
-        headerTintColor: "#446900",
+        headerStyle: { backgroundColor: "#FFFFFF" },
+        headerTintColor: "#1B5E20",
         headerTitle: () => <Brand />,
         tabBarIcon: ({ color, size }) => (
           <Feather name={icons[route.name]} color={color} size={size} />

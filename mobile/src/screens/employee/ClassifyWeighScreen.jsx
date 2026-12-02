@@ -28,14 +28,14 @@ export default function ClassifyWeighScreen({ route, navigation }) {
   }, []);
   const load = useCallback(async (signal = undefined) => {
     try {
-      const [snapshot, catalog] = await Promise.all([pickupApi.getCollection(id, signal), pickupApi.getMaterials(signal)]);
+      const [snapshot, catalog] = await Promise.all([pickupApi.getCollection(id, signal), pickupApi.getMaterials(id, signal)]);
       if (!signal?.aborted) { apply(snapshot); setMaterials(catalog); setError(""); }
     } catch (e) { if (!signal?.aborted) setError(errorMessage(e)); }
     finally { if (!signal?.aborted) setLoading(false); }
   }, [id, apply]);
   useEffect(() => {
     const controller = new AbortController();
-    Promise.all([pickupApi.getCollection(id, controller.signal), pickupApi.getMaterials(controller.signal)])
+    Promise.all([pickupApi.getCollection(id, controller.signal), pickupApi.getMaterials(id, controller.signal)])
       .then(([snapshot, catalog]) => {
         if (!controller.signal.aborted) { apply(snapshot); setMaterials(catalog); setError(""); }
       })
@@ -91,7 +91,7 @@ export default function ClassifyWeighScreen({ route, navigation }) {
         const weight = parseWeight(row.weight), price = parsePrice(row.price);
         return <View key={row.key} style={s.card}>
           <Text style={s.label}>LOẠI PHẾ LIỆU {index + 1}</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 8, alignItems: "center" }}>
             {materials.map(m => <Pressable key={m.code} disabled={!editable || rows.some(r => r.key !== row.key && r.materialType === m.code)}
               accessibilityRole="button" accessibilityState={{ selected: row.materialType === m.code }} onPress={() => change(row.key, "materialType", m.code)}
               style={{ padding: 12, borderRadius: 20, borderWidth: 1, borderColor: colors.border, backgroundColor: row.materialType === m.code ? colors.lime : colors.card }}>
@@ -115,7 +115,7 @@ export default function ClassifyWeighScreen({ route, navigation }) {
         const material = materials.find(m => !rows.some(r => r.materialType === m.code));
         if (material) { setRows(old => [...old, { key: String(++nextKey.current), materialType: material.code, weight: "", price: "" }]); setDirty(true); }
       }} />
-      <View style={s.card}><Text style={s.title}>Tổng: {total == null ? "—" : money(total)}</Text><Text style={s.muted}>{dirty ? "Có thay đổi chưa lưu." : "Đang hiển thị dữ liệu đã lưu."} Đây là tổng trước phí; chưa phải xác nhận thanh toán.</Text></View>
+      <View style={s.card}><Text style={s.title}>Tổng: {total == null ? "—" : money(total)}</Text><Text style={s.muted}>{dirty ? "Có thay đổi chưa lưu." : "Đã lưu bản nháp."}</Text></View>
       {error ? <Text accessibilityRole="alert" style={s.error}>{error}</Text> : null}
       <Button title="Lưu bản nháp kết quả cân" loading={saving} disabled={!editable || !dirty} onPress={() => {
         if (!rows.length) Alert.alert("Xóa toàn bộ các dòng cân?", "Bản nháp sẽ không còn phế liệu.", [{ text: "Hủy", style: "cancel" }, { text: "Xác nhận lưu", onPress: save }]);

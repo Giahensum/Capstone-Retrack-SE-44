@@ -182,11 +182,19 @@ public sealed class ShippingService(IShippingRepository repository, IDepotServic
             await ApplyAsync(shipment.Id,result,"BOOKING_RESPONSE",ct);
         }
         catch(Exception ex) when(ex is HttpRequestException or OperationCanceledException or JsonException) {
-            // Đối tác có thể đã tạo đơn. Khóa retry để không tạo hai chuyến.
+            // Lỗi 4xx từ đối tác (400/401/403/404/422) chắc chắn chưa tạo đơn: đóng sang REJECTED để chủ kho đặt lại được ngay.
+            // Các lỗi mạng/timeout/5xx giữ UNKNOWN để tránh tạo trùng hai chuyến.
+            var definitelyRejected = ex is HttpRequestException httpEx && httpEx.StatusCode is
+                System.Net.HttpStatusCode.BadRequest or System.Net.HttpStatusCode.Unauthorized or
+                System.Net.HttpStatusCode.Forbidden or System.Net.HttpStatusCode.NotFound or
+                System.Net.HttpStatusCode.UnprocessableEntity;
             repository.ClearTracking();
             var s=await repository.FindShipmentAsync(shipment.Id,CancellationToken.None);
-            s.Status="UNKNOWN";s.LastError="Chưa xác định kết quả đặt xe. Cần đối soát mã thao tác với nhà vận chuyển; không đặt lại.";
-            s.UpdatedAt=DateTime.UtcNow; AddEvent(s,"UNKNOWN","BOOKING_RESPONSE");
+            s.Status=definitelyRejected ? "REJECTED" : "UNKNOWN";
+            s.LastError=definitelyRejected
+                ? $"Nhà vận chuyển từ chối yêu cầu đặt xe ({ex.Message}). Bạn có thể kiểm tra thông tin và đặt lại."
+                : "Chưa xác định kết quả đặt xe. Cần đối soát mã thao tác với nhà vận chuyển; không đặt lại.";
+            s.UpdatedAt=DateTime.UtcNow; AddEvent(s,s.Status,"BOOKING_RESPONSE");
             await repository.SaveAsync(CancellationToken.None);
             throw new DepotConflictException(s.LastError);
         }
@@ -203,7 +211,7 @@ public sealed class ShippingService(IShippingRepository repository, IDepotServic
         if(Terminal.Contains(s.Status)) return;
         if(result.Status is not ("ASSIGNING_DRIVER" or "ON_GOING" or "PICKED_UP" or "COMPLETED" or "CANCELED" or "REJECTED" or "EXPIRED"))
             throw new HttpRequestException("Trạng thái vận chuyển chưa được hỗ trợ; cần đối soát.");
-        s.ProviderOrderId=result.Id;s.ShareLink=result.ShareLink;s.LastCheckedAt=DateTime.UtcNow;s.UpdatedAt=DateTime.UtcNow;s.LastError=null;
+        s.ProviderOrderId=result.Id;if(!string.IsNullOrWhiteSpace(result.ShareLink)) s.ShareLink=result.ShareLink;s.LastCheckedAt=DateTime.UtcNow;s.UpdatedAt=DateTime.UtcNow;s.LastError=null;
         if(result.Amount.HasValue) s.Amount=result.Amount.Value;
         if(s.Status!=result.Status) AddEvent(s,result.Status,source);
         s.Status=result.Status;
