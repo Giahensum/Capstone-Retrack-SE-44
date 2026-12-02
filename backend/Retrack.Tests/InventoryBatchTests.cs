@@ -742,7 +742,7 @@ public sealed class InventoryBatchTests : IAsyncLifetime
     {
         await using var db = Open();
         db.Users.Add(new User { Id = factoryOwnerId, Email = $"factory-{factoryOwnerId}@test.invalid", Role = "FACTORY", FullName = "Nhà máy thử" });
-        var factory = new Factory { OwnerId = factoryOwnerId, Name = "Nhà máy thử", Address = "Thử nghiệm" };
+        var factory = new Factory { OwnerId = factoryOwnerId, Name = "Nhà máy thử", Address = "Thử nghiệm", VerificationStatus = "APPROVED" };
         db.Factories.Add(factory);
         await db.SaveChangesAsync();
         var input = Input(); if (direct) input.TargetFactoryId = factory.Id;
@@ -762,7 +762,7 @@ public sealed class InventoryBatchTests : IAsyncLifetime
         await using (var db = Open())
         {
             db.Users.Add(new User { Id = factoryOwnerId, Email = $"factory-{factoryOwnerId}@test.invalid", Role = "FACTORY", FullName = "Nhà máy thử" });
-            var factory = new Factory { OwnerId = factoryOwnerId, Name = "Nhà máy thử", Address = "Thử nghiệm" };
+            var factory = new Factory { OwnerId = factoryOwnerId, Name = "Nhà máy thử", Address = "Thử nghiệm", VerificationStatus = "APPROVED" };
             db.Factories.Add(factory);
             db.FactoryDepotPartnerships.Add(new FactoryDepotPartnership { DepotId = depotId, FactoryId = factory.Id, Status = direct ? "PENDING" : "APPROVED" });
             if (direct) input.TargetFactoryId = factory.Id;
@@ -790,7 +790,7 @@ public sealed class InventoryBatchTests : IAsyncLifetime
     {
         await using var db = Open();
         db.Users.Add(new User { Id = factoryOwnerId, Email = $"factory-{factoryOwnerId}@test.invalid", Role = "FACTORY", FullName = "Nhà máy thử" });
-        var factory = new Factory { OwnerId = factoryOwnerId, Name = "Nhà máy thử", Address = "Thử nghiệm" };
+        var factory = new Factory { OwnerId = factoryOwnerId, Name = "Nhà máy thử", Address = "Thử nghiệm", VerificationStatus = "APPROVED" };
         db.Factories.Add(factory);
         await db.SaveChangesAsync();
         var input = Input(); input.TargetFactoryId = factory.Id;
@@ -956,7 +956,7 @@ public sealed class InventoryBatchTests : IAsyncLifetime
     public async Task Direct_delivery_requires_current_contract_when_contract_exists(string? contract, int effectiveDays, int expiryDays, string expected)
     {
         await using var db = Open();
-        var factory = new Factory { Owner = new User { Id = factoryOwnerId, Email = $"expiry-{factoryOwnerId}@test.invalid", Role = "FACTORY" }, Name = "Factory expiry", AcceptedMaterialsCsv = "PET" };
+        var factory = new Factory { Owner = new User { Id = factoryOwnerId, Email = $"expiry-{factoryOwnerId}@test.invalid", Role = "FACTORY" }, Name = "Factory expiry", AcceptedMaterialsCsv = "PET", VerificationStatus = "APPROVED" };
         db.FactoryDepotPartnerships.Add(new FactoryDepotPartnership { DepotId = depotId, Factory = factory, Status = "APPROVED", ContractStatus = contract,
             ContractEffectiveAt = DateTime.UtcNow.AddDays(effectiveDays), ContractExpiresAt = DateTime.UtcNow.AddDays(expiryDays) });
         await db.SaveChangesAsync();
