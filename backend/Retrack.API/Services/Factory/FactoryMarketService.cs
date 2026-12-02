@@ -71,6 +71,8 @@ public class FactoryMarketService(AppDbContext db, IFactoryMarketRepository? rea
     {
         var factory = await CurrentFactory(userId, ct);
         await using var transaction = await Work.BeginAsync(ct);
+        if (factory.VerificationStatus is not (null or "APPROVED"))
+            return ServiceResult<BatchAcceptedResponse>.Conflict("Hồ sơ nhà máy chưa được Admin RETRACK xác minh; chưa thể nhận lô.");
         var batch = await OrderRepository.LockMarketAsync(batchId, includeTransport: true, ct);
         if (batch is null) return ServiceResult<BatchAcceptedResponse>.NotFound("Không tìm thấy lô hàng.");
         var availableOnMarketplace = (batch.Status is "MARKETPLACE" or "LISTED" or "DRAFT") && batch.TargetFactoryId is null;

@@ -53,7 +53,7 @@ public sealed class PartnershipEsignPostgresTests : IAsyncLifetime
             new User { Id = ownerA, Role = "DEPOT_OWNER", Email = Guid.NewGuid() + "@test.invalid", FullName = "Chủ kho A", Phone = "0900000002" },
             new User { Id = ownerB, Role = "DEPOT_OWNER", Email = Guid.NewGuid() + "@test.invalid", FullName = "Ngô Sỹ Giá", Phone = "0900000003" });
         db.Factories.AddRange(
-            new Factory { Id = factoryId, OwnerId = factoryOwner, Name = "Nhà máy Tái chế Hòa Khánh", Address = "Lô 5, KCN Hòa Khánh, Liên Chiểu, Đà Nẵng", TaxCode = "0400111222" },
+            new Factory { Id = factoryId, OwnerId = factoryOwner, Name = "Nhà máy Tái chế Hòa Khánh", Address = "Lô 5, KCN Hòa Khánh, Liên Chiểu, Đà Nẵng", TaxCode = "0400111222", VerificationStatus = "APPROVED" },
             new Factory { OwnerId = otherFactoryOwner, Name = "Nhà máy khác", Address = "Huế" });
         db.Depots.AddRange(new Depot { Id = depotA, OwnerId = ownerA, Name = "Kho A", Address = "1 Đường A", VerificationStatus = "APPROVED" },
             new Depot { Id = depotB, OwnerId = ownerB, Name = "Kho Phế Liệu Ngô Sỹ Giá", Address = "45 Trần Cao Vân, Thanh Khê, Đà Nẵng", VerificationStatus = "APPROVED" });

@@ -53,7 +53,7 @@ public sealed class BatchQualityResolutionTests : IAsyncLifetime
         await using var db = Open();
         var owner = U("DEPOT_OWNER"); var factoryOwner = U("FACTORY");
         var depot = new Depot { Owner = owner, Name = "Kho xác nhận", VerificationStatus = "APPROVED" };
-        var factory = new Factory { Owner = factoryOwner, Name = "Nhà máy", AcceptedMaterialsCsv = "PET" };
+        var factory = new Factory { Owner = factoryOwner, Name = "Nhà máy", AcceptedMaterialsCsv = "PET", VerificationStatus = "APPROVED" };
         var pickup = new PickupRequest { Seller = U("SELLER"), TargetDepot = depot, Address = "Ngũ Hành Sơn", Status = "DONE" };
         pickup.Items.Add(new() { MaterialType = "PET", WeightKg = 100, PricePerKg = 1000, SubTotal = 100000 });
         db.AddRange(factory, pickup); await db.SaveChangesAsync();

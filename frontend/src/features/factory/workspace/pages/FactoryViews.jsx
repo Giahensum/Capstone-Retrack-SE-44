@@ -791,6 +791,13 @@ export function Profile() {
         text="Thông tin tiếp nhận nguyên liệu và giấy tờ phục vụ hợp tác với kho vựa."
       />
       <Card title="Tài khoản & trạng thái hồ sơ">
+        <div className="info-box" role="status">
+          <strong>Trạng thái xác minh: {{ UNVERIFIED: "Chưa nộp", SUBMITTED: "Chờ Admin duyệt", APPROVED: "Đã xác minh", REJECTED: "Cần bổ sung hồ sơ" }[state.profile.verificationStatus] || state.profile.verificationStatus}</strong>
+          {state.profile.verificationReason && <p>{state.profile.verificationReason}</p>}
+          {state.profile.verificationStatus !== "APPROVED" && <p>Hãy lưu thông tin pháp lý và giấy phép kinh doanh, sau đó nộp hồ sơ. Bạn vẫn có thể xem lô; chức năng nhận lô và đăng nhu cầu thu mua chỉ mở sau khi Admin RETRACK duyệt.</p>}
+          {state.profile.verificationStatus === "REJECTED" && <p>Vui lòng sửa và lưu thông tin theo lý do trên, rồi nộp lại.</p>}
+          {state.profile.verificationStatus === "UNVERIFIED" && <Button disabled={busy || !state.profile.businessLicense || !state.profile.taxCode} onClick={() => act("SUBMIT_VERIFICATION", {}, "Đã gửi hồ sơ đến Admin RETRACK.")}>Nộp hồ sơ xác minh</Button>}
+        </div>
         <div className="detail-grid">
           <div><span>Chủ tài khoản</span><strong>{form.ownerName || "Chưa cập nhật"}</strong></div>
           <div><span>Email đăng nhập</span><strong>{form.ownerEmail || "Chưa cập nhật"}</strong></div>

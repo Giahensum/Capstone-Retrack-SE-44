@@ -65,6 +65,8 @@ public sealed class BatchService(IDepotBatchRepository batches, IDepotUnitOfWork
         {
             factory = await batches.FindActiveFactoryAsync(dto.TargetFactoryId.Value)
                 ?? throw new ArgumentException("Nhà máy không tồn tại hoặc đã ngừng hoạt động.");
+            if (factory.VerificationStatus is not (null or "APPROVED"))
+                throw new DepotConflictException("Nhà máy chưa được Admin RETRACK xác minh hồ sơ.");
             var acceptedMaterials = factory.AcceptedMaterialsCsv.Split(',', StringSplitOptions.RemoveEmptyEntries)
                 .Select(Retrack.API.Services.Shared.MaterialCatalog.Normalize).ToArray();
             if (acceptedMaterials.Length == 0 || !acceptedMaterials.Contains(dto.MaterialType))

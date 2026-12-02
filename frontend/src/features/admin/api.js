@@ -2,6 +2,8 @@ import api from '@/lib/axios';
 
 // Admin API — mỏng, chỉ unwrap res.data.data theo ApiResponse<T> convention của backend
 export const adminApi = {
+  getFactoryVerifications: (params) => api.get('/admin/factory-verifications', { params }).then((r) => r.data.data),
+  reviewFactoryVerification: (id, body) => api.patch(`/admin/factory-verifications/${id}`, body).then((r) => r.data),
   // Dashboard (UC-7.1)
   getDashboardStats: () => api.get('/admin/dashboard/stats').then((r) => r.data.data),
 
