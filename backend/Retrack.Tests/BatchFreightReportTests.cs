@@ -25,6 +25,7 @@ public sealed partial class StockReceiptTests
         var pending = await Stock(db).BatchCostsAsync(owner, depot, batch.Id);
         Assert.Equal(0, pending.SellingCosts); Assert.Null(pending.PretaxDifference); Assert.True(pending.Freight!.IsPending);
         Assert.Null((await Reports(db).CostReportAsync(owner, depot, new())).PretaxDifference);
+        Assert.Null((await Reports(db).CostReportAsync(owner, depot, new())).DeterminedDifference);
         shipment.Status = "COMPLETED"; await db.SaveChangesAsync();
         for (var retry = 0; retry < 2; retry++)
         {
@@ -32,6 +33,7 @@ public sealed partial class StockReceiptTests
             Assert.Equal(45000, costs.SellingCosts); Assert.Equal(155000, costs.PretaxDifference);
             Assert.Single(costs.Expenses); Assert.Equal(45000, costs.Freight!.RecordedCost);
             Assert.Equal(45000, (await Reports(db).CostReportAsync(owner, depot, new())).SellingCosts);
+            Assert.Equal(155000, (await Reports(db).CostReportAsync(owner, depot, new())).DeterminedDifference);
             Assert.Equal(155000, (await Reports(db).CostTransactionsAsync(owner, depot, new(), new())).Items.Single().PretaxDifference);
         }
         var cancelled = new ExternalShipment { BatchId = batch.Id, QuoteId = quote.Id, OperationId = Guid.NewGuid(), Amount = 99999, Status = "CANCELED" };
