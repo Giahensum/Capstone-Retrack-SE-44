@@ -5,7 +5,7 @@ using Retrack.API.DTOs.Depot;
 using Retrack.API.Repositories.Interfaces;
 namespace Retrack.API.Repositories;
 
-public sealed class DepotOwnerRepository(AppDbContext db) : IDepotOwnerRepository
+public sealed partial class DepotOwnerRepository(AppDbContext db) : IDepotOwnerRepository
 {
     public Task<bool> IsActiveOwnerAsync(Guid ownerId) => db.Users.AnyAsync(u => u.Id == ownerId && u.IsActive && u.Role == "DEPOT_OWNER");
     public Task<bool> OwnsAsync(Guid ownerId, Guid depotId) => db.Depots.AnyAsync(d => d.Id == depotId && d.OwnerId == ownerId);
@@ -61,18 +61,7 @@ public sealed class DepotOwnerRepository(AppDbContext db) : IDepotOwnerRepositor
             .Select(d => new { d.Latitude, d.Longitude }).SingleAsync();
         if ((query.MaxDistanceKm.HasValue || query.NearestFirst) && (!depot.Latitude.HasValue || !depot.Longitude.HasValue))
             throw new ArgumentException("Cần cập nhật tọa độ kho trước khi lọc khoảng cách.");
-        var latitude = depot.Latitude.HasValue ? (double)depot.Latitude.Value * Math.PI / 180.0 : 0;
-        var longitude = depot.Longitude.HasValue ? (double)depot.Longitude.Value : 0;
-        // Khoảng cách đường chim bay chỉ để gợi ý; tính trong SQL trước khi phân trang.
-        var withDistance = source.Select(f => new {
-            Factory = f,
-            DistanceKm = depot.Latitude.HasValue && depot.Longitude.HasValue && f.Latitude.HasValue && f.Longitude.HasValue
-                ? (double?)(6371.0088 * Math.Acos(Math.Min(1.0, Math.Max(-1.0,
-                    Math.Sin(latitude) * Math.Sin((double)f.Latitude!.Value * Math.PI / 180.0) +
-                    Math.Cos(latitude) * Math.Cos((double)f.Latitude!.Value * Math.PI / 180.0) *
-                    Math.Cos(((double)f.Longitude!.Value - longitude) * Math.PI / 180.0)))))
-                : null
-        });
+        var withDistance = Located(source, depot.Latitude, depot.Longitude);
         if (query.MaxDistanceKm.HasValue)
             withDistance = withDistance.Where(x => x.DistanceKm <= query.MaxDistanceKm.Value);
         var ordered = query.NearestFirst
@@ -90,19 +79,30 @@ public sealed class DepotOwnerRepository(AppDbContext db) : IDepotOwnerRepositor
                  p.ContractStatus == "ACTIVE" && (p.ContractEffectiveAt == null || p.ContractEffectiveAt <= now) &&
                     (p.ContractExpiresAt == null || p.ContractExpiresAt > now))))), query);
     }
-    public async Task<PagedResult<DemandDto>> DemandsAsync(Guid depotId, DepotQuery query, DateTime now)
+    public async Task<PagedResult<DemandDto>> DemandsAsync(Guid depotId, DemandSearchQuery query, DateTime now)
     {
-        var source = db.FactoryDemands.AsNoTracking().Where(d => d.IsActive && d.Deadline >= now && d.Factory.Owner != null && d.Factory.Owner.IsActive);
+        var depot = await db.Depots.AsNoTracking().Where(x => x.Id == depotId).Select(x => new { x.Latitude, x.Longitude }).SingleAsync();
+        var locations = Located(db.Factories.AsNoTracking().Where(f => f.Owner != null && f.Owner.IsActive), depot.Latitude, depot.Longitude);
+        var rows = from demand in db.FactoryDemands.AsNoTracking()
+                   join location in locations on demand.FactoryId equals location.Factory.Id
+                   where demand.IsActive && demand.Deadline >= now
+                   select new { Demand = demand, Location = location };
+        if (query.ProvinceCode.HasValue) rows = rows.Where(x => x.Location.Factory.ProvinceCode == query.ProvinceCode);
+        if (query.MaxDistanceKm.HasValue) rows = rows.Where(x => x.Location.DistanceKm <= query.MaxDistanceKm);
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
             var search = query.Search.Trim().ToLowerInvariant();
             var materials = Retrack.API.Services.Shared.MaterialCatalog.SearchValues(search);
-            source = source.Where(d => materials.Contains(d.MaterialType) || d.MaterialType.ToLower().Contains(search) || d.Factory.Name.ToLower().Contains(search));
+            rows = rows.Where(x => materials.Contains(x.Demand.MaterialType) || x.Demand.MaterialType.ToLower().Contains(search) || x.Location.Factory.Name.ToLower().Contains(search));
         }
-        return await DepotRepositoryPage.ReadAsync(source.OrderBy(d => d.Deadline).ThenBy(d => d.Id).Select(d => new DemandDto(d.Id,
-            d.FactoryId, d.Factory.Name, d.MaterialType, d.RequiredWeightKg, d.MinPricePerKg, d.MaxPricePerKg, d.Deadline,
-            db.FactoryDepotPartnerships.Any(p => p.DepotId == depotId && p.FactoryId == d.FactoryId &&
-                (p.Status == "BLOCKED" || p.BlockedByDepot || p.BlockedByFactory)))), query);
+        var ordered = query.NearestFirst
+            ? rows.OrderBy(x => x.Location.DistanceKm == null).ThenBy(x => x.Location.DistanceKm).ThenBy(x => x.Demand.Deadline).ThenBy(x => x.Demand.Id)
+            : rows.OrderBy(x => x.Demand.Deadline).ThenBy(x => x.Demand.Id);
+        return await DepotRepositoryPage.ReadAsync(ordered.Select(x => new DemandDto(x.Demand.Id,
+            x.Demand.FactoryId, x.Location.Factory.Name, x.Demand.MaterialType, x.Demand.RequiredWeightKg, x.Demand.MinPricePerKg, x.Demand.MaxPricePerKg, x.Demand.Deadline,
+            db.FactoryDepotPartnerships.Any(p => p.DepotId == depotId && p.FactoryId == x.Demand.FactoryId &&
+                (p.Status == "BLOCKED" || p.BlockedByDepot || p.BlockedByFactory)),
+            x.Location.Factory.Address, x.Location.Factory.ProvinceCode, null, x.Location.DistanceKm)), query);
     }
 
     public async Task<DepotReviewListDto> ReviewsAsync(Guid depotId, DepotReviewQuery query)

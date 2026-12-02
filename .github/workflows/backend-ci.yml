@@ -100,7 +100,8 @@ jobs:
         run: dotnet build backend/Retrack.sln --no-restore -c Release
 
       - name: Test
-        run: dotnet test backend/Retrack.sln --no-build -c Release --logger "trx;LogFileName=results.trx"
+        # Hai project dùng chung DB test: chạy nối tiếp, giữ nguyên các test race bên trong từng project.
+        run: dotnet test backend/Retrack.sln -m:1 --no-build -c Release --logger "trx;LogFileName=results.trx"
 
       - name: Lưu kết quả test
         if: always()

@@ -2,12 +2,14 @@ import { Form, Input, Select, Textarea } from '@/components/forms/ValidatedForm'
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { useDepotQuery, useDepotMutation, number, money, date } from './depotApi';
+import { useDepotQuery, useDepotMutation, number, date } from './depotApi';
 import { useDepot } from './DepotContext';
 import { QueryState, Pager, Dialog, MutationError, inputClass } from './components/DepotUI';
 import { MaterialIcon } from './components/DepotIcon';
 import { materialLabel } from './materialLabels';
 import CreateBatchModal from './components/CreateBatchModal';
+import FactoryDemandList from './components/FactoryDemandList';
+import { initialPartnerTab } from './partnerTabs';
 import ContractDocument from '../../components/ui/ContractDocument';
 import { PARTNERSHIP_LABELS, CONTRACT_STATUS_LABELS, contractActionLabel, contractExpired, contractStatusLabel } from '../esign/partnershipLabels';
 import { PartnershipEsignPanel, isPartnershipEsignActive, usePartnershipEsign, usePartnershipEsignReturn } from '../esign/PartnershipEsign';
@@ -20,7 +22,7 @@ export default function Partners() {
   const client = useQueryClient();
   const [searchParams] = useSearchParams();
   // DocuSign đưa chủ vựa quay lại với ?tab=requests&esign=return: mở thẳng tab hợp đồng để thấy kết quả ký.
-  const [activeTab, setActiveTab] = useState(() => (searchParams.get('tab') === 'requests' || searchParams.get('esign') === 'return' ? 'requests' : 'list'));
+  const [activeTab, setActiveTab] = useState(() => initialPartnerTab(searchParams));
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
@@ -41,7 +43,6 @@ export default function Partners() {
   const query = useDepotQuery('partners', { page, search, status,
     maxDistanceKm: hasCoordinates && validRadius ? radius : undefined,
     nearestFirst: hasCoordinates && nearestFirst }, activeTab === 'list');
-  const demands = useDepotQuery('partners/demands', { page, search }, activeTab === 'demand');
   const requests = useDepotQuery('partnerships', { page, search: activeTab === 'requests' ? search : '', status: activeTab === 'requests' ? contractStatus : '' }, activeTab === 'requests');
   const pending = useDepotQuery('partnerships', { pageSize: 1, status: 'PENDING_DEPOT' });
   const [returnedId, setReturnedId] = useState(null);
@@ -102,20 +103,20 @@ export default function Partners() {
       {/* Tabs */}
       <div className="flex border-b border-d-border-subtle overflow-x-auto no-scrollbar space-x-6 shrink-0">
         <button
-          onClick={() => { setActiveTab('list'); setPage(1); setSearch(''); }}
-          className={`pb-3 px-1 font-d-body-md text-d-body-md font-bold whitespace-nowrap transition-colors ${
-            activeTab === 'list' ? 'text-d-primary border-b-2 border-d-primary' : 'text-d-on-surface-variant hover:text-d-primary'
-          }`}
-        >
-          Danh sách nhà máy
-        </button>
-        <button
           onClick={() => { setActiveTab('demand'); setPage(1); setSearch(''); }}
           className={`pb-3 px-1 font-d-body-md text-d-body-md font-bold whitespace-nowrap transition-colors ${
             activeTab === 'demand' ? 'text-d-primary border-b-2 border-d-primary' : 'text-d-on-surface-variant hover:text-d-primary'
           }`}
         >
           Nhu cầu thu mua
+        </button>
+        <button
+          onClick={() => { setActiveTab('list'); setPage(1); setSearch(''); }}
+          className={`pb-3 px-1 font-d-body-md text-d-body-md font-bold whitespace-nowrap transition-colors ${
+            activeTab === 'list' ? 'text-d-primary border-b-2 border-d-primary' : 'text-d-on-surface-variant hover:text-d-primary'
+          }`}
+        >
+          Danh sách nhà máy
         </button>
         <button onClick={() => { setActiveTab('requests'); setPage(1); setSearch(''); }} className={`pb-3 px-1 font-d-body-md text-d-body-md font-bold whitespace-nowrap transition-colors ${activeTab === 'requests' ? 'text-d-primary border-b-2 border-d-primary' : 'text-d-on-surface-variant hover:text-d-primary'}`}>Hợp đồng & yêu cầu{pendingCount ? ` (${pendingCount})` : ''}</button>
       </div>
@@ -257,82 +258,7 @@ export default function Partners() {
             {!requests.data?.items.length && <tr><td colSpan="5" className="p-6 text-center">Chưa có yêu cầu hợp tác.</td></tr>}
           </tbody></table><Pager page={page} setPage={setPage} total={requests.data?.totalCount} /></div></QueryState></>
         ) : (
-          <div className="flex flex-col gap-6">
-            {/* Filter Bar */}
-            <div className="flex flex-col md:flex-row gap-4 mb-2">
-              <div className="flex-1 flex items-center bg-white rounded-full px-4 py-3 border border-d-border-subtle focus-within:border-d-secondary transition-colors shadow-sm">
-                <MaterialIcon name="search" className="text-d-outline mr-3" />
-                <Input
-                  className="bg-transparent border-none outline-none w-full font-d-body-md text-d-body-md text-d-on-surface placeholder-d-on-surface-variant/50 focus:ring-0"
-                  placeholder="Tìm kiếm theo loại phế liệu..."
-                  aria-label="Tìm nhu cầu theo loại phế liệu"
-                  type="text"
-                  value={search}
-                  onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-                />
-              </div>
-            </div>
-
-            {/* Demand Grid */}
-            <QueryState query={demands}>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {demands.data?.items.map(d => {
-                  const urgent = new Date(d.deadline) < new Date(Date.now() + 7 * 86400000);
-                  return (
-                    <div key={d.id} className="bg-white border border-d-border-subtle rounded-2xl p-6 hover:shadow-xl transition-shadow duration-300 flex flex-col group relative overflow-hidden">
-                      {urgent ? (
-                        <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-d-error to-d-tertiary"></div>
-                      ) : (
-                        <div className="absolute top-0 left-0 w-full h-1 bg-d-surface-variant"></div>
-                      )}
-
-                      <div className="flex justify-between items-start mb-4">
-                        <h3 className="font-d-headline-md text-d-headline-md text-d-on-surface">{d.factoryName}</h3>
-                        {urgent ? (
-                          <span className="bg-d-error-container/30 text-d-error font-d-label-sm text-d-label-sm px-3 py-1 rounded-full flex items-center">
-                            🔥 Cần gấp
-                          </span>
-                        ) : (
-                          <span className="bg-d-surface-container-high text-d-on-surface font-d-label-sm text-d-label-sm px-3 py-1 rounded-full">
-                            Nhu cầu thường xuyên
-                          </span>
-                        )}
-                      </div>
-
-                      <p className="font-d-body-lg text-d-body-lg font-medium text-d-secondary mb-4 flex-grow">
-                        Thu mua {number(d.requiredWeightKg)} kg {materialLabel(d.materialType)}
-                      </p>
-
-                      <div className={urgent ? "bg-d-surface-accent rounded-lg p-4 mb-6" : "bg-d-surface-container-low rounded-lg p-4 mb-6"}>
-                        <div className="flex justify-between items-center mb-2">
-                          <span className="font-d-body-sm text-d-body-sm text-d-on-surface-variant">Đơn giá đề xuất:</span>
-                          <span className="font-d-label-md text-d-label-md font-bold text-d-on-surface">{d.minPricePerKg != null ? money(d.minPricePerKg) : 'Thỏa thuận'} — {d.maxPricePerKg != null ? money(d.maxPricePerKg) : 'Thỏa thuận'} / kg</span>
-                        </div>
-                        <div className="flex justify-between items-center">
-                          <span className="font-d-body-sm text-d-body-sm text-d-on-surface-variant">Hạn chót:</span>
-                          <span className={`font-d-label-md text-d-label-md font-medium ${urgent ? 'text-d-error' : 'text-d-on-surface-variant'}`}>{date(d.deadline)}</span>
-                        </div>
-                      </div>
-
-                      {d.isBlocked && <p className="mb-3 text-sm text-d-error" role="status">Quan hệ với nhà máy đang bị chặn; chưa thể tạo lô.</p>}
-                      <button disabled={d.isBlocked} title={d.isBlocked ? 'Quan hệ đang bị chặn' : 'Tạo lô cho nhu cầu này'}
-                        onClick={() => setCreateFor(d)} className={`${urgent ?
-                        "w-full bg-d-on-surface text-d-surface py-3 rounded-full font-d-body-md text-d-body-md font-bold hover:bg-d-secondary transition-colors flex justify-center items-center gap-2 group-hover:bg-d-primary" :
-                        "w-full bg-transparent border border-d-on-surface text-d-on-surface py-3 rounded-full font-d-body-md text-d-body-md font-bold hover:bg-d-surface-container transition-colors flex justify-center items-center gap-2 group-hover:bg-d-surface-variant"
-                      } disabled:cursor-not-allowed disabled:opacity-50`}>
-                        Tạo lô bán ngay
-                        <MaterialIcon name="arrow_forward" className="text-[20px] group-hover:translate-x-1 transition-transform" />
-                      </button>
-                    </div>
-                  );
-                })}
-                {!demands.data?.items.length && (
-                  <div className="col-span-full py-8 text-center text-d-on-surface-variant bg-white rounded-2xl">Không có nhu cầu nào đang mở.</div>
-                )}
-              </div>
-              <div className="mt-4"><Pager page={page} setPage={setPage} total={demands.data?.totalCount} /></div>
-            </QueryState>
-          </div>
+          <QueryState query={profile}><FactoryDemandList profile={profile.data} onCreate={setCreateFor} /></QueryState>
         )}
       </div>
     </div>
