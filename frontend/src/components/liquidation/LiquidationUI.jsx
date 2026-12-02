@@ -62,14 +62,14 @@ export function Tile({ icon: Icon, label, value, hint, tone = 'slate', className
 }
 
 // ── Thanh tiến trình các bước (ví dụ: ký hợp đồng → cọc → thanh toán → bàn giao) ──
-export function Steps({ steps }) {
+export function Steps({ steps, compact = false }) {
   return (
     <ol className="flex items-start gap-1 overflow-x-auto pb-1" aria-label="Tiến trình">
       {steps.map((s, i) => {
         const done = s.state === 'done', current = s.state === 'current';
         const Icon = s.icon;
         return (
-          <li key={s.key} className="flex min-w-[76px] flex-1 flex-col items-center text-center">
+          <li key={s.key} className={`flex ${compact ? 'min-w-0' : 'min-w-[76px]'} flex-1 flex-col items-center text-center`}>
             <div className="flex w-full items-center">
               <span className={`h-0.5 flex-1 ${i === 0 ? 'opacity-0' : steps[i - 1].state === 'done' ? 'bg-d-primary' : 'bg-d-border-subtle'}`} />
               <span
