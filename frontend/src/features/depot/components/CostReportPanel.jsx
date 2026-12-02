@@ -13,13 +13,13 @@ export default function CostReportPanel({ period }) {
       { label: 'Tiền hàng, chưa VAT', value: amount(d.netRevenue), icon: 'payments', description: 'Tiền theo quyết toán trừ VAT đầu ra đã khai, cộng tiền bán đồ cũ ghi ngoài hệ thống.' },
       { label: 'Giá vốn đã xác định', value: money(d.knownCostOfGoods), icon: 'inventory_2', description: d.incompleteCount ? 'Mới là phần xác định được; còn giao dịch thiếu nguồn vốn hoặc quyết toán.' : 'Nguồn FIFO của lô xuất và phần giá vốn đồ cũ đã bán.' },
       { label: 'Chi phí bán đã ghi', value: money(d.sellingCosts), icon: 'receipt_long', description: 'Chi phí giao/bán gắn với giao dịch, gồm cả khoản bổ sung sau kỳ.' },
-      { label: 'Chênh lệch tiền hàng', value: amount(d.pretaxDifference), icon: 'analytics', description: 'Tiền hàng, chưa VAT − giá vốn − chi phí bán. Chưa tính thuế thu nhập.' }
+      { label: d.incompleteCount ? 'Chênh lệch đã xác định' : 'Chênh lệch tiền hàng', value: amount(d.determinedDifference ?? d.pretaxDifference), icon: 'analytics', description: d.incompleteCount ? `Chỉ ${number(d.transactionCount - d.incompleteCount)} giao dịch đủ dữ liệu; còn ${number(d.incompleteCount)} chưa chốt.` : 'Tiền hàng, chưa VAT − giá vốn − chi phí bán. Chưa tính thuế thu nhập.' }
     ]} />
     <p className="rounded-xl bg-d-surface-accent p-4 text-sm"><strong>Chênh lệch = tiền hàng chưa VAT − giá vốn phần đã bán − chi phí giao/bán.</strong> Chưa gồm lương, tiền gói dịch vụ, thuế thu nhập và chi phí chung chưa nhập.</p>
     <section className="rounded-2xl border border-d-border-subtle bg-white p-4 sm:p-6 space-y-4" aria-labelledby="cost-report-title">
       <h2 id="cost-report-title" className="text-xl font-semibold">Tình trạng dữ liệu báo cáo</h2>
       <p className="text-sm">{number(d.transactionCount)} giao dịch trong kỳ · {number(d.incompleteCount)} giao dịch thiếu dữ liệu hoặc cần đối soát chi phí.</p>
-      {d.incompleteCount > 0 && <p role="status" className="rounded-xl border border-d-border-subtle bg-d-surface-accent p-3 text-sm">Chưa thể kết luận tổng lãi/lỗ. Cần kiểm tra nguồn vốn, tiền hàng, cước vận chuyển chưa chốt hoặc điều chỉnh chi phí sau xuất.</p>}
+      {d.incompleteCount > 0 && <p role="status" className="rounded-xl border border-d-border-subtle bg-d-surface-accent p-3 text-sm">Chênh lệch đã xác định chỉ gồm giao dịch đủ vốn, tiền quyết toán và chi phí. Còn {number(d.incompleteCount)} giao dịch chưa chốt; tổng toàn kỳ chưa xác định. Lọc “Thiếu dữ liệu / cần đối soát” bên dưới để kiểm tra.</p>}
       {!d.transactionCount && <p role="status">Chưa có lô Factory đã quyết toán hoặc đồ cũ đã ghi bán trong kỳ.</p>}
     </section>
     <CostTransactions period={period} />
@@ -30,7 +30,8 @@ export default function CostReportPanel({ period }) {
           <td className={cellClass}>{x.channel === 'FACTORY' ? 'Lô xuất nhà máy' : 'Đồ tái sử dụng bán ngoài'}</td>
           <td className={cellClass}><p>{number(x.transactionCount)}</p>{x.incompleteCount > 0 && <p className="text-xs text-d-on-surface-variant mt-1">{number(x.incompleteCount)} chưa đủ dữ liệu</p>}</td>
           <td className={cellClass}><p className="font-semibold">Doanh thu thuần, chưa VAT {amount(x.netRevenue)}</p><p className="text-xs text-d-on-surface-variant mt-1">Tiền hàng {amount(x.grossRevenue)}</p><p className="text-xs text-d-on-surface-variant mt-1">VAT {amount(x.outputVat)}</p><p className="text-xs text-d-on-surface-variant mt-1">Thanh toán theo quyết toán {amount(x.settlementAmount)}</p></td>
-          {[x.knownCostOfGoods, x.sellingCosts, x.pretaxDifference].map((value, i) => <td key={i} className={cellClass}>{amount(value)}</td>)}
+          {[x.knownCostOfGoods, x.sellingCosts].map((value, i) => <td key={i} className={cellClass}>{amount(value)}</td>)}
+          <td className={cellClass}><p className="font-semibold">{amount(x.determinedDifference ?? x.pretaxDifference)}</p>{x.incompleteCount > 0 && <p className="mt-1 text-xs text-d-on-surface-variant">Phần đã xác định · {number(x.transactionCount - x.incompleteCount)} giao dịch đủ dữ liệu.<br />Còn {number(x.incompleteCount)} chưa chốt; tổng kênh chưa xác định.</p>}</td>
         </tr>)}
       </GridTable>
       <p className="text-sm text-d-on-surface-variant leading-relaxed">{d.note}</p>

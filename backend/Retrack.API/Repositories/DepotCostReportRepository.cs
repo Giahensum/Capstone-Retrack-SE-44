@@ -66,7 +66,10 @@ public sealed partial class DepotReportRepository
                 CASE WHEN COUNT(*) FILTER (WHERE r.channel IS NOT NULL AND (r.cost IS NULL OR r.settlement IS NULL OR r.needs_review)) > 0 THEN NULL
                      ELSE COALESCE(SUM(r.settlement - r.vat - r.cost - r.selling), 0) END AS "PretaxDifference",
                 COALESCE(SUM(r.vat), 0) AS "OutputVat",
-                CASE WHEN COUNT(*) FILTER (WHERE r.channel IS NOT NULL AND r.settlement IS NULL) > 0 THEN NULL ELSE COALESCE(SUM(r.settlement), 0) END AS "SettlementAmount"
+                CASE WHEN COUNT(*) FILTER (WHERE r.channel IS NOT NULL AND r.settlement IS NULL) > 0 THEN NULL ELSE COALESCE(SUM(r.settlement), 0) END AS "SettlementAmount",
+                CASE WHEN COUNT(r.channel) > 0 AND COUNT(*) FILTER (WHERE r.cost IS NOT NULL AND r.settlement IS NOT NULL AND NOT r.needs_review) = 0 THEN NULL
+                     ELSE COALESCE(SUM(r.settlement - r.vat - r.cost - r.selling)
+                         FILTER (WHERE r.cost IS NOT NULL AND r.settlement IS NOT NULL AND NOT r.needs_review), 0) END AS "DeterminedDifference"
             FROM (VALUES ('FACTORY'), ('REUSABLE')) AS c(channel) LEFT JOIN rows r ON r.channel = c.channel
             GROUP BY c.channel ORDER BY c.channel
             """)).ToListAsync();

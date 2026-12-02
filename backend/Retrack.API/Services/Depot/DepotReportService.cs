@@ -35,7 +35,9 @@ public sealed class DepotReportService(IDepotReportRepository reports, IDepotSta
             channels.All(x => x.PretaxDifference.HasValue) ? channels.Sum(x => x.PretaxDifference) : null, channels,
             "Chênh lệch tiền hàng = tiền theo quyết toán − VAT đầu ra đã khai − giá vốn − chi phí bán. Giá vốn và chi phí theo số kho đã ghi, chưa tự tách VAT đầu vào hoặc tính thuế thu nhập. Giao dịch cũ/đồ cũ chưa khai VAT được hiển thị theo số đã lưu, cần đối chiếu chứng từ trước khi kết luận lãi sau thuế. Theo ngày quyết toán Factory hoặc ghi bán đồ cũ (giờ Việt Nam), chưa xác nhận tiền về ngân hàng. Vốn sau đối soát giữ lịch sử và snapshot gốc. Thiếu nguồn hoặc bút toán đối soát thì chưa kết luận chênh lệch.",
             channels.Sum(x => x.OutputVat),
-            channels.All(x => x.SettlementAmount.HasValue) ? channels.Sum(x => x.SettlementAmount) : null);
+            channels.All(x => x.SettlementAmount.HasValue) ? channels.Sum(x => x.SettlementAmount) : null,
+            channels.Sum(x => x.TransactionCount) > 0 && channels.Sum(x => x.TransactionCount - x.IncompleteCount) == 0
+                ? null : channels.Sum(x => x.DeterminedDifference ?? 0));
     }
     public async Task<RevenueReportDto> RevenueAsync(Guid ownerId, Guid depotId, PeriodQuery period)
     {
