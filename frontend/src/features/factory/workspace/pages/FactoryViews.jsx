@@ -21,6 +21,7 @@ import { useFactoryDashboard, useFactoryPage, useFactoryPrices } from "../data/u
 import ContractDocument from "../../../../components/ui/ContractDocument";
 import { PARTNERSHIP_LABELS, contractActionLabel, contractExpired as isContractExpired, contractStatusLabel, partnershipLabel } from "../../../esign/partnershipLabels";
 import { PartnershipEsignPanel, usePartnershipEsign, usePartnershipEsignReturn } from "../../../esign/PartnershipEsign";
+import { esignErrorMessage, getEsignStatus, startEsignSigning } from "../../../esign/esignApi";
 
 const MaterialSelect = ({ value, onChange, all = false }) => (
   <Select value={value} onChange={onChange}>
@@ -615,11 +616,11 @@ export function Demands() {
   );
 }
 export function Partners({ navigate }) {
-  const { state, act } = useFactory();
+  const { state, act, notify } = useFactory();
   const factoryName = state.profile.companyName || undefined;
   const [filter, setFilter] = useState("");
   const [change, setChange] = useState(null);
-  const [contract, setContract] = useState(null);
+  const [openingContractId, setOpeningContractId] = useState(null);
   const [contractView, setContractView] = useState(null);
   const [termination, setTermination] = useState(null);
   const [page, setPage] = useState(1);
@@ -635,9 +636,34 @@ export function Partners({ navigate }) {
     if (item) { setContractView(item); setReturnedId(null); }
   }, [returnedId, data]);
   const viewEsign = usePartnershipEsign(contractView?.partnershipId, undefined, { enabled: !!contractView?.contractTerms });
-  // Đã bật DocuSign: nhà máy gửi đề nghị rồi ký trên DocuSign cùng chủ vựa, không ký bằng ô xác nhận lúc gửi.
-  const proposeEsign = usePartnershipEsign(contract?.partnershipId, undefined, { enabled: !!contract });
-  const viaDocuSign = !!proposeEsign.data?.configured;
+  const openDocuSign = async (partner, expired) => {
+    if (openingContractId) return;
+    setOpeningContractId(partner.id);
+    let created = false;
+    try {
+      const status = await getEsignStatus(partner.partnershipId);
+      if (!status.configured) {
+        notify("DocuSign chưa sẵn sàng. Vui lòng liên hệ quản trị viên.", true);
+        return;
+      }
+      if (partner.contractStatus !== "PENDING_DEPOT" || expired) {
+        const terms = `HỢP ĐỒNG HỢP TÁC THU MUA NGUYÊN LIỆU TÁI CHẾ\n\nBên mua: Nhà máy trên hệ thống RETRACK.\nBên bán: ${partner.name}.\n\nHai bên thống nhất giao nhận nguyên liệu theo từng lô trên RETRACK; khối lượng và chất lượng được chốt theo kết quả cân và KCS; tiền quyết toán được xác định từ khối lượng nghiệm thu nhân đơn giá đã thống nhất. Hai bên cam kết cung cấp thông tin hợp pháp, bảo mật dữ liệu và xử lý tranh chấp theo pháp luật Việt Nam.`;
+        created = await act("PROPOSE_CONTRACT", { id: partner.id, terms, validMonths: 12, confirmElectronicSignature: false }, "Đã lập hợp đồng. Đang mở DocuSign để bạn đọc và ký.");
+        if (!created) return;
+        client.invalidateQueries({ queryKey: ["partnership-esign", partner.partnershipId] });
+      } else if (!status.canSign || status.mySideSigned) {
+        notify(status.blockedReason || (status.mySideSigned ? "Bạn đã ký; đang chờ chủ vựa ký." : "Hợp đồng chưa thể ký."), true);
+        setContractView(partner);
+        return;
+      }
+      const { url } = await startEsignSigning(partner.partnershipId);
+      window.location.assign(url);
+    } catch (error) {
+      notify(`Không mở được DocuSign: ${esignErrorMessage(error)}${created ? " Hợp đồng đã lập vẫn được lưu; bạn có thể bấm lại để ký." : ""}`, true);
+    } finally {
+      setOpeningContractId(null);
+    }
+  };
   const refreshView = async () => {
     const result = await refetch();
     const fresh = result.data?.items?.find((d) => d.partnershipId === contractView?.partnershipId);
@@ -697,7 +723,7 @@ export function Partners({ navigate }) {
                   {d.contractTerms && <Button secondary={contractActionLabel(d, "FACTORY") === "Xem hợp đồng"} onClick={() => setContractView(d)}>{contractActionLabel(d, "FACTORY")}</Button>}
                   {d.contractStatus === "ACTIVE" && !["PENDING_DEPOT", "PENDING_FACTORY"].includes(d.terminationStatus) && <Button danger onClick={() => setTermination({ ...d, mode: "request", reason: "" })}>Đề nghị chấm dứt</Button>}
                   {d.terminationStatus === "PENDING_FACTORY" && <Button danger onClick={() => setTermination({ ...d, mode: "decision" })}>Xử lý đề nghị chấm dứt</Button>}
-                  {d.status !== "BLOCKED" && (d.contractStatus !== "ACTIVE" || contractExpired) && <><Button onClick={() => setContract({ ...d, terms: d.contractTerms || `HỢP ĐỒNG HỢP TÁC THU MUA NGUYÊN LIỆU TÁI CHẾ\n\nBên mua: Nhà máy trên hệ thống RETRACK.\nBên bán: ${d.name}.\n\nHai bên thống nhất giao nhận nguyên liệu theo từng lô trên RETRACK; khối lượng và chất lượng được chốt theo kết quả cân và KCS; tiền quyết toán được xác định từ khối lượng nghiệm thu nhân đơn giá đã thống nhất. Hai bên cam kết cung cấp thông tin hợp pháp, bảo mật dữ liệu và xử lý tranh chấp theo pháp luật Việt Nam.`, validMonths: 12, confirmed: false })}>{contractExpired ? "Đề nghị gia hạn hợp đồng" : d.contractStatus === "PENDING_DEPOT" ? "Cập nhật và gửi lại" : "Lập hợp đồng điện tử"}</Button>
+                  {d.status !== "BLOCKED" && (d.contractStatus !== "ACTIVE" || contractExpired) && <><Button disabled={!!openingContractId} onClick={() => openDocuSign(d, contractExpired)}>{openingContractId === d.id ? "Đang mở DocuSign…" : contractExpired ? "Gia hạn qua DocuSign" : d.contractStatus === "PENDING_DEPOT" ? "Tiếp tục ký trên DocuSign" : "Lập hợp đồng qua DocuSign"}</Button>
                   <Button secondary onClick={() => setChange({...d, action:'DECLINED', title:'Không hợp tác lâu dài?', message:'Các lô sau phải qua quy trình duyệt lô đầu. Quyết định này không hủy lô đã nhận và không chặn mọi giao dịch.'})}>Không hợp tác</Button></>}
                   <Button danger={!d.blockedByFactory} onClick={() => setChange({...d, action:d.blockedByFactory?'UNBLOCKED':'BLOCKED', title:d.blockedByFactory?'Bỏ chặn của nhà máy?':'Chặn vựa?', message:d.blockedByFactory?'Chỉ bỏ chặn của nhà máy. Kho còn chặn hoặc trạng thái chặn cũ chưa đối chiếu thì vẫn không giao dịch mới.':'Ngừng nhận lô mới; không tự hủy các lô đang xử lý.'})}>{d.blockedByFactory?'Bỏ chặn của nhà máy':'Chặn vựa'}</Button>
                   {d.blockedByDepot && <p>Kho đang chặn giao dịch.</p>}{d.legacyBlocked && <p>Trạng thái chặn cũ cần đối chiếu với quản trị viên.</p>}
@@ -730,28 +756,6 @@ export function Partners({ navigate }) {
               setChange(null);
           }}
         />
-      )}
-      {contract && (
-        <Modal title={`Hợp đồng điện tử • ${contract.name}`} onClose={() => setContract(null)}>
-          <Form onSubmit={async (e) => {
-            e.preventDefault();
-            if (await act("PROPOSE_CONTRACT", { id: contract.id, terms: contract.terms, validMonths: contract.validMonths, confirmElectronicSignature: contract.confirmed },
-              viaDocuSign ? "Đã gửi đề nghị hợp đồng. Mở Xem hợp đồng để ký trên DocuSign." : "Đã ký và gửi hợp đồng cho chủ vựa.")) {
-              client.invalidateQueries({ queryKey: ["partnership-esign"] });
-              setContract(null);
-            }
-          }}>
-            <div className="info-box">{viaDocuSign
-              ? "Sau khi gửi, nhà máy và chủ vựa cùng ký hợp đồng (bản PDF tiếng Việt do hệ thống dựng) trên DocuSign. Hợp đồng chỉ có hiệu lực khi hai bên ký xong; gửi lại nội dung mới sẽ hủy phiên ký cũ."
-              : "Đây là xác nhận điện tử trong hệ thống, lưu phiên bản, thời gian và mã băm nội dung. Chủ vựa phải ký thì hợp đồng mới có hiệu lực."}</div>
-            <Field label="Nội dung hợp đồng">
-              <Textarea required minLength={50} maxLength={10000} rows={14} value={contract.terms} onChange={(e) => setContract({ ...contract, terms: e.target.value })} />
-            </Field>
-            <Field label="Thời hạn (tháng)" type="number" min="1" max="120" required value={contract.validMonths} onChange={(e) => setContract({ ...contract, validMonths: e.target.value })} />
-            <label className="checkbox-line"><Input type="checkbox" required checked={contract.confirmed} onChange={(e) => setContract({ ...contract, confirmed: e.target.checked })} />{viaDocuSign ? "Tôi đã đọc, đồng ý nội dung và gửi đề nghị; hai bên sẽ ký trên DocuSign." : "Tôi đã đọc, đồng ý nội dung và xác nhận ký điện tử với tư cách đại diện nhà máy."}</label>
-            <div className="form-actions"><Button secondary onClick={() => setContract(null)}>Hủy</Button><Button type="submit" disabled={!contract.confirmed}>{viaDocuSign ? "Gửi đề nghị hợp đồng" : "Ký và gửi chủ vựa"}</Button></div>
-          </Form>
-        </Modal>
       )}
       {contractView && (
         <Modal title={`Hợp đồng ${contractView.contractCode || contractView.name}`} onClose={() => setContractView(null)}>

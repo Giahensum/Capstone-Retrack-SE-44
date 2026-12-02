@@ -71,7 +71,7 @@ public class FactoryPartnerService(AppDbContext db, IFactoryPartnershipReadRepos
 
     public async Task<ServiceResult<PartnerStatusResponse>> ProposeContractAsync(Guid userId, Guid depotId, PartnershipContractRequest request, CancellationToken ct)
     {
-        if (!request.ConfirmElectronicSignature)
+        if (!EsignOn && !request.ConfirmElectronicSignature)
             return ServiceResult<PartnerStatusResponse>.Invalid("Cần xác nhận ký điện tử trước khi gửi hợp đồng.");
         var terms = request.Terms.Trim();
         if (terms.Length is < 50 or > 10000)
