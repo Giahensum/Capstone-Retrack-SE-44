@@ -11,8 +11,8 @@ public sealed class DepotShippingController(ShippingService service) : Controlle
 {
     private Guid Owner => Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
     [HttpGet("services")]
-    public async Task<IActionResult> Services([FromQuery] Guid depotId,CancellationToken ct)=>
-        Ok(ApiResponse<object>.Ok(await service.ServicesAsync(Owner,depotId,ct)));
+    public async Task<IActionResult> Services([FromQuery] Guid depotId,[FromQuery] string? deliveryType,CancellationToken ct)=>
+        Ok(ApiResponse<object>.Ok(await service.ServicesAsync(Owner,depotId,ct,deliveryType ?? "TRUCK")));
     [HttpPost("quotes")]
     public async Task<IActionResult> Quote([FromQuery] Guid depotId,QuoteRequest input,CancellationToken ct)=>
         Ok(ApiResponse<object>.Ok(ShippingService.QuoteDto(await service.QuoteAsync(Owner,depotId,input,ct))));

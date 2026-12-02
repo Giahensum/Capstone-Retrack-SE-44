@@ -52,4 +52,15 @@ public sealed partial class DepotService(Retrack.API.Repositories.Interfaces.IDe
         // Ngày nghiệp vụ Việt Nam, đổi sang UTC để so sánh timestamptz.
         return await payments.SummaryAsync(depotId, DateTime.UtcNow.AddHours(7).Date.AddHours(-7));
     }
+
+    public async Task<DepotReviewListDto> GetReviewsAsync(Guid ownerId, Guid depotId, DepotReviewQuery query)
+    {
+        await RequireOwnerAsync(ownerId, depotId);
+        var source = (query.Source ?? "").Trim().ToUpperInvariant();
+        if (source is not ("" or "ALL" or "SELLER" or "FACTORY"))
+            throw new ArgumentException("Nguồn đánh giá không hợp lệ. Chỉ chấp nhận ALL, SELLER hoặc FACTORY.");
+        if (query.Rating.HasValue && query.Rating.Value is < 1 or > 5)
+            throw new ArgumentException("Số sao lọc phải từ 1 đến 5.");
+        return await owners.ReviewsAsync(depotId, query);
+    }
 }

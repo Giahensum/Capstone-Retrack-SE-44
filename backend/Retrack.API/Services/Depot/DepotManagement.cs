@@ -35,11 +35,23 @@ public sealed partial class DepotService
             query.MaterialType = Retrack.API.Services.Shared.MaterialCatalog.RequireCode(query.MaterialType);
         return await owners.FactoriesAsync(depotId, query);
     }
-    public async Task<PagedResult<DemandDto>> GetDemandsAsync(Guid ownerId, Guid depotId, DepotQuery query)
+    public async Task<PagedResult<DemandDto>> GetDemandsAsync(Guid ownerId, Guid depotId, DemandSearchQuery query)
     {
         await RequireOwnerAsync(ownerId, depotId);
+        Retrack.API.Services.Shared.VietnamProvinces.Validate(query.ProvinceCode);
+        if (query.MaxDistanceKm.HasValue)
+        {
+            if (!double.IsFinite(query.MaxDistanceKm.Value) || query.MaxDistanceKm < 1 || query.MaxDistanceKm > 2000)
+                throw new ArgumentException("Bán kính phải từ 1 đến 2.000 km.");
+            var depot = await owners.ProfileAsync(depotId);
+            if (!depot.Latitude.HasValue || !depot.Longitude.HasValue || depot.Latitude < -90 || depot.Latitude > 90 || depot.Longitude < -180 || depot.Longitude > 180)
+                throw new ArgumentException("Cần cập nhật tọa độ kho trước khi lọc bán kính.");
+        }
         var result = await owners.DemandsAsync(depotId, query, DateTime.UtcNow);
-        result.Items = result.Items.Select(d => d with { MaterialType = Retrack.API.Services.Shared.MaterialCatalog.Normalize(d.MaterialType) }).ToList();
+        result.Items = result.Items.Select(d => d with {
+            MaterialType = Retrack.API.Services.Shared.MaterialCatalog.Normalize(d.MaterialType),
+            ProvinceName = Retrack.API.Services.Shared.VietnamProvinces.Name(d.ProvinceCode)
+        }).ToList();
         return result;
     }
 }

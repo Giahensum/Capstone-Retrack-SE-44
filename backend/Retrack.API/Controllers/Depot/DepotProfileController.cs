@@ -22,6 +22,9 @@ public class DepotProfileController(IDepotService service) : ControllerBase
     [HttpPut]
     public async Task<IActionResult> Update([FromQuery] Guid depotId, UpdateDepotProfileDto dto) =>
         Ok(ApiResponse<DepotProfileDto>.Ok(await service.UpdateProfileAsync(OwnerId, depotId, dto)));
+    [HttpGet("reviews")]
+    public async Task<IActionResult> Reviews([FromQuery] Guid depotId, [FromQuery] DepotReviewQuery query) =>
+        Ok(ApiResponse<DepotReviewListDto>.Ok(await service.GetReviewsAsync(OwnerId, depotId, query)));
 }
 
 

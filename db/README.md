@@ -2,6 +2,14 @@
 
 **File duy nhất: [`bootstrap/retrack-system.sql`](bootstrap/retrack-system.sql).** Gồm schema toàn hệ thống và seed chung cho Admin, Seller, Depot Owner, Employee, Driver, Factory. Không cần chạy thêm SQL theo role.
 
+## Nhu cầu Factory theo vị trí — 01/12/2026
+
+- Bản này thêm `factories.province_code` (nullable) và index `ix_factories_province_code`. **Nâng schema trước khi chạy backend mới**, kể cả khi chỉ dùng role khác vì các truy vấn Factory đọc trường này.
+- DB đang có dữ liệu: sao lưu, áp phần schema đến `-- RETRACK_SCHEMA_END` rồi thêm `COMMIT;`, không chạy seed. Ứng dụng không tự migrate. Không xóa/tạo lại database.
+- Factory vào **Hồ sơ nhà máy → Tỉnh/thành phố nhà máy → Lưu**. Hồ sơ cũ chưa có tỉnh vẫn hiện khi Depot chọn Toàn quốc; không đoán tỉnh từ chuỗi địa chỉ. Khi lọc tỉnh, chỉ hiện nhà máy đã khai đúng mã tỉnh.
+- Kho có tọa độ sẽ mặc định xem nhu cầu gần trước. Có thể chọn tỉnh, bán kính 1–2.000 km hoặc xem toàn quốc; đây là bộ lọc, không chặn mua bán liên tỉnh. Khoảng cách đường chim bay không phải cước/tuyến vận tải.
+- Database demo mới: bốn nhà máy Đà Nẵng của seed được khai tỉnh 48. Chạy seed lại không tự sửa tỉnh đã lưu trong hồ sơ cũ.
+
 ## Máy mới: chạy thủ công trong pgAdmin
 
 ### Seed 4 kho cập nhật 30/11/2026

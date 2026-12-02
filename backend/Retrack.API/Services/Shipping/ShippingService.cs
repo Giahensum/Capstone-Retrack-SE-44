@@ -13,10 +13,30 @@ public sealed class ShippingService(IShippingRepository repository, IDepotServic
 {
     private static readonly string[] ReadyStates = ["TRANSPORT_READY", "ACCEPTED", "READY_FOR_PICKUP"];
     private static readonly string[] Terminal = ["COMPLETED","CANCELED","REJECTED","EXPIRED"];
-    public async Task<object> ServicesAsync(Guid owner,Guid depot,CancellationToken ct) {
+    public async Task<object> ServicesAsync(Guid owner,Guid depot,CancellationToken ct,string? deliveryType="TRUCK") {
         await scope.RequireOwnerAsync(owner,depot);
-        if(provider is LalamoveSandboxProvider lalamove) return await lalamove.CitiesAsync(ct);
-        return new { maxWeightKg=options.Value.MaxWeightKg, internalFactor=options.Value.InternalFactor };
+        var enabled = options.Value.Mode != "Disabled";
+        List<ShippingVehicleOption> vehicles;
+        if (!enabled)
+            vehicles = [];
+        else if (provider is AhamoveSandboxProvider ahamove)
+            vehicles = await ahamove.VehiclesAsync(ct, deliveryType);
+        else
+            vehicles = [
+                new("DEMO-TRUCK-500", "Xe tải tối đa 500 kg (Demo)", 500),
+                new("DEMO-TRUCK-1000", "Xe tải tối đa 1.000 kg (Demo)", 1000),
+                new("DEMO-TRUCK-1500", "Xe tải tối đa 1.500 kg (Demo)", 1500),
+                new("DEMO-TRUCK-2000", "Xe tải tối đa 2.000 kg (Demo)", 2000),
+                new("DEMO-TRUCK-3000", "Xe tải tối đa 3.000 kg (Demo)", 3000),
+                new("DEMO-TRUCK-5000", "Xe tải tối đa 5.000 kg (Demo)", 5000)
+            ];
+        return new {
+            enabled,
+            defaultServiceType = options.Value.ServiceType?.Trim() ?? "",
+            maxWeightKg = options.Value.MaxWeightKg,
+            internalFactor = options.Value.InternalFactor,
+            vehicles
+        };
     }
     private Task LockAsync(Guid depot, CancellationToken ct) => repository.LockDepotAsync(depot, ct);
     private async Task<InventoryBatch> BatchAsync(Guid owner, Guid depot, Guid batch, CancellationToken ct)
@@ -47,12 +67,13 @@ public sealed class ShippingService(IShippingRepository repository, IDepotServic
         RequireEnabled();
         if (input.Method is not ("INTERNAL" or "EXTERNAL")) throw new ArgumentException("Phương thức vận chuyển không hợp lệ.");
         var route = await RouteAsync(depot,input.FactoryId,input.MaterialType,input.WeightKg,ct);
-        var result = await provider.QuoteAsync(route,ct);
+        var serviceType = string.IsNullOrWhiteSpace(input.ServiceType) ? (options.Value.ServiceType?.Trim() ?? "") : input.ServiceType.Trim();
+        var result = await provider.QuoteAsync(route,serviceType,ct);
         if (result.Amount<0 || result.Amount>1_000_000_000m || result.DistanceKm<0 || result.ExpiresAt<=DateTime.UtcNow)
             throw new HttpRequestException("Báo giá vận chuyển không hợp lệ hoặc đã hết hạn.");
         var factor = input.Method=="INTERNAL" ? options.Value.InternalFactor : 1m;
         var q = new ShippingQuote { OwnerId=owner,DepotId=depot,FactoryId=input.FactoryId,MaterialType=route.MaterialType,
-            WeightKg=input.WeightKg,Method=input.Method,Provider=provider.Name,ServiceType=options.Value.ServiceType,
+            WeightKg=input.WeightKg,Method=input.Method,Provider=provider.Name,ServiceType=serviceType,
             ProviderQuoteId=result.Id,Amount=result.Amount,Factor=factor,EstimatedCost=decimal.Ceiling(result.Amount*factor),
             DistanceKm=result.DistanceKm,ExpiresAt=result.ExpiresAt,SnapshotJson=JsonSerializer.Serialize(route),ProviderJson=result.Json };
         repository.AddQuote(q); await repository.SaveAsync(ct); return q;
@@ -72,9 +93,9 @@ public sealed class ShippingService(IShippingRepository repository, IDepotServic
     private void RequireEnabled()
     {
         if (options.Value.Mode=="Disabled") throw new DepotConflictException("Chưa bật dịch vụ vận chuyển. Liên hệ người quản trị.");
-        if (options.Value.Mode=="LalamoveSandbox" && (!options.Value.ApiKey.StartsWith("pk_test",StringComparison.Ordinal)
-            || !options.Value.ApiSecret.StartsWith("sk_test",StringComparison.Ordinal) || string.IsNullOrWhiteSpace(options.Value.ServiceType)))
-            throw new DepotConflictException("Chưa cấu hình khóa và loại xe vận chuyển. Liên hệ người quản trị.");
+        if (options.Value.Mode=="AhamoveSandbox" && (string.IsNullOrWhiteSpace(options.Value.ApiKey)
+            || options.Value.ApiKey.Trim().StartsWith("sk_live",StringComparison.OrdinalIgnoreCase)))
+            throw new DepotConflictException("Chưa cấu hình khóa Ahamove Staging hợp lệ. Liên hệ người quản trị.");
     }
     public async Task<object> GetAsync(Guid owner,Guid depot,Guid id,CancellationToken ct)
     {
@@ -218,7 +239,7 @@ public sealed class ShippingService(IShippingRepository repository, IDepotServic
         if(string.IsNullOrWhiteSpace(orderId)||orderId.Length>100)throw new ArgumentException("Mã vận đơn không hợp lệ.");
         var s=await repository.ReadRecoveryAsync(batchId,ct)
             ?? throw new KeyNotFoundException("Chưa có yêu cầu cần đối soát.");
-        if(s.Status is not ("UNKNOWN" or "BOOKING") || s.Provider!=provider.Name || s.Provider!="LALAMOVE_SANDBOX")
+        if(s.Status is not ("UNKNOWN" or "BOOKING") || s.Provider!=provider.Name || s.Provider!="AHAMOVE_SANDBOX")
             throw new DepotConflictException("Yêu cầu không ở trạng thái cần đối soát mã vận đơn.");
         s.ProviderOrderId=orderId.Trim();
         var result=await provider.GetAsync(s,ct);

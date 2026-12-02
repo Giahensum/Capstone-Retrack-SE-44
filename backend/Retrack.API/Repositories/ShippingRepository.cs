@@ -46,7 +46,7 @@ public sealed class ShippingRepository(AppDbContext db) : IShippingRepository
     public void ClearTracking() => db.ChangeTracker.Clear();
     public async Task SaveAsync(CancellationToken ct) => await db.SaveChangesAsync(ct);
     public async Task TouchSandboxWebhookAsync(string orderId,CancellationToken ct) =>
-        await db.ExternalShipments.Where(s=>s.Provider=="LALAMOVE_SANDBOX" && s.ProviderOrderId==orderId && (s.LastWebhookAt==null || s.LastWebhookAt<DateTime.UtcNow.AddSeconds(-25)))
+        await db.ExternalShipments.Where(s=>s.Provider=="AHAMOVE_SANDBOX" && s.ProviderOrderId==orderId && (s.LastWebhookAt==null || s.LastWebhookAt<DateTime.UtcNow.AddSeconds(-25)))
             .ExecuteUpdateAsync(u=>u.SetProperty(s=>s.LastWebhookAt,DateTime.UtcNow),ct);
     public async Task MarkStaleBookingsAsync(DateTime before,string message,CancellationToken ct) =>
         await db.ExternalShipments.Where(s=>s.Status=="BOOKING" && s.CreatedAt<before).ExecuteUpdateAsync(u=>u.SetProperty(s=>s.Status,"UNKNOWN").SetProperty(s=>s.LastError,message),ct);

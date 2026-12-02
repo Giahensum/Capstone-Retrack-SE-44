@@ -13,5 +13,6 @@ public interface IDepotOwnerRepository
     Task<IDepotTransaction> LockProfileAsync(Guid depotId);
     Task SaveAsync();
     Task<PagedResult<FactoryPartnerDto>> FactoriesAsync(Guid depotId, FactorySearchQuery query);
-    Task<PagedResult<DemandDto>> DemandsAsync(Guid depotId, DepotQuery query, DateTime now);
+    Task<PagedResult<DemandDto>> DemandsAsync(Guid depotId, DemandSearchQuery query, DateTime now);
+    Task<DepotReviewListDto> ReviewsAsync(Guid depotId, DepotReviewQuery query);
 }

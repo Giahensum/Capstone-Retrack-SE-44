@@ -15,6 +15,6 @@ public sealed class DepotPartnerController(IDepotService service) : ControllerBa
     public async Task<IActionResult> List([FromQuery] Guid depotId, [FromQuery] FactorySearchQuery query) =>
         Ok(ApiResponse<PagedResult<FactoryPartnerDto>>.Ok(await service.GetFactoriesAsync(OwnerId, depotId, query)));
     [HttpGet("demands")]
-    public async Task<IActionResult> Demands([FromQuery] Guid depotId, [FromQuery] DepotQuery query) =>
+    public async Task<IActionResult> Demands([FromQuery] Guid depotId, [FromQuery] DemandSearchQuery query) =>
         Ok(ApiResponse<PagedResult<DemandDto>>.Ok(await service.GetDemandsAsync(OwnerId, depotId, query)));
 }
