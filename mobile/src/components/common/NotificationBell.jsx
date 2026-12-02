@@ -8,6 +8,29 @@ import { AppDialog, StatusBadge } from "./UiKit";
 import { notificationDestination } from "../../helpers/notificationFeed";
 import { colors, styles as s } from "../../theme";
 
+const STATUS_TEXT = {
+  WEIGHED: "Chờ người bán xác nhận",
+  AWAITING_PAYMENT: "Chờ chủ kho thanh toán",
+  SELLER_CONFIRMED: "Người bán đã đồng ý",
+  IN_PROGRESS: "Đang phân loại và cân",
+  PAYMENT_SENT: "Đã chuyển tiền",
+  DONE: "Hoàn tất",
+};
+
+// Định dạng gọn nội dung thông báo cũ (rút gọn GUID 36 ký tự, bỏ "phiên bản X" và mã trạng thái thô).
+function formatNoticeMessage(raw) {
+  if (!raw) return "";
+  let text = String(raw)
+    .replace(/\b([0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, (_, shortId) => `#${shortId.toUpperCase()}`)
+    .replace(/\s*·\s*phiên bản\s+\d+/gi, "")
+    .replace(/\s*phiên bản\s+\d+/gi, "")
+    .replace(/\s*Bạn không thực hiện thanh toán cho người bán\.?/gi, "");
+  Object.entries(STATUS_TEXT).forEach(([code, label]) => {
+    text = text.replace(new RegExp(`\\b${code}\\b`, "g"), label);
+  });
+  return text.replace(/\s{2,}/g, " ").trim();
+}
+
 export default function NotificationBell() {
   const context = useNotifications();
   const navigation = useNavigation();
@@ -179,7 +202,7 @@ export default function NotificationBell() {
                         </Text>
                         {!item.isRead ? <View style={css.unreadDot} /> : null}
                       </View>
-                      {item.message ? <Text style={s.text}>{item.message}</Text> : null}
+                      {item.message ? <Text style={s.text}>{formatNoticeMessage(item.message)}</Text> : null}
                       <View style={[s.row, { justifyContent: "space-between", marginTop: 2 }]}>
                         <Text style={[s.muted, { fontSize: 12 }]}>
                           {new Date(item.createdAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}
@@ -229,7 +252,7 @@ export default function NotificationBell() {
       <AppDialog
         visible={Boolean(detailNotice)}
         title={detailNotice?.title || "Thông báo"}
-        message={detailNotice?.message || ""}
+        message={formatNoticeMessage(detailNotice?.message || "")}
         tone="green"
         icon="bell"
         confirmLabel="Đã hiểu"

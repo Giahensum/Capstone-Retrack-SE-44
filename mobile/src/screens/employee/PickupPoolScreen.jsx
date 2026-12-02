@@ -20,7 +20,7 @@ import {
   pickupWindowClosed,
 } from "../../helpers/pickupSchedule";
 import { pickupApi } from "../../api/pickupApi";
-import { styles as s } from "../../theme";
+import { colors, styles as s } from "../../theme";
 
 const POOL_STATUS_FILTERS = [
   { value: "ALL", label: "Tất cả trạng thái" },
@@ -96,9 +96,23 @@ export default function PickupPoolScreen({ navigation }) {
   );
 
   return (
-    <SafeAreaView edges={["bottom"]} style={s.page}>
-      <View style={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: 10, gap: 10 }}>
-        <Text style={s.title}>{automatic ? "Đơn được phân công" : "Đơn chờ thu gom"}</Text>
+    <SafeAreaView edges={[]} style={s.page}>
+      {/* Thanh điều khiển trắng liền mạch */}
+      <View
+        style={{
+          backgroundColor: colors.card,
+          paddingHorizontal: 16,
+          paddingTop: 12,
+          paddingBottom: 12,
+          gap: 10,
+          borderBottomWidth: 1,
+          borderBottomColor: colors.border,
+        }}
+      >
+        <View style={[s.row, { justifyContent: "space-between" }]}>
+          <Text style={[s.title, { fontSize: 19 }]}>{automatic ? "Đơn được phân công" : "Đơn chờ thu gom"}</Text>
+          <Text style={[s.muted, { fontFamily: "Inter_600SemiBold" }]}>{pickups.length} đơn</Text>
+        </View>
         <SegmentedTabs
           value={mode}
           onChange={setMode}
@@ -128,6 +142,9 @@ export default function PickupPoolScreen({ navigation }) {
             onChange={setPoolStatus}
           />
         </View>
+      </View>
+
+      <View style={{ paddingHorizontal: 16, paddingTop: loading || error ? 12 : 0 }}>
         <ResourceState loading={loading} error={error} retry={() => reload()} />
       </View>
 
@@ -136,7 +153,8 @@ export default function PickupPoolScreen({ navigation }) {
           data={pickups}
           keyExtractor={(item) => item.id}
           renderItem={({ item }) => card(item)}
-          contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24, gap: 12, flexGrow: 1 }}
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 104, gap: 12, flexGrow: 1 }}
           refreshing={refreshing}
           onRefresh={() => reload(true)}
           ListHeaderComponent={<DispatchAvailability onChanged={() => reload("silent")} />}
@@ -144,7 +162,7 @@ export default function PickupPoolScreen({ navigation }) {
             <EmptyState
               icon="inbox"
               title="Chưa có đơn thu gom phù hợp"
-              subtitle={timeSlot !== "ALL" || search ? "Thử đổi khung giờ hoặc xóa từ khóa tìm kiếm." : "Đơn mới được phân công sẽ tự xuất hiện tại đây."}
+              subtitle={timeSlot !== "ALL" || poolStatus !== "ALL" || search ? "Thử đổi bộ lọc hoặc xóa từ khóa tìm kiếm." : "Đơn mới được phân công sẽ tự xuất hiện tại đây."}
             />
           }
           ListFooterComponent={
