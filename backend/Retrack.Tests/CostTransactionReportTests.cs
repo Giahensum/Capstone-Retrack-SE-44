@@ -22,6 +22,9 @@ public sealed partial class StockReceiptTests
             new(Guid.NewGuid(), 1, 15000, 0, "Thiếu vốn"));
         var service = Reports(db);
         var totals = await service.CostReportAsync(owner, depot, new());
+        Assert.Null(totals.PretaxDifference);
+        Assert.Equal(30000m, totals.DeterminedDifference);
+        Assert.Equal(30000m, totals.Channels.Single(x => x.Channel == "REUSABLE").DeterminedDifference);
         var rows = await service.CostTransactionsAsync(owner, depot, new(), new());
         Assert.Equal(2, rows.TotalCount);
         Assert.Equal(totals.NetRevenue, rows.Items.Sum(x => x.NetRevenue));
@@ -42,6 +45,28 @@ public sealed partial class StockReceiptTests
     }
 
     [Fact]
+    public async Task Determined_difference_distinguishes_empty_unknown_and_negative_results()
+    {
+        await using var db = Open();
+        var report = Reports(db);
+        Assert.Equal(0m, (await report.CostReportAsync(owner, depot, new())).DeterminedDifference);
+        var input = Input(3, 10000, true); input.CostsConfirmed = false;
+        var unknown = await Posted(db, input);
+        await Stock(db).SellAsync(owner, depot, unknown.Lines.Single().Id,
+            new(Guid.NewGuid(), 1, 15000, 0, "Chưa đủ vốn"));
+        var incomplete = await report.CostReportAsync(owner, depot, new());
+        Assert.Null(incomplete.DeterminedDifference);
+        Assert.Null(incomplete.PretaxDifference);
+        var known = await Posted(db, Input(2, 40000, true));
+        await Stock(db).SellAsync(owner, depot, known.Lines.Single().Id,
+            new(Guid.NewGuid(), 1, 30000, 5000, "Bán lỗ"));
+        var mixed = await report.CostReportAsync(owner, depot, new());
+        Assert.Equal(-15000m, mixed.DeterminedDifference);
+        Assert.Null(mixed.PretaxDifference);
+        Assert.Equal(1, mixed.IncompleteCount);
+    }
+
+    [Fact]
     public async Task Cost_transactions_factory_uses_exported_fifo_cost_and_excludes_unconfirmed_and_returned()
     {
         await using var db = Open();
@@ -55,8 +80,10 @@ public sealed partial class StockReceiptTests
         var row = Assert.Single((await Reports(db).CostTransactionsAsync(owner, depot, new(), new())).Items);
         Assert.Equal(270000, row.CostOfGoods); Assert.Equal(450000, row.NetRevenue); Assert.Equal(160000, row.PretaxDifference);
         Assert.Equal(batch.Id, row.BatchId); Assert.Equal(90, row.Quantity);
+        Assert.Equal(160000m, (await Reports(db).CostReportAsync(owner, depot, new())).DeterminedDifference);
         entity.Status = "COMPLETED"; entity.SettlementWorkflowVersion = 1; await db.SaveChangesAsync();
         Assert.Empty((await Reports(db).CostTransactionsAsync(owner, depot, new(), new())).Items);
+        Assert.Equal(0m, (await Reports(db).CostReportAsync(owner, depot, new())).DeterminedDifference);
         entity.Status = "RETURNED"; await db.SaveChangesAsync();
         Assert.Empty((await Reports(db).CostTransactionsAsync(owner, depot, new(), new())).Items);
     }
