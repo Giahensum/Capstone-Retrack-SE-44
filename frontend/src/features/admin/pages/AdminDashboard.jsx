@@ -12,6 +12,7 @@ import MarketPrices from './MarketPrices';
 import SubscriptionBilling from './SubscriptionBilling';
 import AuditLogs from './AuditLogs';
 import DepotVerifications from './DepotVerifications';
+import FactoryVerifications from './FactoryVerifications';
 import LiquidationDisputes from './LiquidationDisputes';
 
 function sevenDaysAgoISO() {
@@ -31,6 +32,7 @@ const KPI = [
 const SHORTCUTS = [
   { to: '/admin/users', icon: Users, label: 'Quản lý người dùng', desc: 'Tìm kiếm, tạo mới, khóa tài khoản', tone: 'bg-d-primary/10 text-d-primary' },
   { to: '/admin/depot-verifications', icon: ShieldCheck, label: 'Duyệt hồ sơ kho vựa', desc: 'Đối soát giấy tờ trước khi mở giao dịch', tone: 'bg-teal-50 text-teal-700' },
+  { to: '/admin/factory-verifications', icon: ShieldCheck, label: 'Duyệt hồ sơ nhà máy', desc: 'Xác minh Factory trước khi giao dịch', tone: 'bg-emerald-50 text-emerald-700' },
   { to: '/admin/market-prices', icon: Tags, label: 'Bảng giá thị trường', desc: 'Giá tham khảo theo vật liệu', tone: 'bg-amber-50 text-amber-700' },
   { to: '/admin/audit-logs', icon: ScrollText, label: 'Nhật ký hệ thống', desc: 'Lịch sử hành động quản trị', tone: 'bg-blue-50 text-blue-700' },
 ];
@@ -124,6 +126,7 @@ export default function AdminDashboard() {
       <Route path="billing" element={<SubscriptionBilling />} />
       <Route path="audit-logs" element={<AuditLogs />} />
       <Route path="depot-verifications" element={<DepotVerifications />} />
+      <Route path="factory-verifications" element={<FactoryVerifications />} />
       <Route path="liquidation-disputes" element={<LiquidationDisputes />} />
       <Route path="*" element={<Navigate to="/admin" replace />} />
     </Routes>

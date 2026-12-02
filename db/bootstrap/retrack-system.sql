@@ -91,6 +91,11 @@ CREATE TABLE IF NOT EXISTS factories (
     contact_phone   VARCHAR(30),
     business_license_url TEXT,
     environmental_license_url TEXT,
+    verification_status VARCHAR(30) NOT NULL DEFAULT 'UNVERIFIED',
+    verification_submitted_at TIMESTAMPTZ,
+    verification_reviewed_at TIMESTAMPTZ,
+    verification_reviewed_by UUID REFERENCES users(id),
+    verification_reason VARCHAR(1000),
     capacity_kg_per_month DECIMAL(18, 2) NOT NULL DEFAULT 0,
     minimum_purity_percent DECIMAL(5, 2) NOT NULL DEFAULT 0,
     accepted_materials TEXT NOT NULL DEFAULT 'PET',
@@ -98,10 +103,19 @@ CREATE TABLE IF NOT EXISTS factories (
 );
 
 -- Tỉnh nhà máy là dữ liệu có cấu trúc; không đoán tỉnh từ địa chỉ/tọa độ của hồ sơ thật.
+ALTER TABLE factories ADD COLUMN IF NOT EXISTS verification_status VARCHAR(30);
+ALTER TABLE factories ADD COLUMN IF NOT EXISTS verification_submitted_at TIMESTAMPTZ;
+ALTER TABLE factories ADD COLUMN IF NOT EXISTS verification_reviewed_at TIMESTAMPTZ;
+ALTER TABLE factories ADD COLUMN IF NOT EXISTS verification_reviewed_by UUID REFERENCES users(id);
+ALTER TABLE factories ADD COLUMN IF NOT EXISTS verification_reason VARCHAR(1000);
+UPDATE factories SET verification_status = 'APPROVED' WHERE verification_status IS NULL;
+ALTER TABLE factories ALTER COLUMN verification_status SET DEFAULT 'UNVERIFIED';
+ALTER TABLE factories ALTER COLUMN verification_status SET NOT NULL;
 ALTER TABLE factories ADD COLUMN IF NOT EXISTS province_code INTEGER
     CHECK (province_code IS NULL OR province_code BETWEEN 1 AND 99);
 CREATE INDEX IF NOT EXISTS ix_factories_province_code ON factories(province_code)
     WHERE province_code IS NOT NULL;
+CREATE INDEX IF NOT EXISTS ix_factories_verification_queue ON factories (verification_status, verification_submitted_at DESC, id);
 
 -- Nhân viên & Tài xế thuộc về 1 Depot
 CREATE TABLE IF NOT EXISTS depot_staffs (
@@ -1718,17 +1732,17 @@ ON CONFLICT DO NOTHING;
 
 -- Mỗi nhà máy có mã vật liệu chuẩn đúng với MaterialCatalog của API.
 INSERT INTO factories (id, owner_id, name, address, latitude, longitude, rating, contact_phone,
-                       capacity_kg_per_month, minimum_purity_percent, accepted_materials, created_at, province_code)
+                       capacity_kg_per_month, minimum_purity_percent, accepted_materials, created_at, province_code, verification_status)
 VALUES
     ('00000000-0000-0000-0000-000000000020', '00000000-0000-0000-0000-000000000006', 'Eco Plastics Vietnam',
      'Khu đô thị FPT, phường Ngũ Hành Sơn, Đà Nẵng', 15.9832468, 108.2520905, 0,
-     '0955555551', 20000, 0, 'PET,HDPE', NOW(), 48),
+     '0955555551', 20000, 0, 'PET,HDPE', NOW(), 48, 'APPROVED'),
     ('00000000-0000-0000-0000-000000000021', '00000000-0000-0000-0000-000000000007', 'Công Ty Kim Loại Phú Lợi',
      'Khu vực Hòa Khánh, Đà Nẵng', 16.0670000, 108.1500000, 0,
-     '0955555552', 20000, 0, 'ALUMINUM,IRON,STEEL,COPPER', NOW(), 48),
+     '0955555552', 20000, 0, 'ALUMINUM,IRON,STEEL,COPPER', NOW(), 48, 'APPROVED'),
     ('00000000-0000-0000-0000-000000000022', '00000000-0000-0000-0000-000000000008', 'Nhà Máy Giấy Miền Trung',
      'Khu vực Cẩm Lệ, Đà Nẵng', 16.0150000, 108.2100000, 0,
-     '0955555553', 20000, 0, 'PAPER,CARDBOARD', NOW(), 48)
+     '0955555553', 20000, 0, 'PAPER,CARDBOARD', NOW(), 48, 'APPROVED')
 ON CONFLICT DO NOTHING;
 
 INSERT INTO factory_demands (id, factory_id, material_type, required_weight_kg, min_price_per_kg,

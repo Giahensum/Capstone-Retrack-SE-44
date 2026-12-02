@@ -80,6 +80,8 @@ public class FactoryPartnerService(AppDbContext db, IFactoryPartnershipReadRepos
             return ServiceResult<PartnerStatusResponse>.Invalid("Thời hạn hợp đồng phải từ 1 đến 120 tháng.");
         var factory = await CurrentFactory(userId, ct);
         await using var tx = await Work.BeginAsync(ct);
+        if (factory.VerificationStatus is not (null or "APPROVED"))
+            return ServiceResult<PartnerStatusResponse>.Conflict("Hồ sơ nhà máy chưa được Admin RETRACK xác minh; chưa thể đề nghị hợp đồng.");
         var partner = await partnerWrites.LockAsync(factory.Id, depotId, ct);
         if (partner is null) return ServiceResult<PartnerStatusResponse>.NotFound("Không tìm thấy quan hệ với vựa.");
         if (partner.IsBlocked) return ServiceResult<PartnerStatusResponse>.Conflict("Quan hệ đang bị chặn; chưa thể lập hợp đồng.");

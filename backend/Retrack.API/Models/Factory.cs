@@ -38,6 +38,11 @@ namespace Retrack.API.Models
         [Column("contact_phone"), MaxLength(30)] public string? ContactPhone { get; set; }
         [Column("business_license_url")] public string? BusinessLicenseUrl { get; set; }
         [Column("environmental_license_url")] public string? EnvironmentalLicenseUrl { get; set; }
+        [Column("verification_status"), MaxLength(30)] public string? VerificationStatus { get; set; } = "UNVERIFIED";
+        [Column("verification_submitted_at")] public DateTime? VerificationSubmittedAt { get; set; }
+        [Column("verification_reviewed_at")] public DateTime? VerificationReviewedAt { get; set; }
+        [Column("verification_reviewed_by")] public Guid? VerificationReviewedBy { get; set; }
+        [Column("verification_reason"), MaxLength(1000)] public string? VerificationReason { get; set; }
         [Column("capacity_kg_per_month")] public decimal CapacityKgPerMonth { get; set; }
         [Column("minimum_purity_percent")] public decimal MinimumPurityPercent { get; set; }
         [Column("accepted_materials")] public string AcceptedMaterialsCsv { get; set; } = "PET";

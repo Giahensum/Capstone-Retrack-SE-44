@@ -134,6 +134,7 @@ namespace Retrack.API.Data
                 Id = Guid.Parse("00000000-0000-0000-0000-000000000020"),
                 OwnerId = factoryUser.Id,
                 Name = "Eco Plastics Vietnam",
+                VerificationStatus = "APPROVED",
                 Address = "Khu đô thị FPT, phường Ngũ Hành Sơn, Đà Nẵng (địa điểm demo)",
                 Latitude = 15.9832468m,
                 Longitude = 108.2520905m,
