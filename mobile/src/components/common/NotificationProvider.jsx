@@ -24,7 +24,7 @@ export default function NotificationProvider({ role, children }) {
     const poll = async (initial = false) => {
       if (initial || AppState.currentState === "active")
         await feed.load(initial ? 1 : feed.getSnapshot().data?.page || 1, !initial);
-      if (active) timer = setTimeout(() => { void poll(); }, role === "DEPOT_EMPLOYEE" ? 5000 : 30000);
+      if (active) timer = setTimeout(() => { void poll(); }, 30000);
     };
     void poll(true);
     const refresh = () => {

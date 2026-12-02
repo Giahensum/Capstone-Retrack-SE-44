@@ -1,6 +1,5 @@
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
-import { createStackNavigator } from "@react-navigation/stack";
-import Feather from "@expo/vector-icons/Feather";
+import { createStackNavigator, TransitionPresets } from "@react-navigation/stack";
 import ProfileNavigator from "./ProfileNavigator";
 import DashboardScreen from "../screens/employee/DashboardScreen";
 import PickupPoolScreen from "../screens/employee/PickupPoolScreen";
@@ -12,24 +11,30 @@ import SubmitResultScreen from "../screens/employee/SubmitResultScreen";
 import HistoryStatsScreen from "../screens/employee/HistoryStatsScreen";
 import NotificationBell from "../components/common/NotificationBell";
 import Brand from "../components/common/Brand";
+import FloatingTabBar from "../components/common/FloatingTabBar";
+import { colors } from "../theme";
+
 const Tabs = createBottomTabNavigator();
 const Stack = createStackNavigator();
 const icons = {
   Dashboard: "home",
-  Pool: "list",
+  Pool: "package",
   History: "clock",
   Profile: "user",
 };
+
 function PickupStackNavigator() {
   return (
     <Stack.Navigator
       id="PickupStack"
       initialRouteName="PickupPool"
       screenOptions={{
+        ...TransitionPresets.SlideFromRightIOS,
+        gestureEnabled: true,
         headerRight: () => <NotificationBell />,
-        headerStyle: { backgroundColor: "#f8f9ff" },
-        headerTintColor: "#446900",
-        headerTitleStyle: { fontFamily: "Inter_700Bold" },
+        headerStyle: { backgroundColor: colors.card, borderBottomWidth: 1, borderBottomColor: colors.border },
+        headerTintColor: colors.primaryDark,
+        headerTitleStyle: { fontFamily: "Inter_700Bold", fontSize: 17 },
         headerShadowVisible: false,
       }}
     >
@@ -50,23 +55,20 @@ function PickupStackNavigator() {
     </Stack.Navigator>
   );
 }
+
 export default function EmployeeNavigator() {
   return (
     <Tabs.Navigator
       id="EmployeeTabs"
-      screenOptions={({ route }) => ({
+      tabBar={(props) => <FloatingTabBar {...props} icons={icons} />}
+      screenOptions={{
+        animation: "fade",
         headerRight: () => <NotificationBell />,
-        tabBarActiveTintColor: "#446900",
-        tabBarInactiveTintColor: "#9ca3af",
-        tabBarStyle: { backgroundColor: "#ffffff", borderTopColor: "#e5e7eb" },
-        tabBarLabelStyle: { fontFamily: "Inter_600SemiBold", fontSize: 11 },
-        headerStyle: { backgroundColor: "#f8f9ff" },
-        headerTintColor: "#446900",
+        headerStyle: { backgroundColor: colors.card, borderBottomWidth: 1, borderBottomColor: colors.border },
+        headerTintColor: colors.primaryDark,
+        headerShadowVisible: false,
         headerTitle: () => <Brand />,
-        tabBarIcon: ({ color, size }) => (
-          <Feather name={icons[route.name]} color={color} size={size} />
-        ),
-      })}
+      }}
     >
       <Tabs.Screen
         name="Dashboard"
@@ -76,9 +78,13 @@ export default function EmployeeNavigator() {
       <Tabs.Screen
         name="Pool"
         component={PickupStackNavigator}
-        options={{ title: "Đơn thu gom", headerShown: false }}
+        options={{ title: "Thu gom", headerShown: false }}
       />
-      <Tabs.Screen name="History" component={HistoryStatsScreen} options={{ title: "Lịch sử" }} />
+      <Tabs.Screen
+        name="History"
+        component={HistoryStatsScreen}
+        options={{ title: "Lịch sử" }}
+      />
       <Tabs.Screen
         name="Profile"
         component={ProfileNavigator}

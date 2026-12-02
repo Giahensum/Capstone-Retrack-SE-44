@@ -1703,8 +1703,8 @@ $$;
 
 INSERT INTO depots (id, owner_id, name, address, latitude, longitude, rating, contact_phone, description, created_at)
 VALUES ('00000000-0000-0000-0000-000000000010', '00000000-0000-0000-0000-000000000003',
-        'Kho vựa phế liệu Ngô Sỹ Giá', 'Khu vực X7P4+XF9, phường Ngũ Hành Sơn, Đà Nẵng',
-        15.9874125, 108.2562344, 0, '0922222222', 'Thu mua giấy, nhựa và kim loại đã phân loại tại Đà Nẵng.', NOW())
+        'Kho Thu Mua An Phú', '120 Cách Mạng Tháng 8, phường Khuê Trung, quận Cẩm Lệ, Đà Nẵng',
+        16.0265000, 108.2115000, 0, '0922222222', 'Thu mua giấy, nhựa và kim loại đã phân loại tại Đà Nẵng.', NOW())
 ON CONFLICT DO NOTHING;
 
 INSERT INTO depots (id, owner_id, name, address, latitude, longitude, rating, contact_phone, description, created_at)
@@ -1714,7 +1714,7 @@ VALUES
      16.0683600, 108.2244300, 0, '0922222222', 'Điểm thu mua và tập kết hàng khu vực trung tâm Đà Nẵng.', NOW()),
     ('00000000-0000-0000-0000-000000000011', '00000000-0000-0000-0000-000000000003',
      'Kho thu gom Cẩm Lệ', 'Khu vực Cẩm Lệ, Đà Nẵng',
-     16.0150000, 108.2100000, 0, '0922222222', 'Kho demo phía nam trung tâm Đà Nẵng.', NOW())
+     16.0150000, 108.2100000, 0, '0922222222', 'Kho thu gom phế liệu khu vực phía nam trung tâm Đà Nẵng.', NOW())
 ON CONFLICT DO NOTHING;
 
 -- Chỉ ba kho demo được đánh dấu đã duyệt; kho thật cần Admin đối soát hồ sơ.
@@ -1970,14 +1970,14 @@ ON CONFLICT DO NOTHING;
 -- Giá tham khảo phát triển cho Admin/Depot/Factory; nguồn được ghi rõ là mẫu.
 INSERT INTO market_prices (id, material_type, price_per_kg, effective_date, source, created_at)
 VALUES
-    ('00000000-0000-0000-0000-000000000060', 'PET', 10000, CURRENT_DATE, 'Dữ liệu demo — Admin cần xác minh', NOW()),
-    ('00000000-0000-0000-0000-000000000061', 'HDPE', 12000, CURRENT_DATE, 'Dữ liệu demo — Admin cần xác minh', NOW()),
-    ('00000000-0000-0000-0000-000000000062', 'PAPER', 3000, CURRENT_DATE, 'Dữ liệu demo — Admin cần xác minh', NOW()),
-    ('00000000-0000-0000-0000-000000000063', 'CARDBOARD', 2500, CURRENT_DATE, 'Dữ liệu demo — Admin cần xác minh', NOW()),
-    ('00000000-0000-0000-0000-000000000064', 'ALUMINUM', 28000, CURRENT_DATE, 'Dữ liệu demo — Admin cần xác minh', NOW()),
-    ('00000000-0000-0000-0000-000000000065', 'IRON', 12000, CURRENT_DATE, 'Dữ liệu demo — Admin cần xác minh', NOW()),
-    ('00000000-0000-0000-0000-000000000066', 'STEEL', 15000, CURRENT_DATE, 'Dữ liệu demo — Admin cần xác minh', NOW()),
-    ('00000000-0000-0000-0000-000000000067', 'COPPER', 65000, CURRENT_DATE, 'Dữ liệu demo — Admin cần xác minh', NOW())
+    ('00000000-0000-0000-0000-000000000060', 'PET', 10000, CURRENT_DATE, 'Bảng giá tham khảo thị trường Đà Nẵng', NOW()),
+    ('00000000-0000-0000-0000-000000000061', 'HDPE', 12000, CURRENT_DATE, 'Bảng giá tham khảo thị trường Đà Nẵng', NOW()),
+    ('00000000-0000-0000-0000-000000000062', 'PAPER', 3000, CURRENT_DATE, 'Bảng giá tham khảo thị trường Đà Nẵng', NOW()),
+    ('00000000-0000-0000-0000-000000000063', 'CARDBOARD', 2500, CURRENT_DATE, 'Bảng giá tham khảo thị trường Đà Nẵng', NOW()),
+    ('00000000-0000-0000-0000-000000000064', 'ALUMINUM', 28000, CURRENT_DATE, 'Bảng giá tham khảo thị trường Đà Nẵng', NOW()),
+    ('00000000-0000-0000-0000-000000000065', 'IRON', 12000, CURRENT_DATE, 'Bảng giá tham khảo thị trường Đà Nẵng', NOW()),
+    ('00000000-0000-0000-0000-000000000066', 'STEEL', 15000, CURRENT_DATE, 'Bảng giá tham khảo thị trường Đà Nẵng', NOW()),
+    ('00000000-0000-0000-0000-000000000067', 'COPPER', 65000, CURRENT_DATE, 'Bảng giá tham khảo thị trường Đà Nẵng', NOW())
 ON CONFLICT DO NOTHING;
 
 -- Seller/Factory đánh giá sau các giao dịch đã hoàn tất; dữ liệu này hiện lên hồ sơ đối tác.
@@ -2553,9 +2553,9 @@ END $retrack_driver_stock_seed$;
 -- Chỉ dùng khởi tạo DB mới; giữ ID lịch sử của hai kho để không mất liên kết tài xế/lô hàng.
 DO $four_depots$
 DECLARE d record; n int; m int; receipt uuid; existing numeric; reserved numeric; amount numeric; unit_cost numeric;
- materials text[] := ARRAY['IRON','PET','CARDBOARD','ALUMINUM','HDPE','PVC','PAPER','STEEL','COPPER','ELECTRONIC_WASTE','OTHER'];
- material_names text[] := ARRAY['Sắt phân loại','Chai nhựa PET','Bìa carton','Nhôm sạch','Nhựa HDPE','Nhựa PVC','Giấy','Thép','Đồng','Phế liệu điện tử','Phế liệu khác'];
- base_costs numeric[] := ARRAY[6000,8000,2500,28000,9000,4500,3000,7500,65000,12000,2000];
+ materials text[] := ARRAY['IRON','PET','CARDBOARD','ALUMINUM','HDPE','PVC','PAPER','STEEL','COPPER','ELECTRONIC_WASTE'];
+ material_names text[] := ARRAY['Sắt phân loại','Chai nhựa PET','Bìa carton','Nhôm sạch','Nhựa HDPE','Nhựa PVC','Giấy','Thép','Đồng','Phế liệu điện tử'];
+ base_costs numeric[] := ARRAY[6000,8000,2500,28000,9000,4500,3000,7500,65000,12000];
  owner_two uuid := 'fb000000-0000-4000-8000-000000000001';
  names text[] := ARRAY['Hồ Quang Hưng','Đinh Văn Hòa','Lý Thành Trung','Mai Đức Long','Cao Văn Kiệt','Tạ Thị Ngân','Lâm Quốc Bảo','Vũ Minh Hiếu','Trịnh Tuấn Anh','Đoàn Thanh Trúc'];
  sellers text[] := ARRAY['Đinh Thị Thanh','Mai Ngọc Tú','Lâm Thị Huệ','Cao Quốc Tuấn','Tạ Thị Dung','Lý Minh Châu','Đoàn Ngọc Linh','Trịnh Văn Khải','Vũ Thị Liên','Hồ Bảo Ngọc','Đinh Quốc Việt','Mai Thanh Nga','Lâm Văn Thiện','Cao Thị Quỳnh','Tạ Minh Trí','Lý Thị Hồng','Đoàn Quốc An','Trịnh Thị Nhung','Vũ Thanh Hải','Hồ Thị Cẩm'];
@@ -2566,6 +2566,9 @@ BEGIN
  FROM users WHERE email='depot@retrack.vn' ON CONFLICT(id) DO NOTHING;
  UPDATE depots SET owner_id=owner_two,
  name=CASE WHEN id='00000000-0000-0000-0000-000000000010' THEN 'Kho Thu Mua An Phú' ELSE 'Kho Phế Liệu Hòa Bình' END,
+ address=CASE WHEN id='00000000-0000-0000-0000-000000000010' THEN '120 Cách Mạng Tháng 8, phường Khuê Trung, quận Cẩm Lệ, Đà Nẵng' ELSE address END,
+ latitude=CASE WHEN id='00000000-0000-0000-0000-000000000010' THEN 16.0265000 ELSE latitude END,
+ longitude=CASE WHEN id='00000000-0000-0000-0000-000000000010' THEN 108.2115000 ELSE longitude END,
  description='Thu mua phế liệu phân loại, tiếp nhận và bốc xếp theo lịch.'
  WHERE id IN ('00000000-0000-0000-0000-000000000010','00000000-0000-0000-0000-000000000011');
  FOR n IN 11..20 LOOP
@@ -2672,7 +2675,7 @@ BEGIN
     INSERT INTO depot_stock_lines(id,receipt_id,kind,material_type,name,unit,quantity,reference_price,direct_cost,allocated_cost,condition_note,position)
     SELECT (v.prefix||'-0000-4000-8000-'||lpad((d.pos*100+m)::text,12,'0'))::uuid,receipt,'MATERIAL',
      materials[m],material_names[m],'kg',v.qty,unit_cost+v.extra_cost,0,v.qty*(unit_cost+v.extra_cost),
-     'Nguồn tồn đầu kỳ demo, vốn khác theo kho và dòng nhập; không phải giá thị trường.',m*2+v.position
+     'Tồn kho đầu kỳ đã phân loại, định giá theo đợt nhập kho.',m*2+v.position
     FROM (VALUES ('fc400000',round(amount*0.6,3),0::numeric,0),
                  ('fd500000',amount-round(amount*0.6,3),round(unit_cost*0.05,0),1)) v(prefix,qty,extra_cost,position)
     WHERE v.qty>0;
@@ -2696,18 +2699,27 @@ BEGIN
 END $four_depots$;
 -- RETRACK_FOUR_DEPOTS_SEED_END
 
--- Giá thu mua riêng từng kho demo; không ghi đè bảng giá người dùng đã sửa.
+-- Giá thu mua riêng từng kho; không ghi đè bảng giá người dùng đã sửa.
 DO $buying_prices_demo$
 BEGIN
     IF current_setting('retrack.seed_demo', true) = 'on' THEN
         INSERT INTO depot_buying_prices(depot_id, material_type, price_per_kg, condition_note)
-        SELECT d.id, p.material, round(p.price*(1+(d.pos-1)*0.04),0),
-          'Giá thu mua demo đ/kg; chốt theo cân và phân loại. Không phải giá bán cho nhà máy.'
+        SELECT d.id, p.material, round(p.price*(1+(d.pos-1)*0.04),0), p.condition_note
         FROM (SELECT id,row_number() OVER(ORDER BY id)::int AS pos FROM depots
           WHERE id IN ('00000000-0000-0000-0000-000000000010','00000000-0000-0000-0000-000000000011',
             'fa100000-0000-4000-8000-000000000001','fa100000-0000-4000-8000-000000000002')) d
-        CROSS JOIN (VALUES ('IRON',6500),('PET',8500),('CARDBOARD',2800),('ALUMINUM',30000),('HDPE',9500),
-          ('PVC',5000),('PAPER',3200),('STEEL',8000),('COPPER',70000),('ELECTRONIC_WASTE',13000),('OTHER',2200)) p(material,price)
+        CROSS JOIN (VALUES
+          ('IRON',6500,'Sắt vụn, sắt công trình đã tách tạp chất, không lẫn đất cát.'),
+          ('PET',8500,'Chai nhựa PET sạch, đã đổ rỗng và phân loại riêng.'),
+          ('CARDBOARD',2800,'Bìa carton khô ráo, sạch sẽ, ép gọn hoặc buộc thành bó.'),
+          ('ALUMINUM',30000,'Nhôm lon, nhôm thanh sạch, không lẫn sắt thép và tạp chất.'),
+          ('HDPE',9500,'Can, chai nhựa HDPE khô sạch, không chứa hóa chất độc hại.'),
+          ('PVC',5000,'Ống nhựa, phế liệu PVC sạch, không cháy sém hoặc lẫn nhựa khác.'),
+          ('PAPER',3200,'Giấy báo, giấy văn phòng khô ráo, không ẩm mốc hay dính dầu mỡ.'),
+          ('STEEL',8000,'Thép phế liệu, thép tấm hoặc thanh đã phân loại sạch.'),
+          ('COPPER',70000,'Đồng dây, đồng đỏ hoặc đồng vàng đã bóc vỏ và phân loại rõ.'),
+          ('ELECTRONIC_WASTE',13000,'Bo mạch, linh kiện điện tử cũ còn nguyên cụm, chưa đốt phá.')
+        ) p(material,price,condition_note)
         ON CONFLICT (depot_id, material_type) DO NOTHING;
     END IF;
 END $buying_prices_demo$;

@@ -55,8 +55,11 @@ function controlComponent(Tag) {
     const errors = useContext(ValidationContext);
     const error = errors?.find(item => item.id === controlId);
     const description = [props['aria-describedby'], error ? `${controlId}-error` : null].filter(Boolean).join(' ') || undefined;
+    const handleWheel = Tag === 'input' && props.type === 'number'
+      ? (event) => { event.currentTarget.blur(); props.onWheel?.(event); }
+      : props.onWheel;
     return <>
-      <Tag {...props} id={controlId} className={`${className || ''}${error ? ' !border-d-error outline-d-error' : ''}`}
+      <Tag {...props} id={controlId} onWheel={handleWheel} className={`${className || ''}${error ? ' !border-d-error outline-d-error' : ''}`}
         aria-label={props['aria-label'] || props['data-field-label'] || error?.label} aria-invalid={error ? true : props['aria-invalid']}
         aria-describedby={description} />
       {error && <p id={`${controlId}-error`} data-field-error className="mt-1 flex items-start gap-1.5 text-sm font-medium text-d-error"><CircleAlert size={16} className="mt-0.5 shrink-0" aria-hidden="true" /><span>{error.message}</span></p>}

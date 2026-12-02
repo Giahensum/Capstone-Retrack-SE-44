@@ -28,6 +28,7 @@ public sealed partial class EmployeeCollectionService
         var from = pickup.Status;
         var snapshot = await Snapshot(pickup, ct);
         var submitted = await repository.SubmittedAsync(pickupId, revision, ct);
+        var code = pickup.Id.ToString("N")[..8].ToUpperInvariant();
         if (action == "SUBMITTED")
         {
             if (from != "IN_PROGRESS" || snapshot.Items.Count == 0 || string.IsNullOrWhiteSpace(pickup.CheckinImageUrl))
@@ -36,7 +37,7 @@ public sealed partial class EmployeeCollectionService
             pickup.GrossAmount = items.Sum(i => CollectionValidation.SubTotal(i.WeightKg, i.PricePerKg));
             pickup.NetAmount = pickup.GrossAmount;
             pickup.Status = "WEIGHED";
-            Notify(pickup.SellerId, "Kết quả cân chờ xác nhận", $"Đơn {pickup.Id}: nhân viên đã gửi kết quả cân phiên bản {revision}. Vui lòng xem và xác nhận giá.", pickup.Id);
+            Notify(pickup.SellerId, "Kết quả cân chờ xác nhận", $"Đơn #{code}: nhân viên đã gửi kết quả cân. Vui lòng xem và xác nhận giá.", pickup.Id);
         }
         else if (action == "REOPENED")
         {
@@ -57,8 +58,8 @@ public sealed partial class EmployeeCollectionService
             pickup.Status = "AWAITING_PAYMENT";
             pickup.StockReceivedAt ??= DateTime.UtcNow;
             var ownerId = await repository.OwnerIdAsync(pickup.TargetDepotId, ct);
-            Notify(ownerId, "Đơn thu gom chờ thanh toán", $"Đơn {pickup.Id}: người bán đã đồng ý kết quả cân. Nhân viên đã bàn giao; chủ kho kiểm tra và thanh toán.", pickup.Id);
-            Notify(pickup.SellerId, "Đang chờ chủ kho thanh toán", $"Đơn {pickup.Id} đã được bàn giao cho chủ kho. Nhân viên không thu hoặc chi tiền.", pickup.Id);
+            Notify(ownerId, "Đơn thu gom chờ thanh toán", $"Đơn #{code}: người bán đã đồng ý kết quả cân. Nhân viên đã bàn giao, vui lòng kiểm tra và thanh toán.", pickup.Id);
+            Notify(pickup.SellerId, "Đang chờ chủ kho thanh toán", $"Đơn #{code} đã được bàn giao cho chủ kho để thực hiện thanh toán.", pickup.Id);
         }
         pickup.UpdatedAt = DateTime.UtcNow;
         repository.AddEvent(new EmployeeCollectionEvent
@@ -68,8 +69,17 @@ public sealed partial class EmployeeCollectionService
             SnapshotJson = JsonSerializer.Serialize(new CollectionSubmissionSnapshot(snapshot.Items,
                 pickup.GrossAmount, pickup.NetAmount))
         });
-        Notify(userId, action == "SUBMITTED" ? "Đã gửi kết quả cân" : action == "REOPENED" ? "Đã mở lại kết quả cân" : "Đã bàn giao cho chủ kho",
-            $"Đơn {pickup.Id} · phiên bản {revision} · {pickup.Status}. Bạn không thực hiện thanh toán cho người bán.", pickup.Id);
+        var employeeTitle = action == "SUBMITTED"
+            ? "Đã gửi kết quả cân"
+            : action == "REOPENED"
+                ? "Đã mở lại kết quả cân"
+                : "Đã bàn giao cho chủ kho";
+        var employeeMessage = action == "SUBMITTED"
+            ? $"Đơn #{code} đã được gửi cho người bán xác nhận."
+            : action == "REOPENED"
+                ? $"Đơn #{code} đã được mở lại để cân và định giá lại."
+                : $"Đơn #{code} đã bàn giao thành công. Chủ kho sẽ thanh toán cho người bán.";
+        Notify(userId, employeeTitle, employeeMessage, pickup.Id);
         await work.SaveAsync(ct);
         var result = await Snapshot(pickup, ct);
         await transaction.CommitAsync(ct);

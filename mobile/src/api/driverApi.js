@@ -3,7 +3,11 @@ export const driverApi = {
   dashboard: async signal => unwrap(await client.get("/driver/dashboard", { signal })),
   stats: async signal => unwrap(await client.get("/driver/stats", { signal })),
   history: async (page, period, receipt, signal) => unwrap(await client.get("/driver/trip-history", { params: { page, pageSize: 20, period, receipt }, signal })),
-  list: async (mine, page, signal) => unwrap(await client.get(mine ? "/driver/jobs/mine" : "/driver/job-pool", { params: { page }, signal })),
+  list: async (mine, page, signal, status = undefined, search = undefined) =>
+    unwrap(await client.get(mine ? "/driver/jobs/mine" : "/driver/job-pool", {
+      params: { page, status: mine && status ? status : undefined, search: search?.trim() || undefined },
+      signal,
+    })),
   detail: async (id, signal) => unwrap(await client.get(`/driver/job/${encodeURIComponent(id)}`, { signal })),
   accept: async id => unwrap(await client.post(`/driver/job/${encodeURIComponent(id)}/accept`)),
   delivery: async (id, signal) => unwrap(await client.get(`/driver/job/${encodeURIComponent(id)}/delivery`, { signal })),

@@ -1,58 +1,201 @@
 import { useState } from "react";
-import { Alert, Text, TextInput, View } from "react-native";
+import { LayoutAnimation, Platform, Pressable, Text, TextInput, UIManager, View } from "react-native";
+import Feather from "@expo/vector-icons/Feather";
 import Button from "../common/Button";
+import { AppDialog, StatusBadge } from "../common/UiKit";
 import usePickupResource from "../../hooks/usePickupResource";
 import { pickupApi } from "../../api/pickupApi";
 import { errorMessage } from "../../api/client";
-import { styles as s } from "../../theme";
+import { colors, styles as s } from "../../theme";
 
-const labels = { AVAILABLE: "Đang nhận đơn", FULL: "Tạm dừng — Đầy xe", STOPPED: "Đã ngừng ca" };
+if (Platform.OS === "android" && UIManager.setLayoutAnimationEnabledExperimental) {
+  UIManager.setLayoutAnimationEnabledExperimental(true);
+}
+
+const AVAILABILITY = {
+  AVAILABLE: { label: "Đang nhận đơn", tone: "green" },
+  FULL: { label: "Đầy xe · Tạm dừng", tone: "amber" },
+  STOPPED: { label: "Đã ngừng ca", tone: "gray" },
+};
+
+const VEHICLE_LABELS = {
+  motorcycle: "Xe máy",
+  truck: "Xe tải",
+  van: "Xe van",
+  tricycle: "Xe ba gác",
+};
+
+const formatHour = (iso) => {
+  if (!iso) return "";
+  return new Date(iso).toLocaleTimeString("vi-VN", {
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "Asia/Ho_Chi_Minh",
+  });
+};
 
 export default function DispatchAvailability({ onChanged }) {
-  const { data, loading, error, reload } = usePickupResource(pickupApi.getShifts, 5000);
+  const { data, loading, error, reload } = usePickupResource(pickupApi.getShifts, 30000);
+  const [expanded, setExpanded] = useState(false);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState("");
+  const [confirmState, setConfirmState] = useState(null);
+
+  function toggle() {
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    setExpanded((v) => !v);
+  }
+
   async function update(id, status) {
     if (busy) return;
-    setBusy(true); setFailure("");
+    setConfirmState(null);
+    setBusy(true);
+    setFailure("");
     try {
       await pickupApi.setAvailability(id, status, reason.trim());
-      setReason(""); await reload(); await onChanged();
-    } catch (e) { setFailure(errorMessage(e)); }
-    finally { setBusy(false); }
+      setReason("");
+      await reload(true);
+      await onChanged();
+      setExpanded(false);
+    } catch (e) {
+      setFailure(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
   }
+
   function confirm(id, status) {
     if (status !== "AVAILABLE" && reason.trim().length < 10) {
-      setFailure("Nhập lý do ít nhất 10 ký tự."); return;
+      setFailure("Vui lòng nhập lý do ít nhất 10 ký tự.");
+      return;
     }
-    Alert.alert("Cập nhật ca thu gom", status === "AVAILABLE"
-      ? "Bạn đã bàn giao hàng và có thể nhận thêm đơn?"
-      : "Các đơn chưa check-in sẽ được điều phối lại. Đơn đã bắt đầu vẫn thuộc trách nhiệm của bạn.", [
-      { text: "Quay lại", style: "cancel" },
-      { text: "Xác nhận", onPress: () => update(id, status) },
-    ]);
+    setFailure("");
+    setConfirmState({
+      id,
+      status,
+      title: "Cập nhật trạng thái ca",
+      message:
+        status === "AVAILABLE"
+          ? "Tiếp tục nhận thêm đơn thu gom mới?"
+          : "Các đơn chưa check-in sẽ được điều phối lại cho nhân viên khác.",
+    });
   }
-  return <View style={s.card}>
-    <Text style={s.label}>Ca và khả năng nhận đơn</Text>
-    {loading ? <Text style={s.muted}>Đang tải ca…</Text> : null}
-    {error ? <Text style={s.error}>{error}</Text> : null}
-    {!loading && !error && !data?.length ? <Text style={s.muted}>Chưa có kế hoạch thu gom hôm nay. Hệ thống tự bố trí khi có đơn và bạn đủ điều kiện nhận; danh sách sẽ tự cập nhật.</Text> : null}
-    {(data || []).map(shift => <View key={shift.id} style={{ gap: 8 }}>
-      <Text style={s.text}>{shift.name} · {labels[shift.availability]}</Text>
-      <Text style={s.muted}>{shift.vehicle} · tải trọng tham khảo {shift.capacityKg} kg · {shift.isAutomatic ? 'ca tự động, không giới hạn số đơn' : `tối đa ${shift.maxPendingOrders} đơn đang xử lý`}</Text>
-      <Text style={s.muted}>Kết thúc: {new Date(shift.endsAt).toLocaleString("vi-VN")}</Text>
-      {shift.reason ? <Text style={s.muted}>Lý do: {shift.reason}</Text> : null}
-      {shift.availability !== "STOPPED" ? <>
-        <TextInput accessibilityLabel="Lý do tạm dừng nhận đơn" placeholder="Lý do (10–1.000 ký tự)"
-          multiline maxLength={1000} value={reason} onChangeText={setReason} editable={!busy} style={s.input} />
-        {shift.availability === "FULL"
-          ? <Button title="Đã bàn giao hàng — Tiếp tục nhận đơn" disabled={busy} onPress={() => confirm(shift.id, "AVAILABLE")} />
-          : <Button title="Đầy xe — Tạm dừng và chuyển đơn" disabled={busy} onPress={() => confirm(shift.id, "FULL")} />}
-        <Button title="Ngừng ca — Chuyển đơn chưa thu gom" variant="secondary" disabled={busy} onPress={() => confirm(shift.id, "STOPPED")} />
-      </> : null}
-    </View>)}
-    {failure ? <Text accessibilityRole="alert" style={s.error}>{failure}</Text> : null}
-    <Button title="Làm mới ca" variant="secondary" disabled={busy} onPress={() => reload()} />
-  </View>;
+
+  const shifts = data || [];
+  const primary = shifts[0];
+  const badge = primary ? AVAILABILITY[primary.availability] || AVAILABILITY.AVAILABLE : null;
+
+  return (
+    <View style={[s.card, { padding: 13, gap: 10 }]}>
+      <Pressable
+        accessibilityRole="button"
+        onPress={toggle}
+        style={[s.row, { justifyContent: "space-between" }]}
+      >
+        <View style={[s.row, { flex: 1, gap: 10 }]}>
+          <View
+            style={{
+              width: 36,
+              height: 36,
+              borderRadius: 11,
+              backgroundColor: colors.primarySoft,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <Feather name="calendar" size={16} color={colors.primaryDark} />
+          </View>
+          <View style={{ flex: 1, gap: 3 }}>
+            <View style={[s.row, { gap: 6, flexWrap: "wrap" }]}>
+              <Text style={[s.label, { fontSize: 13.5 }]} numberOfLines={1}>
+                {primary ? primary.name : "Ca thu gom hôm nay"}
+              </Text>
+              {badge ? <StatusBadge label={badge.label} tone={badge.tone} /> : null}
+            </View>
+            {primary ? (
+              <Text style={[s.muted, { fontSize: 12 }]}>
+                {VEHICLE_LABELS[String(primary.vehicle || "").toLowerCase()] || primary.vehicle}
+                {primary.capacityKg ? ` · ${primary.capacityKg} kg` : ""}
+                {primary.endsAt ? ` · Đến ${formatHour(primary.endsAt)}` : ""}
+              </Text>
+            ) : loading ? (
+              <Text style={s.muted}>Đang tải thông tin ca...</Text>
+            ) : (
+              <Text style={s.muted}>Chưa có ca hoạt động</Text>
+            )}
+          </View>
+        </View>
+        <Feather name={expanded ? "chevron-up" : "chevron-down"} size={18} color={colors.muted} />
+      </Pressable>
+
+      {error ? <Text style={s.error}>{error}</Text> : null}
+
+      {expanded && shifts.length > 0 ? (
+        <View style={{ gap: 10, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 }}>
+          {shifts.map((shift) => (
+            <View key={shift.id} style={{ gap: 8 }}>
+              {shift.availability !== "STOPPED" ? (
+                <>
+                  <TextInput
+                    accessibilityLabel="Lý do tạm dừng nhận đơn"
+                    placeholder="Nhập lý do nếu tạm dừng / ngừng ca (tối thiểu 10 ký tự)"
+                    placeholderTextColor={colors.subtle}
+                    multiline
+                    maxLength={1000}
+                    value={reason}
+                    onChangeText={setReason}
+                    editable={!busy}
+                    style={[s.input, { minHeight: 50 }]}
+                  />
+                  <View style={s.row}>
+                    {shift.availability === "FULL" ? (
+                      <Button
+                        title="Tiếp tục nhận đơn"
+                        disabled={busy}
+                        compact
+                        style={{ flex: 1 }}
+                        onPress={() => confirm(shift.id, "AVAILABLE")}
+                      />
+                    ) : (
+                      <Button
+                        title="Báo đầy xe"
+                        disabled={busy}
+                        compact
+                        style={{ flex: 1 }}
+                        onPress={() => confirm(shift.id, "FULL")}
+                      />
+                    )}
+                    <Button
+                      title="Ngừng ca"
+                      variant="secondary"
+                      disabled={busy}
+                      compact
+                      style={{ flex: 1 }}
+                      onPress={() => confirm(shift.id, "STOPPED")}
+                    />
+                  </View>
+                </>
+              ) : null}
+            </View>
+          ))}
+          {failure ? <Text accessibilityRole="alert" style={s.error}>{failure}</Text> : null}
+        </View>
+      ) : null}
+
+      <AppDialog
+        visible={Boolean(confirmState)}
+        title={confirmState?.title || ""}
+        message={confirmState?.message || ""}
+        tone={confirmState?.status === "AVAILABLE" ? "green" : "amber"}
+        icon="clock"
+        confirmLabel="Xác nhận"
+        cancelLabel="Hủy"
+        onConfirm={() => {
+          if (confirmState) void update(confirmState.id, confirmState.status);
+        }}
+        onClose={() => setConfirmState(null)}
+      />
+    </View>
+  );
 }
