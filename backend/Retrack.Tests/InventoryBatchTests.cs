@@ -1103,7 +1103,7 @@ public sealed class InventoryBatchTests : IAsyncLifetime
     {
         await using var db = Open();
         db.Users.Add(new User { Id = factoryOwnerId, Email = $"contract-{factoryOwnerId}@test.invalid", Role = "FACTORY", FullName = "Factory" });
-        var factory = new Retrack.API.Models.Factory { OwnerId = factoryOwnerId, Name = "Factory contract", Address = "Test" };
+        var factory = new Retrack.API.Models.Factory { OwnerId = factoryOwnerId, Name = "Factory contract", Address = "Test", VerificationStatus = "APPROVED" };
         db.Factories.Add(factory);
         var partner = new FactoryDepotPartnership { DepotId = depotId, Factory = factory };
         var inspected = new InventoryBatch { DepotId = depotId, TargetFactory = factory, MaterialType = "PET", DeclaredWeightKg = 10, Status = "VERIFIED" };
@@ -1205,7 +1205,7 @@ public sealed class InventoryBatchTests : IAsyncLifetime
 
     [Fact] public async Task Direct_approved_batch_notifies_active_driver_once_and_retry_does_not_duplicate_job() {
         await using var db=Open();
-        var factory=new Retrack.API.Models.Factory {Owner=new User {Id=factoryOwnerId,Role="FACTORY",Email=$"factory-{factoryOwnerId}@test.invalid"},Name="Nhà máy nhận lô"};
+        var factory=new Retrack.API.Models.Factory {Owner=new User {Id=factoryOwnerId,Role="FACTORY",Email=$"factory-{factoryOwnerId}@test.invalid"},Name="Nhà máy nhận lô",VerificationStatus="APPROVED"};
         var driver=new User {Role="DRIVER",Email=$"driver-{Guid.NewGuid()}@test.invalid"};
         db.Factories.Add(factory);db.DepotStaffs.Add(new DepotStaff {DepotId=depotId,User=driver,StaffType="DRIVER"});
         db.FactoryDepotPartnerships.Add(new FactoryDepotPartnership {DepotId=depotId,Factory=factory,Status="APPROVED"});await db.SaveChangesAsync();

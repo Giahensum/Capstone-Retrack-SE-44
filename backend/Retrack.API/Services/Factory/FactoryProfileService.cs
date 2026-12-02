@@ -53,7 +53,8 @@ public class FactoryProfileService(AppDbContext db, FactoryAttachmentService? at
     public async Task<ServiceResult<ProfileUpdatedResponse>> UpdateAsync(Guid userId, ProfileRequest request, CancellationToken ct)
     {
         VietnamProvinces.Validate(request.ProvinceCode);
-        await using var tx = Db.Database.IsRelational() ? await Db.Database.BeginTransactionAsync(ct) : null;
+        await using var tx = Db.Database.IsRelational() && Db.Database.CurrentTransaction is null
+            ? await Db.Database.BeginTransactionAsync(ct) : null;
         var factory = await Profiles.FindByOwnerAsync(userId, ct);
         if (factory is null)
         {
