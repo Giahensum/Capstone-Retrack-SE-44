@@ -17,6 +17,8 @@ public interface IEmployeeCollectionRepository
     Task<EmployeeCollectionEvent?> SubmittedAsync(Guid id, int revision, CancellationToken ct);
     Task<bool> ActiveSellerAsync(Guid sellerId, CancellationToken ct);
     Task<Guid> OwnerIdAsync(Guid? depotId, CancellationToken ct);
+    Task<Guid?> ResolveStaffDepotIdAsync(Guid userId, CancellationToken ct);
+    Task<Dictionary<string, DepotBuyingPrice>> DepotBuyingPricesAsync(Guid depotId, CancellationToken ct);
     Task<MarketPrice?> LatestPriceAsync(MaterialType type, DateTime now, CancellationToken ct);
     void AddCheckIn(PickupCheckIn evidence);
     void ReplaceItems(IEnumerable<PickupRequestItem> previous, IEnumerable<PickupRequestItem> items);

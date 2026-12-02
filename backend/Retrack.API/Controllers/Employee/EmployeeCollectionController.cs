@@ -28,8 +28,8 @@ public sealed class EmployeeCollectionController(IEmployeeCollectionService serv
         Ok(ApiResponse<EmployeeCollectionDto>.Ok(await service.SaveAsync(UserId, pickupId, request, ct), "Đã lưu bản nháp kết quả cân."));
 
     [HttpGet("material-prices")]
-    public async Task<IActionResult> Materials(CancellationToken ct) =>
-        Ok(ApiResponse<IReadOnlyList<MaterialReferenceDto>>.Ok(await service.MaterialsAsync(UserId, ct)));
+    public async Task<IActionResult> Materials([FromQuery] Guid? pickupId, CancellationToken ct) =>
+        Ok(ApiResponse<IReadOnlyList<MaterialReferenceDto>>.Ok(await service.MaterialsAsync(UserId, ct, pickupId)));
 
     [HttpPost("pickup/{pickupId:guid}/submit-weigh")]
     public async Task<IActionResult> Submit(Guid pickupId, RevisionRequest request, CancellationToken ct) =>

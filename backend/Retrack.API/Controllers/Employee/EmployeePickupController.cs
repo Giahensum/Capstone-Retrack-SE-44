@@ -28,8 +28,8 @@ public class EmployeePickupController(EmployeePickupService service) : Controlle
     });
 
     [HttpGet("/api/employee/pickups/active")]
-    public Task<IActionResult> Active([FromQuery] int page = 1, CancellationToken ct = default) => Respond(async () =>
-        Ok(ApiResponse<object>.Ok(await service.ActiveAsync(UserId, page, ct))));
+    public Task<IActionResult> Active([FromQuery] int page = 1, [FromQuery] string? status = null, [FromQuery] string? search = null, CancellationToken ct = default) => Respond(async () =>
+        Ok(ApiResponse<object>.Ok(await service.ActiveAsync(UserId, page, ct, status, search))));
 
     [HttpGet("/api/employee/pickup/{pickupId:guid}")]
     public Task<IActionResult> Detail(Guid pickupId, CancellationToken ct) => Respond(async () =>

@@ -144,7 +144,7 @@ public sealed class AhamoveSandboxProvider(HttpClient http, IOptions<ShippingOpt
                 continue;
             // Không ghi payload, thông tin liên hệ hoặc Authorization vào log.
             if (!response.IsSuccessStatusCode)
-                throw new HttpRequestException($"Dịch vụ vận chuyển Ahamove trả mã {(int)response.StatusCode}. Mã tra cứu {requestId}.");
+                throw new HttpRequestException($"Dịch vụ vận chuyển Ahamove trả mã {(int)response.StatusCode}. Mã tra cứu {requestId}.", null, response.StatusCode);
             if (response.StatusCode == HttpStatusCode.NoContent) return default;
             var raw = await response.Content.ReadAsStringAsync(ct);
             if (string.IsNullOrWhiteSpace(raw)) return default;
@@ -380,7 +380,32 @@ public sealed class AhamoveSandboxProvider(HttpClient http, IOptions<ShippingOpt
         };
 
         var data = await SendAsync(HttpMethod.Post, "/v3/orders", payload, ct);
-        return ParseOrder(data);
+        var order = ParseOrder(data);
+        if (string.IsNullOrWhiteSpace(order.ShareLink))
+        {
+            var sharedLink = await TryFetchSharedLinkAsync(order.Id, ct);
+            if (!string.IsNullOrWhiteSpace(sharedLink)) order = order with { ShareLink = sharedLink };
+        }
+        return order;
+    }
+
+    private async Task<string?> TryFetchSharedLinkAsync(string orderId, CancellationToken ct)
+    {
+        try
+        {
+            var root = await SendAsync(HttpMethod.Get, "/v3/orders/" + Uri.EscapeDataString(orderId) + "/shared-link", null, ct);
+            var data = root.ValueKind == JsonValueKind.Object && root.TryGetProperty("data", out var wrapped) && wrapped.ValueKind == JsonValueKind.Object
+                ? wrapped
+                : root;
+            var link = Text(data, "shared_link");
+            if (string.IsNullOrWhiteSpace(link)) link = Text(data, "share_link");
+            if (string.IsNullOrWhiteSpace(link)) link = Text(data, "url");
+            return Uri.TryCreate(link, UriKind.Absolute, out var uri) && uri.Scheme == "https" ? link : null;
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     private static ProviderOrder ParseOrder(JsonElement root)
@@ -422,8 +447,16 @@ public sealed class AhamoveSandboxProvider(HttpClient http, IOptions<ShippingOpt
         return new ProviderOrder(id, MapStatus(rawStatus), shareLink, ExtractPrice(data, requirePositive: true), operationId);
     }
 
-    public async Task<ProviderOrder> GetAsync(ExternalShipment s, CancellationToken ct) =>
-        ParseOrder(await SendAsync(HttpMethod.Get, "/v3/orders/" + Uri.EscapeDataString(s.ProviderOrderId!), null, ct));
+    public async Task<ProviderOrder> GetAsync(ExternalShipment s, CancellationToken ct)
+    {
+        var order = ParseOrder(await SendAsync(HttpMethod.Get, "/v3/orders/" + Uri.EscapeDataString(s.ProviderOrderId!), null, ct));
+        if (string.IsNullOrWhiteSpace(order.ShareLink) && string.IsNullOrWhiteSpace(s.ShareLink))
+        {
+            var sharedLink = await TryFetchSharedLinkAsync(order.Id, ct);
+            if (!string.IsNullOrWhiteSpace(sharedLink)) order = order with { ShareLink = sharedLink };
+        }
+        return order;
+    }
 
     public async Task CancelAsync(ExternalShipment s, CancellationToken ct) =>
         await SendAsync(HttpMethod.Delete, "/v3/orders/" + Uri.EscapeDataString(s.ProviderOrderId!), new { comment = "Chủ kho yêu cầu hủy đơn vận chuyển" }, ct);

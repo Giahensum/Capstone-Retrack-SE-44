@@ -149,16 +149,17 @@ public sealed partial class EmployeeCollectionTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task CatalogUsesLatestEffectivePriceAndDoesNotInventMissingPrices()
+    public async Task CatalogUsesDepotBuyingPricesExcludesOtherAndDoesNotInventMissingPrices()
     {
         var now = DateTime.UtcNow;
-        db.MarketPrices.AddRange(new MarketPrice { MaterialType = MaterialType.PET, PricePerKg = 4000, EffectiveDate = now.AddDays(-2) },
-            new MarketPrice { MaterialType = MaterialType.PET, PricePerKg = 5000, EffectiveDate = now.AddDays(-1) },
-            new MarketPrice { MaterialType = MaterialType.PET, PricePerKg = 9000, EffectiveDate = now.AddDays(1) });
+        db.MarketPrices.Add(new MarketPrice { MaterialType = MaterialType.PET, PricePerKg = 5000, EffectiveDate = now.AddDays(-1) });
+        db.DepotBuyingPrices.Add(new DepotBuyingPrice { DepotId = depot.Id, MaterialType = "PET", PricePerKg = 8700, ConditionNote = "Chai PET sạch", UpdatedAt = now });
         await db.SaveChangesAsync();
-        var catalog = await Service.MaterialsAsync(employee.Id, default);
-        Assert.Equal(5000m, catalog.Single(m => m.Code == "PET").ReferencePrice);
+        var catalog = await Service.MaterialsAsync(employee.Id, default, pickup.Id);
+        Assert.Equal(8700m, catalog.Single(m => m.Code == "PET").ReferencePrice);
+        Assert.Equal("Chai PET sạch", catalog.Single(m => m.Code == "PET").Source);
         Assert.Null(catalog.Single(m => m.Code == "COPPER").ReferencePrice);
+        Assert.DoesNotContain(catalog, m => m.Code == "OTHER");
     }
 
     [Theory]

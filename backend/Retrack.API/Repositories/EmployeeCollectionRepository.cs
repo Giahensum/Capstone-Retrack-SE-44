@@ -45,6 +45,19 @@ public sealed class EmployeeCollectionRepository(AppDbContext db) : IEmployeeCol
         db.Users.AnyAsync(u => u.Id == sellerId && u.IsActive && u.Role == "SELLER", ct);
     public Task<Guid> OwnerIdAsync(Guid? depotId, CancellationToken ct) =>
         db.Depots.Where(d => d.Id == depotId).Select(d => d.OwnerId).SingleAsync(ct);
+    public Task<Guid?> ResolveStaffDepotIdAsync(Guid userId, CancellationToken ct) =>
+        db.DepotStaffs.AsNoTracking()
+            .Where(s => s.UserId == userId && s.IsActive && s.StaffType == "DEPOT_EMPLOYEE"
+                && s.User.IsActive && s.User.Role == "DEPOT_EMPLOYEE" && s.Depot.Owner.IsActive)
+            .OrderBy(s => s.Id)
+            .Select(s => (Guid?)s.DepotId)
+            .FirstOrDefaultAsync(ct);
+
+    public Task<Dictionary<string, DepotBuyingPrice>> DepotBuyingPricesAsync(Guid depotId, CancellationToken ct) =>
+        db.DepotBuyingPrices.AsNoTracking()
+            .Where(p => p.DepotId == depotId && p.PricePerKg > 0)
+            .ToDictionaryAsync(p => p.MaterialType, StringComparer.OrdinalIgnoreCase, ct);
+
     public Task<MarketPrice?> LatestPriceAsync(MaterialType type, DateTime now, CancellationToken ct) =>
         db.MarketPrices.AsNoTracking().Where(p => p.MaterialType == type && p.EffectiveDate <= now && p.PricePerKg > 0)
             .OrderByDescending(p => p.EffectiveDate).ThenByDescending(p => p.CreatedAt).ThenBy(p => p.Id).FirstOrDefaultAsync(ct);

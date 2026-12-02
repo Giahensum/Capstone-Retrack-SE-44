@@ -15,7 +15,7 @@ public interface IEmployeePickupRepository
     Task<DepotCoordinates?> CoordinatesAsync(Guid depotId, CancellationToken ct);
     Task<(List<PickupPoolItemDto> Items, int Total)> AssignedAsync(Guid userId, int page, CancellationToken ct);
     Task<List<PickupPoolCandidate>> ManualPoolAsync(Guid depotId, CancellationToken ct);
-    Task<object> ActiveAsync(Guid userId, int page, CancellationToken ct);
+    Task<object> ActiveAsync(Guid userId, int page, CancellationToken ct, string? status = null, string? search = null);
     Task<PickupDetailCandidate?> DetailAsync(Guid userId, Guid depotId, Guid pickupId, CancellationToken ct);
     Task<PickupRequest?> FindAvailableAsync(Guid depotId, Guid pickupId, CancellationToken ct);
     Task<int> ClaimAsync(Guid userId, Guid depotId, Guid pickupId, DateTime now, CancellationToken ct);

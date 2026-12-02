@@ -12,12 +12,12 @@ export const pickupApi = {
   readNotification: async (id, signal = undefined) => unwrap(await apiClient.patch(`/employee/notifications/${encodeURIComponent(id)}/read`, undefined, { signal })),
   transition: async (id, action, expectedRevision) =>
     unwrap(await apiClient.post(`/employee/pickup/${encodeURIComponent(id)}/${action}`, { expectedRevision })),
-  getActive: async (page = 1, signal = undefined) =>
-    unwrap(await apiClient.get("/employee/pickups/active", { params: { page }, signal })),
+  getActive: async (page = 1, signal = undefined, status = undefined, search = undefined) =>
+    unwrap(await apiClient.get("/employee/pickups/active", { params: { page, status: status || undefined, search: search?.trim() || undefined }, signal })),
   getCollection: async (id, signal = undefined) =>
     unwrap(await apiClient.get(`/employee/pickup/${encodeURIComponent(id)}/classification`, { signal })),
-  getMaterials: async (signal = undefined) =>
-    unwrap(await apiClient.get("/employee/material-prices", { signal })),
+  getMaterials: async (pickupId = undefined, signal = undefined) =>
+    unwrap(await apiClient.get("/employee/material-prices", { params: pickupId ? { pickupId } : undefined, signal })),
   saveClassification: async (id, expectedRevision, items) =>
     unwrap(await apiClient.put(`/employee/pickup/${encodeURIComponent(id)}/classification`, { expectedRevision, items })),
   checkIn: async (id, photo, location) => {

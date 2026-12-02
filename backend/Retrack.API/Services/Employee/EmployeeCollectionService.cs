@@ -12,7 +12,7 @@ public interface IEmployeeCollectionService
     Task<EmployeeCollectionDto> GetAsync(Guid userId, Guid pickupId, CancellationToken ct);
     Task<EmployeeCollectionDto> CheckInAsync(Guid userId, Guid pickupId, EmployeeCheckInRequest input, CancellationToken ct);
     Task<EmployeeCollectionDto> SaveAsync(Guid userId, Guid pickupId, SaveClassificationRequest input, CancellationToken ct);
-    Task<IReadOnlyList<MaterialReferenceDto>> MaterialsAsync(Guid userId, CancellationToken ct);
+    Task<IReadOnlyList<MaterialReferenceDto>> MaterialsAsync(Guid userId, CancellationToken ct, Guid? pickupId = null);
     Task<EmployeeCollectionDto> TransitionAsync(Guid userId, Guid pickupId, string action, int revision, CancellationToken ct);
 }
 
@@ -133,16 +133,49 @@ public sealed partial class EmployeeCollectionService(IEmployeeCollectionReposit
             netAmount);
     }
 
-    public async Task<IReadOnlyList<MaterialReferenceDto>> MaterialsAsync(Guid userId, CancellationToken ct)
+    public async Task<IReadOnlyList<MaterialReferenceDto>> MaterialsAsync(Guid userId, CancellationToken ct, Guid? pickupId = null)
     {
-        if (!await repository.HasActiveStaffAsync(userId, null, ct)) throw new DepotForbiddenException();
-        var now = DateTime.UtcNow;
-        var labels = new[] { "Nhựa PET", "Nhựa HDPE", "Nhựa PVC", "Giấy", "Giấy carton", "Nhôm", "Sắt", "Thép", "Đồng", "Rác thải điện tử", "Khác" };
-        var result = new List<MaterialReferenceDto>();
-        foreach (var (type, index) in Enum.GetValues<MaterialType>().Select((type, index) => (type, index)))
+        Guid? depotId;
+        if (pickupId.HasValue)
         {
-            var latest = await repository.LatestPriceAsync(type, now, ct);
-            result.Add(new(type.ToString(), labels[index], latest?.PricePerKg, latest?.EffectiveDate, latest?.Source));
+            var pickup = await OwnAsync(userId, pickupId.Value, false, ct);
+            depotId = pickup.TargetDepotId;
+        }
+        else
+        {
+            if (!await repository.HasActiveStaffAsync(userId, null, ct)) throw new DepotForbiddenException();
+            depotId = await repository.ResolveStaffDepotIdAsync(userId, ct);
+        }
+
+        var depotPrices = depotId.HasValue
+            ? await repository.DepotBuyingPricesAsync(depotId.Value, ct)
+            : new Dictionary<string, DepotBuyingPrice>(StringComparer.OrdinalIgnoreCase);
+
+        var catalog = new (MaterialType Type, string Label)[]
+        {
+            (MaterialType.PET, "Nhựa PET"),
+            (MaterialType.HDPE, "Nhựa HDPE"),
+            (MaterialType.PVC, "Nhựa PVC"),
+            (MaterialType.PAPER, "Giấy"),
+            (MaterialType.CARDBOARD, "Giấy carton"),
+            (MaterialType.ALUMINUM, "Nhôm"),
+            (MaterialType.IRON, "Sắt"),
+            (MaterialType.STEEL, "Thép"),
+            (MaterialType.COPPER, "Đồng"),
+            (MaterialType.ELECTRONIC_WASTE, "Rác thải điện tử"),
+        };
+
+        var result = new List<MaterialReferenceDto>(catalog.Length);
+        foreach (var (type, label) in catalog)
+        {
+            var code = type.ToString();
+            depotPrices.TryGetValue(code, out var buyingPrice);
+            var source = buyingPrice == null
+                ? null
+                : !string.IsNullOrWhiteSpace(buyingPrice.ConditionNote)
+                    ? buyingPrice.ConditionNote
+                    : "Giá thu mua của kho";
+            result.Add(new(code, label, buyingPrice?.PricePerKg, buyingPrice?.UpdatedAt, source));
         }
         return result;
     }
