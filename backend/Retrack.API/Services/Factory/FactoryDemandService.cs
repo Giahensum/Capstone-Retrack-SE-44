@@ -33,6 +33,8 @@ public class FactoryDemandService(AppDbContext db, IFactoryDemandRepository? rea
         if (request.MinPricePerKg > request.MaxPricePerKg && request.MaxPricePerKg.HasValue)
             return ServiceResult<DemandResponse>.Invalid("Giá tối thiểu không được lớn hơn giá tối đa.");
         var factory = await CurrentFactory(userId, ct);
+        if (request.IsActive && factory.VerificationStatus is not (null or "APPROVED"))
+            return ServiceResult<DemandResponse>.Conflict("Hồ sơ nhà máy chưa được Admin RETRACK xác minh; chưa thể đăng nhu cầu thu mua.");
         var demand = new FactoryDemand
         {
             FactoryId = factory.Id, MaterialType = request.MaterialType.ToString(),
@@ -48,6 +50,8 @@ public class FactoryDemandService(AppDbContext db, IFactoryDemandRepository? rea
     public async Task<ServiceResult<DemandResponse>> UpdateAsync(Guid userId, Guid id, DemandRequest request, CancellationToken ct)
     {
         var factory = await CurrentFactory(userId, ct);
+        if (request.IsActive && factory.VerificationStatus is not (null or "APPROVED"))
+            return ServiceResult<DemandResponse>.Conflict("Hồ sơ nhà máy chưa được Admin RETRACK xác minh; chưa thể đăng nhu cầu thu mua.");
         var demand = await demandReads.FindAsync(factory.Id, id, ct);
         if (demand is null) return ServiceResult<DemandResponse>.NotFound("Không tìm thấy nhu cầu.");
         demand.MaterialType = request.MaterialType.ToString(); demand.RequiredWeightKg = request.QuantityKg;
@@ -62,6 +66,8 @@ public class FactoryDemandService(AppDbContext db, IFactoryDemandRepository? rea
     public async Task<ServiceResult<DemandResponse>> ToggleAsync(Guid userId, Guid id, DemandStatusRequest request, CancellationToken ct)
     {
         var factory = await CurrentFactory(userId, ct);
+        if (request.IsActive && factory.VerificationStatus is not (null or "APPROVED"))
+            return ServiceResult<DemandResponse>.Conflict("Hồ sơ nhà máy chưa được Admin RETRACK xác minh; chưa thể mở lại nhu cầu thu mua.");
         var demand = await demandReads.FindAsync(factory.Id, id, ct);
         if (demand is null) return ServiceResult<DemandResponse>.NotFound("Không tìm thấy nhu cầu.");
         demand.IsActive = request.IsActive;

@@ -12,6 +12,7 @@ const NAV = [
     items: [
       { icon: Users, label: 'Người dùng', to: '/admin/users' },
       { icon: ShieldCheck, label: 'Hồ sơ kho vựa', to: '/admin/depot-verifications' },
+      { icon: ShieldCheck, label: 'Hồ sơ nhà máy', to: '/admin/factory-verifications' },
       { icon: Flag, label: 'Báo bỏ mua thanh lý', to: '/admin/liquidation-disputes' },
     ],
   },

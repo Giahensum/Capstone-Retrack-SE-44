@@ -23,7 +23,7 @@ public sealed class BootstrapTests
         var dbDirectory = Path.GetDirectoryName(Path.GetDirectoryName(file))!;
         Assert.Equal(file, Assert.Single(Directory.EnumerateFiles(Path.GetDirectoryName(file)!, "*.sql", SearchOption.AllDirectories)));
         // Chỉ có một bootstrap; file chuẩn bị ngày demo là tác vụ chạy riêng, không phải schema thứ hai.
-        var allowedSqlFiles = new[] { "bootstrap/retrack-system.sql", "employee/prepare_defense_demo.sql" };
+        var allowedSqlFiles = new[] { "bootstrap/retrack-system.sql", "employee/prepare_defense_demo.sql", "upgrades/2026-11-factory-verification.sql" };
         var actualSqlFiles = Directory.EnumerateFiles(dbDirectory, "*.sql", SearchOption.AllDirectories)
             .Select(path => Path.GetRelativePath(dbDirectory, path).Replace('\\', '/'))
             .OrderBy(path => path, StringComparer.Ordinal).ToArray();

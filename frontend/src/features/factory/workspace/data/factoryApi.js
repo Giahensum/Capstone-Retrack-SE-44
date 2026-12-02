@@ -73,6 +73,9 @@ function mapProfile(profile) {
     capacity: profile.capacityKgPerMonth || 0,
     purity: profile.minimumPurityPercent || 0,
     rating: profile.rating ?? 0,
+    verificationStatus: profile.verificationStatus || "UNVERIFIED",
+    verificationReason: profile.verificationReason || "",
+    verificationSubmittedAt: profile.verificationSubmittedAt || null,
     createdAt: dateOnly(profile.createdAt),
     ownerName: profile.user?.fullName || "",
     ownerEmail: profile.user?.email || "",
@@ -215,6 +218,8 @@ export async function loadFactoryPrices() {
 export async function performFactoryAction(type, payload) {
   const id = encodeURIComponent(payload.id || "");
   switch (type) {
+    case "SUBMIT_VERIFICATION":
+      return request("/api/factory/verification/submit", { method: "POST" });
     case "PROFILE":
       {
       const businessLicenseUrl = await attachmentUrl(payload.businessLicense);

@@ -40,7 +40,7 @@ public sealed class ContractEsignGuardsPostgresTests : IAsyncLifetime
         }
         await using var db=Open();
         var depot=new Depot{Id=depotId,Owner=new(){Id=owner,Role="DEPOT_OWNER",Email=Guid.NewGuid()+"@test.invalid",FullName="Kho ký thử"},Name="Kho Đà Nẵng",VerificationStatus="APPROVED"};
-        var factory=new Factory{Owner=new(){Id=factoryOwner,Role="FACTORY",Email=Guid.NewGuid()+"@test.invalid",FullName="Nhà máy ký thử"},Name="Nhà máy Đà Nẵng"};
+        var factory=new Factory{Owner=new(){Id=factoryOwner,Role="FACTORY",Email=Guid.NewGuid()+"@test.invalid",FullName="Nhà máy ký thử"},Name="Nhà máy Đà Nẵng",VerificationStatus="APPROVED"};
         var partner=new FactoryDepotPartnership{Id=partnerId,Depot=depot,Factory=factory,Status="PENDING",ContractStatus="PENDING_DEPOT",ContractVersion=1,ContractCode="HD-ESIGN-TEST",ContractTerms=Terms,
             ContractTermsHash=Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Terms))).ToLowerInvariant(),ContractExpiresAt=DateTime.UtcNow.AddMonths(12)};
         var batch=new InventoryBatch{Depot=depot,TargetFactory=factory,MaterialType="PET",DeclaredWeightKg=10,Status="VERIFIED"};
