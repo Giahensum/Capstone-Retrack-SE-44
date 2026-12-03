@@ -191,3 +191,10 @@ Webhook là tuỳ chọn: không có thì dùng nút "Cập nhật trạng thái
 - Chưa chạy thử trên VPS thật: các script đã kiểm tra cú pháp (`bash -n`) nhưng lần chạy đầu nên có người theo dõi.
 - Image ở GHCR mặc định riêng tư; CD truyền token tạm để VPS kéo image. Muốn kéo thủ công thì cần `docker login ghcr.io` bằng token có quyền `read:packages`.
 - VPS 1 vCPU / 2 GB RAM / 20 GB ổ đĩa chạy được API + Postgres nhưng không dư dả; giữ `backups/` gọn (script giữ 7 bản). Nếu DB lớn dần, giảm `KEEP_BACKUPS` hoặc tải bản sao lưu về máy rồi xoá bớt.
+
+## Realtime (SignalR)
+
+- Hub: `/hubs/realtime` (chỉ WebSocket). Caddy `reverse_proxy` chuyển tiếp WebSocket sẵn, không cần cấu hình thêm.
+- Vercel không chuyển tiếp được WebSocket qua `rewrites`, nên bản build nối thẳng tới domain API. Đổi domain API thì đặt `VITE_REALTIME_URL` trên Vercel (hoặc sửa `realtimeRules.js`).
+- Xác thực bằng vé dùng một lần từ `POST /api/realtime/ticket`; JWT không nằm trên URL. Vé và kết nối nằm trong bộ nhớ của một tiến trình API (chạy nhiều bản sao thì cần backplane).
+- Mỗi lần deploy kết nối bị ngắt vài giây rồi tự nối lại; màn hình vẫn tự tải lại định kỳ.

@@ -2,12 +2,12 @@ using Retrack.API.Services.Interfaces;
 
 namespace Retrack.API.Services.Liquidation;
 
-/// <summary>Đóng phiên đến giờ: nhịp 30 giây, mỗi phiên một scope/transaction riêng.</summary>
+/// <summary>Đóng phiên đến giờ: nhịp 5 giây, mỗi phiên một scope/transaction riêng; truy vấn phiên đến hạn đã có index và giới hạn.</summary>
 public sealed class LiquidationClosingWorker(IServiceScopeFactory scopes, ILogger<LiquidationClosingWorker> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(30));
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
         do
         {
             await CloseAsync(sp => sp.GetRequiredService<ILiquidationV2Service>().ExpiredAsync(),

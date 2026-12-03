@@ -1,3 +1,5 @@
+import { syncInterval, LIST_INTERVAL } from '@/components/liquidation/liquidationSync';
+import LiquidationSyncStatus from '@/components/liquidation/LiquidationSyncStatus';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Layers } from 'lucide-react';
@@ -22,9 +24,10 @@ export default function LiquidationV2List({ view }) {
   const [manual, setManual] = useState(null);
   const selected = params.get('campaignId') || manual;
   const clearLink = () => setParams((prev) => { const next = new URLSearchParams(prev); next.delete('campaignId'); return next; }, { replace: true });
-  const query = useV2Query('', { view, page, pageSize, search }, { poll: view === 'OPEN' });
+  const query = useV2Query('', { view, page, pageSize, search }, { poll: selected ? false : q => syncInterval(q, LIST_INTERVAL) });
 
   return <>
+    <LiquidationSyncStatus query={query} />
     <div className="rounded-2xl border border-d-border-subtle bg-white p-4">
       <label>Tìm theo tên phiên / khu vực
         <input type="search" maxLength={255} className={inputClass} value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />

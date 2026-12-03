@@ -1,8 +1,10 @@
+import { campaignSyncInterval } from '@/components/liquidation/liquidationSync';
+import LiquidationSyncStatus from '@/components/liquidation/LiquidationSyncStatus';
 import { useState } from 'react';
 import { useIsMutating } from '@tanstack/react-query';
 import {
   Layers, ClipboardCheck, Search, Gavel, MapPin, Phone, Lock, Timer, PackageCheck, FileText, Handshake, Info,
-  Images, ShieldCheck, AlertTriangle, Building2, Crown, Plus, WifiOff, History,
+  Images, ShieldCheck, AlertTriangle, Building2, Crown, Plus, History,
 } from 'lucide-react';
 import { Form, Input } from '@/components/forms/ValidatedForm';
 import { QueryState, MutationError, Pager, inputClass } from '@/features/depot/components/DepotUI';
@@ -19,11 +21,8 @@ const primaryBtn = 'inline-flex items-center justify-center gap-2 min-h-11 round
 export default function LiquidationV2Detail({ id, onClose, startWithAgreement = false }) {
   const scope = useV2Scope();
   const [openAgreement, setOpenAgreement] = useState(startWithAgreement);
-  const probe = useV2Query(`/${id}`);
-  const bidding = probe.data?.campaign.phase === 'BIDDING' || probe.data?.campaign.phase === 'CLOSING';
-  // Cập nhật nhẹ 5 giây khi đang trả giá; server vẫn là nơi quyết định người dẫn.
-  const query = useV2Query(`/${id}`, {}, { poll: bidding });
-  const d = query.data ?? probe.data, c = d?.campaign;
+  const query = useV2Query(`/${id}`, {}, { poll: campaignSyncInterval });
+  const d = query.data, c = d?.campaign;
   const busy = useIsMutating({ mutationKey: ['liquidation-v2', scope.userId, scope.depotId] }) > 0;
 
   if (openAgreement && d?.agreementId) return <LiquidationV2Agreement id={d.agreementId} onClose={() => setOpenAgreement(false)} />;
@@ -31,9 +30,9 @@ export default function LiquidationV2Detail({ id, onClose, startWithAgreement = 
   return <Modal icon={Layers} tone={PHASE_TONE[c?.phase] ?? 'primary'} size="xl" title={c?.title ?? 'Phiên thanh lý nhiều hạng mục'} onClose={onClose} busy={busy}
     badge={c && <Badge tone={PHASE_TONE[c.phase] ?? 'slate'}>{liquidationLabels[c.phase] ?? c.phase}</Badge>}
     subtitle={c && <span className="inline-flex items-center gap-1"><MapPin size={13} aria-hidden="true" />{c.publicArea} · {c.itemCount} hạng mục</span>}>
-    <QueryState query={query.data ? query : probe}>{d && <>
-      {query.isError && query.data && <Notice tone="amber" icon={WifiOff}>Mất kết nối tạm thời, đang hiển thị dữ liệu lúc {localTime(query.dataUpdatedAt)}. Giá có thể đã thay đổi.</Notice>}
-      <Clock campaign={c} fetchedAt={query.dataUpdatedAt || probe.dataUpdatedAt} />
+    <LiquidationSyncStatus query={query} />
+    <QueryState query={d ? { ...query, isError: false } : query}>{d && <>
+      <Clock campaign={c} fetchedAt={query.dataUpdatedAt} />
       {d.cancelReason && <Notice tone="red" icon={AlertTriangle}>Lý do hủy: {d.cancelReason}</Notice>}
       {d.agreementId && <Section icon={Handshake} tone="teal" title={`Kho thắng ${c.wonItemCount} hạng mục`} className="border-teal-200 bg-teal-50/40">
         <p className="mb-3 text-sm text-d-on-surface-variant">{c.pricingBasis === 'CONFIRMED_HANDOVER_QUANTITY' ? 'Chốt cân / kiểm đếm với Seller rồi thanh toán theo lượng đã xác nhận × đơn giá trúng.' : 'Phiên cũ giữ tiền mua theo số lượng Seller đã đăng.'} Hai bên tự thanh toán và bàn giao.</p>

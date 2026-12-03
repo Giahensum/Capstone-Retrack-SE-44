@@ -1,3 +1,5 @@
+import { agreementSyncInterval } from '@/components/liquidation/liquidationSync';
+import LiquidationSyncStatus from '@/components/liquidation/LiquidationSyncStatus';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useIsMutating, useQueryClient } from '@tanstack/react-query';
@@ -22,7 +24,7 @@ const stageTone = { CANCELLED: 'red', DISPUTED: 'amber', COMPLETED: 'primary' };
 export default function LiquidationV2Agreement({ id, onClose }) {
   const scope = useV2Scope();
   const client = useQueryClient();
-  const query = useV2Query(`/agreements/${id}`);
+  const query = useV2Query(`/agreements/${id}`, {}, { poll: agreementSyncInterval });
   const d = query.data;
   const busy = useIsMutating({ mutationKey: ['liquidation-v2', scope.userId, scope.depotId] }) > 0;
   const [reference, setReference] = useState('');
@@ -90,7 +92,8 @@ export default function LiquidationV2Agreement({ id, onClose }) {
     badge={d && <Badge tone={stageTone[d.stage] ?? 'blue'}>{d.esignRequired ? 'Chờ hai bên ký hợp đồng' : AGREEMENT_STAGE[d.stage] ?? d.stage}</Badge>}
     subtitle={d && `Kho ${d.depotName} · tạo ${localTime(d.createdAt)}`}
     footer={d && (action || waiting) ? <div className="space-y-2">{waiting && <p className="text-sm text-d-on-surface-variant">{waiting}</p>}{action}</div> : null}>
-    <QueryState query={query}>{d && <>
+    <QueryState query={d ? { ...query, isError: false } : query}>{d && <>
+      <LiquidationSyncStatus query={query} />
       <Steps steps={steps} />
       {withEsign && <LiquidationEsignPanel agreementId={id} depotId={scope.depotId} status={esign.data} onChanged={onEsignChanged} />}
       {d.resolution && <Notice tone={d.resolution === 'CANCELLED' ? 'red' : 'primary'} icon={Info}>Admin: {d.resolution === 'CANCELLED' ? 'đã hủy thỏa thuận' : 'quyết định tiếp tục thực hiện'}. {d.resolutionNote}</Notice>}

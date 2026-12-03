@@ -30,7 +30,8 @@ export function useV2Query(path = '', params = {}, { enabled = true, poll = fals
   return useQuery({
     queryKey: ['liquidation-v2', scope.userId, scope.depotId, path, params],
     enabled: enabled && !!scope.userId && !!scope.depotId,
-    refetchInterval: poll ? 5000 : false, refetchOnWindowFocus: true, refetchOnReconnect: true,
+    refetchInterval: typeof poll === 'function' ? poll : poll ? 5000 : false,
+    refetchIntervalInBackground: false, refetchOnMount: 'always', refetchOnWindowFocus: 'always', refetchOnReconnect: 'always',
     queryFn: async ({ signal }) => (await api.get(`${base}${path}`, { params: { ...params, depotId: scope.depotId }, signal, timeout: 30000 })).data.data,
   });
 }
@@ -42,9 +43,12 @@ export function useV2Mutation(method, path, onSuccess, key = path) {
     mutationKey: ['liquidation-v2', scope.userId, scope.depotId, key],
     mutationFn: async (body) => (await api.request({ method, url: `${base}${typeof path === 'function' ? path(body) : path}`,
       params: { depotId: scope.depotId }, data: body?.payload ?? body })).data.data,
-    onSuccess: async (value, variables) => {
-      await client.invalidateQueries({ queryKey: ['liquidation-v2'] });
-      await client.invalidateQueries({ queryKey: ['depot'] });
+    onSuccess: (value, variables) => {
+      // Cập nhật bằng kết quả thật của server; không chờ các báo cáo/thông báo khác tải xong mới kết thúc thao tác.
+      const path = value?.campaign?.id ? `/${value.campaign.id}` : value?.stage && value?.id ? `/agreements/${value.id}` : null;
+      if (path) client.setQueryData(['liquidation-v2', scope.userId, scope.depotId, path, {}], value);
+      void client.invalidateQueries({ queryKey: ['liquidation-v2', scope.userId, scope.depotId] });
+      void client.invalidateQueries({ queryKey: ['depot', scope.userId, scope.depotId] });
       onSuccess?.(value, variables);
     },
   });

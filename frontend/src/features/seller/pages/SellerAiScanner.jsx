@@ -9,9 +9,14 @@ import {
   CheckCircle2, AlertTriangle, ShieldCheck, Check, Layers,
   MapPin, Scale, Award, Truck, Store, Calculator,
   ChevronDown, ChevronUp, Coins, Info, Lightbulb,
-  Eye, EyeOff, RotateCcw, CalendarClock,
+  Eye, EyeOff, RotateCcw, CalendarClock, Lock,
 } from 'lucide-react';
-import { normalizeAiPredictions, buildLogicalOrderDescription } from '../aiWasteMetadata';
+import {
+  normalizeAiPredictions,
+  buildLogicalOrderDescription,
+  isCollectibleWasteItem,
+  hasCollectibleMixedItems,
+} from '../aiWasteMetadata';
 import {
   calculateDepotsDistanceWithGoong,
   calculateSmartPriceRecommendation,
@@ -395,6 +400,11 @@ export default function SellerAiScanner() {
         manual_share_percent: manualShares[obj.id],
       }));
 
+      if (!hasCollectibleMixedItems(effectiveObjects)) {
+        toast.error('Không có phế liệu thuộc danh mục thu gom để tạo đơn.');
+        return;
+      }
+
       const mixedPricing = calculateMixedPilePricingRecommendation({
         detectedObjects: effectiveObjects,
         totalWeightKg: Number(estimatedWeight) || 20,
@@ -451,6 +461,10 @@ export default function SellerAiScanner() {
     const predictions = normalizeAiPredictions(aiResult);
     const itemToUse = targetItem || predictions[selectedPredictionIndex] || predictions[0];
     if (!itemToUse) return;
+    if (!isCollectibleWasteItem(itemToUse)) {
+      toast.error(`Loại rác "${itemToUse.name_vi}" không thuộc danh mục thu gom nên không thể tạo đơn.`);
+      return;
+    }
 
     const calcPrice = (!overrideDepot && customPrice) || calculateSmartPriceRecommendation({
       wasteItem: itemToUse,
@@ -509,7 +523,9 @@ export default function SellerAiScanner() {
   };
 
   // Helper render bộ chọn kho vựa tùy chọn ngay trong phần AI Recommendation
-  const renderOptionalDepotSelector = (referenceWasteItem = null) => {
+  const renderOptionalDepotSelector = (referenceWasteItem = null, canCreateOrder = true) => {
+    const isOrderAllowed =
+      canCreateOrder && (referenceWasteItem ? isCollectibleWasteItem(referenceWasteItem) : true);
     if (!depotsList || depotsList.length === 0) {
       return (
         <p className="text-xs text-d-on-surface-variant italic">
@@ -629,18 +645,22 @@ export default function SellerAiScanner() {
 
                 <button
                   type="button"
+                  disabled={!isOrderAllowed}
                   onClick={(e) => {
                     e.stopPropagation();
+                    if (!isOrderAllowed) return;
                     setSelectedDepotId(depot.id);
                     handleProceedToCreateRequest(referenceWasteItem, null, depot);
                   }}
-                  className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all shrink-0 cursor-pointer ${
-                    isChosen
-                      ? 'bg-emerald-600 text-white hover:bg-emerald-700 shadow-2xs'
-                      : 'bg-d-surface-container text-d-on-surface hover:bg-d-primary hover:text-d-on-primary'
+                  className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all shrink-0 ${
+                    !isOrderAllowed
+                      ? 'bg-d-surface-container text-d-on-surface-variant opacity-50 cursor-not-allowed'
+                      : isChosen
+                        ? 'bg-emerald-600 text-white hover:bg-emerald-700 shadow-2xs cursor-pointer'
+                        : 'bg-d-surface-container text-d-on-surface hover:bg-d-primary hover:text-d-on-primary cursor-pointer'
                   }`}
                 >
-                  Tạo đơn kho này
+                  {isOrderAllowed ? 'Tạo đơn kho này' : 'Không thu gom'}
                 </button>
               </div>
             );
@@ -1125,6 +1145,7 @@ export default function SellerAiScanner() {
             });
 
             const hasManualAdjustments = Object.keys(manualShares).length > 0;
+            const canCreateMixedOrder = hasCollectibleMixedItems(detectedObjects);
 
             return (
               <div className="bg-d-surface-container-lowest border border-amber-500/30 rounded-3xl p-6 shadow-md space-y-6">
@@ -1318,7 +1339,7 @@ export default function SellerAiScanner() {
                       onSelect={handleLocationSelect}
                       placeholder="Gõ số nhà, tên đường hoặc bấm GPS..."
                     />
-                    {renderOptionalDepotSelector(null)}
+                    {renderOptionalDepotSelector(null, canCreateMixedOrder)}
                   </div>
 
                   {/* Total Weight Input */}
@@ -1426,17 +1447,32 @@ export default function SellerAiScanner() {
                     <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
                       <button
                         type="button"
+                        disabled={!canCreateMixedOrder}
                         onClick={() => handleProceedToCreateRequest()}
-                        className="px-5 py-3 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer shrink-0"
+                        className={`px-5 py-3 rounded-full font-bold text-sm transition-all flex items-center justify-center gap-2 shrink-0 ${
+                          canCreateMixedOrder
+                            ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-md cursor-pointer'
+                            : 'bg-d-surface-container text-d-on-surface-variant border border-d-border-subtle opacity-70 cursor-not-allowed'
+                        }`}
                       >
-                        <span>{chosenDepot ? `Tạo đơn gửi ${chosenDepot.name}` : 'Tạo đơn gom cả đống phế liệu'}</span>
-                        <ArrowRight size={14} />
+                        {canCreateMixedOrder ? (
+                          <>
+                            <span>{chosenDepot ? `Tạo đơn gửi ${chosenDepot.name}` : 'Tạo đơn gom cả đống phế liệu'}</span>
+                            <ArrowRight size={14} />
+                          </>
+                        ) : (
+                          <>
+                            <Lock size={14} />
+                            <span>Đã khóa tạo đơn (Không có rác thu gom)</span>
+                          </>
+                        )}
                       </button>
                       <button
                         id="btn-mixed-choose-schedule"
                         type="button"
+                        disabled={!canCreateMixedOrder}
                         onClick={() => handleProceedToCreateRequest(null, null, null, { focusSchedule: true })}
-                        className="px-4 py-2.5 rounded-full border border-d-primary/40 bg-d-surface-container-lowest hover:bg-d-primary/10 text-d-primary font-bold text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+                        className="px-4 py-2.5 rounded-full border border-d-primary/40 bg-d-surface-container-lowest hover:bg-d-primary/10 text-d-primary font-bold text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-d-surface-container-lowest"
                         title="Chuyển sang trang Tạo đơn để chọn ngày và khung giờ thu gom mong muốn"
                       >
                         <CalendarClock size={15} />
@@ -1587,21 +1623,37 @@ export default function SellerAiScanner() {
                               <span className="text-[11px] text-d-on-surface-variant">độ khớp</span>
                             </div>
 
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setSelectedPredictionIndex(idx);
-                                handleProceedToCreateRequest(pred);
-                              }}
-                              className={`px-3 py-1.5 rounded-full text-sm font-bold transition-all shrink-0 ${
-                                isSelected
-                                  ? 'bg-d-primary text-d-on-primary shadow-xs hover:bg-[#385500]'
-                                  : 'bg-d-surface-container text-d-on-surface hover:bg-d-primary/10 hover:text-d-primary'
-                              }`}
-                            >
-                              {isSelected ? 'Tạo đơn ngay' : 'Chọn tạo đơn'}
-                            </button>
+                            {(() => {
+                              const isPredCollectible = isCollectibleWasteItem(pred);
+                              return (
+                                <button
+                                  type="button"
+                                  disabled={!isPredCollectible}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    if (!isPredCollectible) return;
+                                    setSelectedPredictionIndex(idx);
+                                    handleProceedToCreateRequest(pred);
+                                  }}
+                                  className={`px-3 py-1.5 rounded-full text-sm font-bold transition-all shrink-0 inline-flex items-center gap-1.5 ${
+                                    !isPredCollectible
+                                      ? 'bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30 opacity-80 cursor-not-allowed'
+                                      : isSelected
+                                        ? 'bg-d-primary text-d-on-primary shadow-xs hover:bg-[#385500] cursor-pointer'
+                                        : 'bg-d-surface-container text-d-on-surface hover:bg-d-primary/10 hover:text-d-primary cursor-pointer'
+                                  }`}
+                                >
+                                  {!isPredCollectible ? (
+                                    <>
+                                      <Lock size={13} />
+                                      <span>Không thu gom</span>
+                                    </>
+                                  ) : (
+                                    <span>{isSelected ? 'Tạo đơn ngay' : 'Chọn tạo đơn'}</span>
+                                  )}
+                                </button>
+                              );
+                            })()}
                           </div>
                         </div>
                       );
@@ -1978,34 +2030,56 @@ export default function SellerAiScanner() {
                 )}
 
                 {/* Primary Call to Action */}
-                <div className="pt-2 space-y-2.5">
-                  <button
-                    id="btn-proceed-create-request"
-                    type="button"
-                    onClick={() => handleProceedToCreateRequest(currentSelected, smartPrice)}
-                    className="w-full py-3.5 px-6 rounded-full bg-d-primary text-d-on-primary font-bold text-base shadow-md hover:bg-[#385500] active:scale-95 transition-all flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    <span>
-                      {currentSelected.is_recyclable
-                        ? chosenDepot
-                          ? `Tạo đơn gửi ${chosenDepot.name} (${smartPrice.recommendedUnitPrice.toLocaleString('vi-VN')} đ/kg)`
-                          : `Tạo đơn với mức giá đề xuất này (${smartPrice.recommendedUnitPrice.toLocaleString('vi-VN')} đ/kg)`
-                        : `Tạo đơn thu gom với: ${currentSelected.name_vi}`}
-                    </span>
-                    <ArrowRight size={16} />
-                  </button>
+                {(() => {
+                  const isCurrentCollectible = isCollectibleWasteItem(currentSelected);
+                  return (
+                    <div className="pt-2 space-y-2.5">
+                      <button
+                        id="btn-proceed-create-request"
+                        type="button"
+                        disabled={!isCurrentCollectible}
+                        onClick={() => handleProceedToCreateRequest(currentSelected, smartPrice)}
+                        className={`w-full py-3.5 px-6 rounded-full font-bold text-base transition-all flex items-center justify-center gap-2 ${
+                          isCurrentCollectible
+                            ? 'bg-d-primary text-d-on-primary shadow-md hover:bg-[#385500] active:scale-95 cursor-pointer'
+                            : 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30 opacity-85 cursor-not-allowed'
+                        }`}
+                      >
+                        {isCurrentCollectible ? (
+                          <>
+                            <span>
+                              {chosenDepot
+                                ? `Tạo đơn gửi ${chosenDepot.name} (${smartPrice.recommendedUnitPrice.toLocaleString('vi-VN')} đ/kg)`
+                                : `Tạo đơn với mức giá đề xuất này (${smartPrice.recommendedUnitPrice.toLocaleString('vi-VN')} đ/kg)`}
+                            </span>
+                            <ArrowRight size={16} />
+                          </>
+                        ) : (
+                          <>
+                            <Lock size={16} />
+                            <span>Đã khóa tạo đơn — {currentSelected.name_vi} không thuộc danh mục thu gom</span>
+                          </>
+                        )}
+                      </button>
 
-                  <button
-                    id="btn-single-choose-schedule"
-                    type="button"
-                    onClick={() => handleProceedToCreateRequest(currentSelected, smartPrice, null, { focusSchedule: true })}
-                    className="w-full py-2.5 px-5 rounded-full border border-d-primary/40 bg-d-surface-container-lowest hover:bg-d-primary/10 text-d-primary font-bold text-sm transition-all flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    <CalendarClock size={16} />
-                    <span>Muốn chọn giờ thu gom? Chọn ngày & khung giờ tại trang Tạo đơn</span>
-                    <ArrowRight size={14} />
-                  </button>
-                </div>
+                      <button
+                        id="btn-single-choose-schedule"
+                        type="button"
+                        disabled={!isCurrentCollectible}
+                        onClick={() => handleProceedToCreateRequest(currentSelected, smartPrice, null, { focusSchedule: true })}
+                        className="w-full py-2.5 px-5 rounded-full border border-d-primary/40 bg-d-surface-container-lowest hover:bg-d-primary/10 text-d-primary font-bold text-sm transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-d-surface-container-lowest"
+                      >
+                        <CalendarClock size={16} />
+                        <span>
+                          {isCurrentCollectible
+                            ? 'Muốn chọn giờ thu gom? Chọn ngày & khung giờ tại trang Tạo đơn'
+                            : 'Không thể đặt lịch thu gom cho loại rác không thu mua'}
+                        </span>
+                        {isCurrentCollectible && <ArrowRight size={14} />}
+                      </button>
+                    </div>
+                  );
+                })()}
               </div>
             );
           })()}

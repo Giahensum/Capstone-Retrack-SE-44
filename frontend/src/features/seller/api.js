@@ -36,9 +36,9 @@ export const sellerApi = {
   deactivateAccount: (data) => api.post('/seller/profile/deactivate', data).then(r => r.data),
 
   // Phiên thanh lý nhiều hạng mục (V2): tiền theo policy công bố, phiên mới cần chốt cân bàn giao; hai bên tự thanh toán.
-  getLiquidationsV2: (params) => api.get('/seller/liquidations/v2', { params }).then(r => r.data.data),
-  getLiquidationV2: (id) => api.get(`/seller/liquidations/v2/${id}`).then(r => r.data.data),
-  getLiquidationV2ItemBids: (id, itemId, page = 1) => api.get(`/seller/liquidations/v2/${id}/items/${itemId}/bids`, { params: { page } }).then(r => r.data.data),
+  getLiquidationsV2: (params, signal) => api.get('/seller/liquidations/v2', { params, signal, timeout: 30000 }).then(r => r.data.data),
+  getLiquidationV2: (id, signal) => api.get(`/seller/liquidations/v2/${id}`, { signal, timeout: 30000 }).then(r => r.data.data),
+  getLiquidationV2ItemBids: (id, itemId, page = 1, signal) => api.get(`/seller/liquidations/v2/${id}/items/${itemId}/bids`, { params: { page }, signal, timeout: 30000 }).then(r => r.data.data),
   createLiquidationV2: (data) => api.post('/seller/liquidations/v2', data).then(r => r.data.data),
   cancelLiquidationV2: (id, reason) => api.post(`/seller/liquidations/v2/${id}/cancel`, { reason }).then(r => r.data),
   decideLiquidationV2Handover: (id, payload) => api.patch(`/seller/liquidations/v2/agreements/${id}/handover-quantity`, payload).then(r => r.data.data),

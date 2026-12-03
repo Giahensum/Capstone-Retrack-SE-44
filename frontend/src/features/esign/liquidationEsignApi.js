@@ -6,7 +6,7 @@ const base = '/liquidations/v2/esign';
 const unwrap = (res) => res.data?.data ?? res.data;
 const scoped = (depotId) => (depotId ? { params: { depotId } } : {});
 
-export const getLiquidationEsign = (id, depotId) => api.get(`${base}/${id}`, scoped(depotId)).then(unwrap);
+export const getLiquidationEsign = (id, depotId, signal) => api.get(`${base}/${id}`, { ...scoped(depotId), signal }).then(unwrap);
 
 /** Trả { url }: địa chỉ trang ký DocuSign của bên người dùng; chuyển trình duyệt tới đó. */
 export const startLiquidationSigning = (id, depotId) => api.post(`${base}/${id}/sign`, null, scoped(depotId)).then(unwrap);

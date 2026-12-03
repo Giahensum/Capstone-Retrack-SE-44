@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { signingSyncInterval } from '@/components/liquidation/liquidationSync';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
@@ -26,9 +27,10 @@ const esignKey = (agreementId, depotId) => ['liquidation-esign', agreementId, de
 export function useLiquidationEsign(agreementId, depotId, { enabled = true } = {}) {
   return useQuery({
     queryKey: esignKey(agreementId, depotId),
-    queryFn: () => getLiquidationEsign(agreementId, depotId),
+    queryFn: ({ signal }) => getLiquidationEsign(agreementId, depotId, signal),
     enabled: enabled && !!agreementId,
-    staleTime: 10_000,
+    staleTime: 0, refetchInterval: signingSyncInterval, refetchIntervalInBackground: false,
+    refetchOnWindowFocus: 'always', refetchOnReconnect: 'always',
   });
 }
 
