@@ -34,9 +34,44 @@ public sealed class DepotVerificationRepository(AppDbContext db) : IDepotVerific
     {
         var source = db.DepotVerificationSubmissions.AsNoTracking().Where(x => depotId == null || x.DepotId == depotId);
         if (!string.IsNullOrEmpty(query.Status)) source = source.Where(x => x.Status == query.Status);
-        return DepotRepositoryPage.ReadAsync(source.OrderByDescending(x => x.SubmittedAt).ThenBy(x => x.Id)
+        // Tìm kiếm, sắp cũ nhất trước và thông tin bổ sung chỉ áp dụng cho hàng đợi Admin (depotId == null).
+        var admin = depotId == null;
+        if (admin && !string.IsNullOrWhiteSpace(query.Search))
+        {
+            var pattern = AdminVerificationRules.ContainsPattern(query.Search);
+            source = source.Where(x => EF.Functions.ILike(x.DepotName, pattern, "\\")
+                || x.TaxCode != null && EF.Functions.ILike(x.TaxCode, pattern, "\\"));
+        }
+        var ordered = admin && query.Sort == "oldest"
+            ? source.OrderBy(x => x.SubmittedAt).ThenBy(x => x.Id)
+            : source.OrderByDescending(x => x.SubmittedAt).ThenBy(x => x.Id);
+        return DepotRepositoryPage.ReadAsync(ordered
             .Select(x => new VerificationSubmissionDto(x.Id, x.DepotId, x.DepotName, x.Status, x.Note, x.SubmittedAt,
-                x.ReviewedAt, x.ReviewReason, x.Documents.OrderBy(d => d.Id).Select(d => new VerificationFileDto(d.Id, d.Name, d.ContentType, d.ByteSize ?? d.Content.Length, d.Kind, d.ScanStatus, d.ScannedAt)).ToList(), x.DepotAddress, x.TaxCode)), query);
+                x.ReviewedAt, x.ReviewReason, x.Documents.OrderBy(d => d.Id).Select(d => new VerificationFileDto(d.Id, d.Name, d.ContentType, d.ByteSize ?? d.Content.Length, d.Kind, d.ScanStatus, d.ScannedAt)).ToList(), x.DepotAddress, x.TaxCode,
+                admin ? db.Users.Where(u => u.Id == x.ReviewedBy).Select(u => u.FullName).FirstOrDefault() : null,
+                admin ? db.Users.Where(u => u.Id == x.Depot.OwnerId).Select(u => u.FullName).FirstOrDefault() : null,
+                admin ? x.Depot.ContactPhone : null)), query);
+    }
+    // Đếm theo lượt nộp, khớp với danh sách hàng đợi (mỗi dòng là một lượt nộp).
+    public async Task<VerificationSummaryDto> SummaryAsync(DateTime overdueBefore)
+    {
+        var counts = await db.DepotVerificationSubmissions.AsNoTracking().GroupBy(x => x.Status)
+            .Select(g => new { Status = g.Key, Count = g.Count() }).ToListAsync();
+        int Of(string status) => counts.Where(x => x.Status == status).Sum(x => x.Count);
+        var overdue = await db.DepotVerificationSubmissions.CountAsync(x => x.Status == "SUBMITTED" && x.SubmittedAt < overdueBefore);
+        return new(Of("SUBMITTED"), Of("APPROVED"), Of("REJECTED"), counts.Sum(x => x.Count), overdue);
+    }
+    public async Task<List<VerificationHistoryDto>?> HistoryAsync(Guid submissionId)
+    {
+        var depotId = await db.DepotVerificationSubmissions.AsNoTracking()
+            .Where(x => x.Id == submissionId).Select(x => (Guid?)x.DepotId).SingleOrDefaultAsync();
+        if (depotId == null) return null;
+        return await db.DepotVerificationSubmissions.AsNoTracking()
+            .Where(x => x.DepotId == depotId && x.Status != "SUBMITTED")
+            .OrderByDescending(x => x.ReviewedAt).ThenBy(x => x.Id).Take(AdminVerificationRules.HistoryLimit)
+            .Select(x => new VerificationHistoryDto(x.Id, x.Status, x.SubmittedAt, x.ReviewedAt,
+                db.Users.Where(u => u.Id == x.ReviewedBy).Select(u => u.FullName).FirstOrDefault(), x.ReviewReason))
+            .ToListAsync();
     }
     public Task<Guid?> FileOwnerAsync(Guid id) => db.DepotVerificationDocuments.AsNoTracking()
         .Where(x => x.Id == id).Select(x => (Guid?)x.Submission.Depot.OwnerId).SingleOrDefaultAsync();

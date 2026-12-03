@@ -35,9 +35,6 @@ namespace Retrack.API.Services
 
         // Doanh thu gói quản lý kho
         Task<RevenueReportDto> GetRevenueReportAsync(DateTime from, DateTime to, string groupBy);
-
-        // Audit logs
-        Task<PagedResult<AuditLogDto>> GetAuditLogsAsync(string? entityName, Guid? userId, int page, int pageSize);
     }
 
     public class AdminService : IAdminService
@@ -396,29 +393,6 @@ namespace Retrack.API.Services
         };
 
         // ── Audit Logs ─────────────────────────────────────────────────
-        public async Task<PagedResult<AuditLogDto>> GetAuditLogsAsync(string? entityName, Guid? userId, int page, int pageSize)
-        {
-            var (items, total) = await _auditRepo.SearchAsync(entityName, userId, page, pageSize);
-            return new PagedResult<AuditLogDto>
-            {
-                Items = items.Select(a => new AuditLogDto
-                {
-                    Id = a.Id,
-                    UserId = a.UserId,
-                    UserName = a.User?.FullName,
-                    Action = a.Action,
-                    EntityName = a.EntityName,
-                    EntityId = a.EntityId,
-                    OldData = a.OldData,
-                    NewData = a.NewData,
-                    CreatedAt = a.CreatedAt
-                }).ToList(),
-                TotalCount = total,
-                Page = page,
-                PageSize = pageSize
-            };
-        }
-
         private async Task LogAsync(Guid? actorId, string action, string entityName, Guid? entityId, object? oldData, object? newData)
         {
             await _auditRepo.CreateAsync(new AuditLog

@@ -36,6 +36,12 @@ public sealed class DepotVerificationController(DepotVerificationService service
     [HttpGet("/api/admin/depot-verifications"), Authorize(Roles = "ADMIN")]
     public async Task<IActionResult> Queue([FromQuery] DepotQuery query) =>
         Ok(ApiResponse<PagedResult<VerificationSubmissionDto>>.Ok(await service.ListAsync(Actor, null, query)));
+    [HttpGet("/api/admin/depot-verifications/summary"), Authorize(Roles = "ADMIN")]
+    public async Task<IActionResult> Summary() =>
+        Ok(ApiResponse<VerificationSummaryDto>.Ok(await service.SummaryAsync(Actor)));
+    [HttpGet("/api/admin/depot-verifications/{id:guid}/history"), Authorize(Roles = "ADMIN")]
+    public async Task<IActionResult> History(Guid id) =>
+        Ok(ApiResponse<List<VerificationHistoryDto>>.Ok(await service.HistoryAsync(Actor, id)));
     [HttpPatch("/api/admin/depot-verifications/{id:guid}"), Authorize(Roles = "ADMIN")]
     public async Task<IActionResult> Review(Guid id, VerificationReviewDto dto)
     {
