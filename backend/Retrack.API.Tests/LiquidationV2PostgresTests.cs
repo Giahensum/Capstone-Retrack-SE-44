@@ -16,7 +16,7 @@ namespace Retrack.API.Tests;
 /// Phiên nhiều hạng mục trên PostgreSQL thật (schema tạm trong Retrack_TV2_test, tự xóa sau test).
 /// Kiểm tra: hai kho thắng hai hạng mục, tiền theo lượng đã đăng, retry/idempotency, giờ đóng cố định, race, quyền, nhập kho TV2, bỏ mua/Admin.
 /// </summary>
-public sealed class LiquidationV2PostgresTests : IAsyncLifetime
+public sealed partial class LiquidationV2PostgresTests : IAsyncLifetime
 {
     private readonly string schema = "liq_v2_" + Guid.NewGuid().ToString("N");
     private NpgsqlConnection admin = null!;

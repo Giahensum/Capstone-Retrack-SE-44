@@ -2,6 +2,7 @@ using System.Text;
 using System.Security.Claims;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Retrack.API.Services.Realtime;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
@@ -25,8 +26,11 @@ if (builder.Environment.IsDevelopment())
 }
 
 // ===== DATABASE =====
-builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")));
+// Realtime (SignalR): interceptor phát tín hiệu "phiên thanh lý đã đổi" sau khi dữ liệu commit.
+builder.Services.AddRealtime();
+builder.Services.AddDbContext<AppDbContext>((sp, options) =>
+    options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection"))
+        .AddInterceptors(sp.GetRequiredService<LiquidationChangeInterceptor>()));
 
 builder.Services.AddScoped<Retrack.API.Repositories.Interfaces.IDepotSubscriptionRepository, DepotSubscriptionRepository>();
 builder.Services.AddScoped<Retrack.API.Services.Interfaces.IDepotSubscriptionService, Retrack.API.Services.Depot.DepotSubscriptionService>();
@@ -322,6 +326,7 @@ app.UseRateLimiter();
 // Health check cho Docker/CD: ShortCircuit để bỏ qua HTTPS redirect, CORS, auth (cổng 8080 chỉ nghe HTTP).
 app.MapGet("/health/live", () => Results.Ok(new { status = "ok" })).ShortCircuit();
 app.MapControllers();
+app.MapRealtime();
 
 // ===== DB-FIRST: app KHÔNG tự migrate; schema/seed nằm ở db/bootstrap/retrack-system.sql =====
 // Tạo/cập nhật schema bằng script SQL đã review trước khi khởi động ứng dụng.
