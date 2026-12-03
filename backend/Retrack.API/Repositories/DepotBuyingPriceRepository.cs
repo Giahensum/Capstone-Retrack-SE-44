@@ -9,6 +9,19 @@ namespace Retrack.API.Repositories;
 
 public sealed class DepotBuyingPriceRepository(AppDbContext db) : IDepotBuyingPriceRepository
 {
+    public async Task<List<DepotMarketReferenceDto>> ReferencesAsync(DateTime now)
+    {
+        // Chỉ lấy một giá đang có hiệu lực cho mỗi mã; không đưa toàn bộ lịch sử về trình duyệt.
+        var materials = Enum.GetValues<Retrack.API.Models.Enums.MaterialType>();
+        var eligible = db.MarketPrices.AsNoTracking().Where(x => x.EffectiveDate <= now && x.PricePerKg > 0 &&
+            materials.Contains(x.MaterialType));
+        var latest = await eligible.GroupBy(x => x.MaterialType).Select(group => group
+            .OrderByDescending(x => x.EffectiveDate).ThenByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id).First()).ToListAsync();
+        // Kết quả tối đa bằng số mã vật liệu; không phải tải lịch sử rồi lọc trong bộ nhớ.
+        return latest.OrderBy(x => x.MaterialType).Select(x =>
+            new DepotMarketReferenceDto(x.MaterialType.ToString(), x.PricePerKg, x.EffectiveDate, x.Source)).ToList();
+    }
+
     public async Task<PagedResult<DepotBuyingPriceDto>> ListAsync(Guid depotId, DepotQuery query)
     {
         var rows = db.DepotBuyingPrices.AsNoTracking().Where(x => x.DepotId == depotId);

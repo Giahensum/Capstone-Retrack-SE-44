@@ -10,15 +10,27 @@ function PriceForm({ price, existingMaterials, onClose }) {
   const [form, setForm] = useState({ materialType: price.materialType ?? '', pricePerKg: price.pricePerKg ?? '',
     conditionNote: price.conditionNote ?? '', isActive: price.isActive ?? true });
   const save = useDepotMutation('put', 'buying-prices/' + form.materialType, onClose);
+  const references = useDepotQuery('buying-prices/reference');
+  const reference = references.data?.find(x => x.materialType === form.materialType);
+  const suggestedPrice = reference ? Math.round(reference.pricePerKg) : null;
   const update = (field, value) => setForm({ ...form, [field]: value });
   return <Dialog icon={Tags} title={price.materialType ? 'Cập nhật giá thu mua' : 'Công bố giá thu mua'} onClose={onClose} busy={save.isPending}>
     <p className="text-sm text-d-on-surface-variant">Bảng giá thuộc kho đang chọn. Seller sẽ xem giá đang công bố khi chọn kho chỉ định; đơn đã chốt giữ nguyên số tiền.</p>
     <Form className="space-y-4" onSubmit={e => { e.preventDefault(); save.mutate({ body: { pricePerKg: Number(form.pricePerKg),
       conditionNote: form.conditionNote, isActive: form.isActive, expectedUpdatedAt: price.updatedAt ?? null } }); }}>
       <fieldset disabled={save.isPending} className="space-y-4">
-        <label className="block">Vật liệu<Select required disabled={!!price.materialType} className={inputClass} value={form.materialType} onChange={e => update('materialType', e.target.value)}>
+        <label className="block">Vật liệu<Select name="materialType" aria-label="Vật liệu" required disabled={!!price.materialType} className={inputClass} value={form.materialType} onChange={e => update('materialType', e.target.value)}>
           <option value="">Chọn vật liệu</option>{materials.filter(x => x === price.materialType || !existingMaterials.includes(x)).map(x => <option key={x} value={x}>{materialLabel(x)}</option>)}
         </Select></label>
+        {form.materialType && <section aria-label="Giá gợi ý từ Admin" className="rounded-xl border border-d-border-subtle bg-d-surface-accent p-4 space-y-2">
+          <p className="font-semibold text-d-primary">Giá gợi ý từ bảng giá Admin</p>
+          {references.isPending ? <p role="status" className="text-sm">Đang tải giá gợi ý…</p> : references.isError ? <div role="status" className="text-sm">Chưa tải được bảng giá Admin. Bạn vẫn có thể nhập giá riêng. <button type="button" className="min-h-11 font-semibold text-d-primary underline" onClick={() => references.refetch()} disabled={references.isFetching}>Thử lại</button></div> : reference ? <>
+            <p className="text-lg font-bold">{money(reference.pricePerKg)} / kg</p>
+            <p className="text-xs text-d-on-surface-variant">Áp dụng từ {new Date(reference.effectiveDate).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })} · Nguồn: {reference.source || 'Admin cập nhật'}</p>
+            <button type="button" className="min-h-11 rounded-full border border-d-border-subtle bg-white px-4 py-2 text-sm font-semibold text-d-primary" disabled={suggestedPrice < 1 || suggestedPrice > 1000000000} onClick={() => update('pricePerKg', suggestedPrice)}>{Number.isInteger(reference.pricePerKg) ? 'Dùng giá này' : 'Dùng giá làm tròn đến đồng'}</button>
+            <p className="text-xs text-d-on-surface-variant">Chỉ gợi ý, kho tự quyết định giá công bố. Chọn vật liệu không tự thay giá bạn đã nhập.</p>
+          </> : <p role="status" className="text-sm">Admin chưa có giá đang áp dụng cho vật liệu này. Bạn nhập giá riêng của kho.</p>}
+        </section>}
         <label className="block">Giá thu mua tham khảo (đ/kg)<Input required type="number" min="1" max="1000000000" step="1" className={inputClass} value={form.pricePerKg} onChange={e => update('pricePerKg', e.target.value)} /></label>
         <label className="block">Điều kiện áp dụng<Textarea maxLength={500} rows={3} className={inputClass} value={form.conditionNote} onChange={e => update('conditionNote', e.target.value)} placeholder="Ví dụ: PET sạch, không lẫn tạp; giá cuối cùng xác nhận sau cân và phân loại." /></label>
         <label className="flex items-start gap-3"><Input type="checkbox" className="mt-1" checked={form.isActive} onChange={e => update('isActive', e.target.checked)} /><span>Công bố cho Seller<span className="block text-sm text-d-on-surface-variant">Tắt để ngừng công bố; dữ liệu và đơn cũ vẫn được giữ. Kho cần được duyệt trước khi xuất hiện trong danh sách chỉ định.</span></span></label>

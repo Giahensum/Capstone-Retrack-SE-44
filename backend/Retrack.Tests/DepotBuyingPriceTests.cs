@@ -13,6 +13,42 @@ public sealed partial class StockReceiptTests
         new(new DepotBuyingPriceRepository(db), new DepotBatchRepository(db), new DepotUnitOfWork(db), Scope(db));
 
     [Fact]
+    public async Task Admin_reference_prices_are_latest_effective_per_material_and_do_not_change_depot_prices()
+    {
+        await using var db = Open();
+        // Giá fixture không được lộ sang các test dùng bảng giá chung đang chạy song song.
+        await Prices(db).SaveAsync(owner, depot, "IRON", new(6800, "Giá riêng", true, null));
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var now = DateTime.UtcNow.AddYears(50);
+        async Task Add(decimal amount, DateTime effective, DateTime created)
+        {
+            var row = new MarketPrice { MaterialType = Retrack.API.Models.Enums.MaterialType.IRON,
+                PricePerKg = amount, EffectiveDate = effective, CreatedAt = created, Source = "Admin fixture " + depot };
+            db.MarketPrices.Add(row); await db.SaveChangesAsync();
+        }
+        try
+        {
+            await Add(7100, now.AddMinutes(-2), now.AddMinutes(-2));
+            await Add(7200, now.AddMinutes(-1), now.AddMinutes(-1));
+            await Add(7300, now.AddMinutes(-1), now);
+            await Add(9900, now.AddDays(1), now);
+            var rows = await new DepotBuyingPriceRepository(db).ReferencesAsync(now);
+            Assert.Equal(7300, rows.Single(x => x.MaterialType == "IRON").PricePerKg);
+            Assert.Contains("Admin fixture", rows.Single(x => x.MaterialType == "IRON").Source);
+            Assert.Equal(rows.Count, rows.Select(x => x.MaterialType).Distinct().Count());
+            Assert.True(rows.Count <= Enum.GetValues<Retrack.API.Models.Enums.MaterialType>().Length);
+            Assert.All(rows, row => Assert.True(row.EffectiveDate <= now));
+            Assert.DoesNotContain(await Prices(db).ReferencesAsync(owner, depot), row => row.Source == "Admin fixture " + depot);
+            await Assert.ThrowsAsync<DepotForbiddenException>(() => Prices(db).ReferencesAsync(employee, depot));
+            await Assert.ThrowsAsync<DepotForbiddenException>(() => Prices(db).ReferencesAsync(owner, Guid.NewGuid()));
+            await Prices(db).ReferencesAsync(owner, depot);
+            Assert.Equal(6800, (await Prices(db).ListAsync(owner, depot, new())).Items.Single().PricePerKg);
+            Assert.DoesNotContain(await new DepotBuyingPriceRepository(db).ReferencesAsync(now.AddYears(-50)), row => row.Source == "Admin fixture " + depot);
+        }
+        finally { await transaction.RollbackAsync(); }
+    }
+
+    [Fact]
     public async Task Depot_publishes_own_prices_and_seller_sees_each_depot_condition_and_unpublication()
     {
         await using var db = Open(); var second = Guid.NewGuid();
