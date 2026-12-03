@@ -1,4 +1,4 @@
-import { syncInterval, LIST_INTERVAL } from '@/components/liquidation/liquidationSync';
+import { listSyncInterval } from '@/components/liquidation/liquidationSync';
 import { useState } from 'react';
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
@@ -29,7 +29,7 @@ function V2Campaigns() {
   const query = useQuery({
     queryKey: ['seller-liquidations-v2', 'list', page],
     queryFn: ({ signal }) => sellerApi.getLiquidationsV2({ page, pageSize: 6 }, signal),
-    placeholderData: keepPreviousData, refetchInterval: q => syncInterval(q, LIST_INTERVAL), refetchIntervalInBackground: false, refetchOnMount: 'always', refetchOnWindowFocus: 'always', refetchOnReconnect: 'always',
+    placeholderData: keepPreviousData, refetchInterval: q => listSyncInterval(q), refetchIntervalInBackground: false, refetchOnMount: 'always', refetchOnWindowFocus: 'always', refetchOnReconnect: 'always',
   });
   const { data, isLoading, isError, refetch } = query;
   const items = data?.items ?? [];

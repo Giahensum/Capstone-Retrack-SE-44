@@ -8,10 +8,10 @@ public static class RealtimeRegistration
     {
         services.AddSignalR();
         services.AddSingleton<RealtimeTicketStore>(_ => new RealtimeTicketStore());
-        services.AddSingleton<LiquidationSignalPublisher>();
-        services.AddSingleton<ILiquidationSignalQueue>(sp => sp.GetRequiredService<LiquidationSignalPublisher>());
-        services.AddHostedService(sp => sp.GetRequiredService<LiquidationSignalPublisher>());
-        services.AddSingleton<LiquidationChangeInterceptor>();
+        services.AddSingleton<RealtimeSignalPublisher>();
+        services.AddSingleton<IRealtimeSignalQueue>(sp => sp.GetRequiredService<RealtimeSignalPublisher>());
+        services.AddHostedService(sp => sp.GetRequiredService<RealtimeSignalPublisher>());
+        services.AddSingleton<RealtimeChangeInterceptor>();
         return services;
     }
 

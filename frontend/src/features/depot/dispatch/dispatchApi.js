@@ -1,9 +1,10 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '@/lib/axios';
 import { useDepot } from '../DepotContext';
+import { pollUnlessPushed } from '@/features/realtime/realtimeStatus';
 export function useDispatchQuery(path, params = {}, enabled = true) {
   const { userId, depotId } = useDepot();
-  return useQuery({ queryKey: ['depot', userId, depotId, 'dispatch', path, params], enabled: !!depotId && enabled, refetchInterval: 15000,
+  return useQuery({ queryKey: ['depot', userId, depotId, 'dispatch', path, params], enabled: !!depotId && enabled, refetchInterval: (q) => pollUnlessPushed(q, 15000, 300000),
     queryFn: async () => (await api.get(`/depot/${depotId}/employee-dispatch/${path}`, { params })).data.data });
 }
 export function useDispatchMutation(method, path, onSuccess) {

@@ -1,4 +1,4 @@
-import { syncInterval, LIST_INTERVAL } from '@/components/liquidation/liquidationSync';
+import { listSyncInterval } from '@/components/liquidation/liquidationSync';
 import LiquidationSyncStatus from '@/components/liquidation/LiquidationSyncStatus';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -24,7 +24,7 @@ export default function LiquidationV2List({ view }) {
   const [manual, setManual] = useState(null);
   const selected = params.get('campaignId') || manual;
   const clearLink = () => setParams((prev) => { const next = new URLSearchParams(prev); next.delete('campaignId'); return next; }, { replace: true });
-  const query = useV2Query('', { view, page, pageSize, search }, { poll: selected ? false : q => syncInterval(q, LIST_INTERVAL) });
+  const query = useV2Query('', { view, page, pageSize, search }, { poll: selected ? false : q => listSyncInterval(q) });
 
   return <>
     <LiquidationSyncStatus query={query} />

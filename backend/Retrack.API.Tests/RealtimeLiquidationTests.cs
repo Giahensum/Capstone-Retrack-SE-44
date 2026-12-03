@@ -50,37 +50,38 @@ public sealed class RealtimeTicketTests
     public void Ticket_endpoint_requires_a_seller_or_depot_owner_login()
     {
         var authorize = typeof(RealtimeController).GetCustomAttribute<AuthorizeAttribute>();
-        Assert.Equal("SELLER,DEPOT_OWNER", authorize?.Roles);
+        Assert.Equal("SELLER,DEPOT_OWNER,FACTORY,ADMIN", authorize?.Roles);
     }
 }
 
 /// <summary>Tín hiệu realtime trên luồng đấu giá thật (dùng lại fixture PostgreSQL của đấu giá nhiều hạng mục).</summary>
 public sealed partial class LiquidationV2PostgresTests
 {
-    private sealed class CapturedSignals : ILiquidationSignalQueue
+    private sealed class CapturedSignals : IRealtimeSignalQueue
     {
-        public List<LiquidationSignal> Items { get; } = [];
-        public void Enqueue(LiquidationSignal signal) { lock (Items) Items.Add(signal); }
+        public List<RealtimeSignal> Items { get; } = [];
+        public List<RealtimeSignal> Notices { get; } = [];
+        public void Enqueue(RealtimeSignal signal) { lock (Items) (signal.Scope == RealtimeScopes.Notification ? Notices : Items).Add(signal); }
     }
 
-    private AppDbContext OpenWith(LiquidationChangeInterceptor interceptor) =>
+    private AppDbContext OpenWith(RealtimeChangeInterceptor interceptor) =>
         new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connection).AddInterceptors(interceptor).Options);
 
     [PostgresV2Fact]
     public async Task Realtime_signals_follow_real_auction_actions_and_skip_failures()
     {
         var signals = new CapturedSignals();
-        var interceptor = new LiquidationChangeInterceptor(signals);
+        var interceptor = new RealtimeChangeInterceptor(signals);
 
         Guid lotId;
         await using (var db = OpenWith(interceptor)) lotId = (await Service(db).CreateAsync(seller, Campaign(Guid.NewGuid()))).Campaign.Id;
         var created = Assert.Single(signals.Items);
-        Assert.Equal(new LiquidationSignal(lotId, true), created); // phiên mới: danh sách của mọi chủ kho đổi
+        Assert.Equal(new RealtimeSignal(RealtimeScopes.Liquidation, lotId, true), created); // phiên mới: danh sách của mọi chủ kho đổi
 
         var (lot, iron, _) = await OpenCampaignWithBothDepotsAsync();
         signals.Items.Clear();
         await using (var db = OpenWith(interceptor)) await Service(db).BidAsync(ownerA, depotA, lot, iron, new(Guid.NewGuid(), 3000, 0));
-        Assert.Equal(new LiquidationSignal(lot, false), Assert.Single(signals.Items));
+        Assert.Equal(new RealtimeSignal(RealtimeScopes.Liquidation, lot, false), Assert.Single(signals.Items));
 
         signals.Items.Clear();
         await using (var db = OpenWith(interceptor))
@@ -89,14 +90,14 @@ public sealed partial class LiquidationV2PostgresTests
 
         clock.Advance(TimeSpan.FromHours(2));
         await using (var db = OpenWith(interceptor)) await Service(db).FinalizeAsync(lot);
-        Assert.Contains(new LiquidationSignal(lot, true), signals.Items); // đóng phiên đổi trạng thái
+        Assert.Contains(new RealtimeSignal(RealtimeScopes.Liquidation, lot, true), signals.Items); // đóng phiên đổi trạng thái
 
         await using var check = Open();
-        var audience = await LiquidationSignalPublisher.AudienceAsync(check, new(lot, false));
+        var audience = await RealtimeSignalPublisher.AudienceAsync(check, new(RealtimeScopes.Liquidation, lot));
         Assert.Equal(new[] { seller, ownerA, ownerB }.OrderBy(x => x), audience.UserIds.OrderBy(x => x));
         Assert.DoesNotContain(adminUser, audience.UserIds);
-        Assert.False(audience.AllDepotOwners);
-        Assert.Empty((await LiquidationSignalPublisher.AudienceAsync(check, new(Guid.NewGuid(), true))).UserIds);
+        Assert.Null(audience.BroadcastRole);
+        Assert.Empty((await RealtimeSignalPublisher.AudienceAsync(check, new(RealtimeScopes.Liquidation, Guid.NewGuid(), true))).UserIds);
     }
 
     [PostgresV2Fact]
@@ -104,7 +105,7 @@ public sealed partial class LiquidationV2PostgresTests
     {
         var (lot, _, _) = await OpenCampaignWithBothDepotsAsync();
         var signals = new CapturedSignals();
-        await using var db = OpenWith(new LiquidationChangeInterceptor(signals));
+        await using var db = OpenWith(new RealtimeChangeInterceptor(signals));
 
         await using (var tx = await db.Database.BeginTransactionAsync())
         {
@@ -123,7 +124,7 @@ public sealed partial class LiquidationV2PostgresTests
             Assert.Empty(signals.Items); // chưa commit thì chưa phát
             await tx.CommitAsync();
         }
-        Assert.Equal(new LiquidationSignal(lot, false), Assert.Single(signals.Items));
+        Assert.Equal(new RealtimeSignal(RealtimeScopes.Liquidation, lot, false), Assert.Single(signals.Items));
 
         signals.Items.Clear();
         (await db.Users.SingleAsync(x => x.Id == seller)).FullName = "Đổi tên không liên quan đấu giá";
@@ -153,7 +154,7 @@ public sealed partial class LiquidationV2PostgresTests
         using var strangerSocket = await Connect(url + tickets.Issue(new(Guid.NewGuid(), "SELLER")), timeout.Token);
         await Task.Delay(500, timeout.Token);
 
-        app.Services.GetRequiredService<ILiquidationSignalQueue>().Enqueue(new(lot, false));
+        app.Services.GetRequiredService<IRealtimeSignalQueue>().Enqueue(new(RealtimeScopes.Liquidation, lot));
         var message = await ReadUntil(sellerSocket, "\"changed\"", timeout.Token);
         Assert.Contains(lot.ToString(), message);
         Assert.DoesNotContain("Sắt vụn", message); // không đẩy dữ liệu nghiệp vụ

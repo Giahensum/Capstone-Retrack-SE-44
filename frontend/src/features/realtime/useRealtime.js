@@ -1,11 +1,12 @@
 import { useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import api from '@/lib/axios';
+import { setRealtimeConnected } from './realtimeStatus';
 import { useAuthStore } from '@/app/store/useAuthStore';
-import { REALTIME_ROLES, queryKeysFor, realtimeUrl, retryDelayMs } from './realtimeRules';
+import { REALTIME_EVENT, REALTIME_ROLES, REALTIME_SCOPES, isNotificationKey, mergedQueryKeys, realtimeUrl, retryDelayMs } from './realtimeRules';
 
 /**
- * Giữ một kết nối SignalR cho Seller và Chủ kho: nhận tín hiệu "đã đổi" thì tải lại dữ liệu đang hiển thị.
+ * Giữ một kết nối SignalR cho Seller, Chủ kho, Nhà máy và Admin: nhận tín hiệu "đã đổi" thì tải lại dữ liệu đang hiển thị.
  * Mất kết nối không làm hỏng chức năng: màn hình vẫn tự tải lại định kỳ.
  * JWT không đi lên URL: mỗi lần nối xin một vé dùng một lần qua API đã đăng nhập.
  */
@@ -29,9 +30,18 @@ export function useRealtime() {
       scopes.add(scope);
       clearTimeout(flush);
       flush = setTimeout(() => {
-        scopes.forEach((name) => queryKeysFor(name).forEach((queryKey) => client.invalidateQueries({ queryKey })));
+        const changed = [...scopes];
         scopes.clear();
+        mergedQueryKeys(changed).forEach((queryKey) => client.invalidateQueries({ queryKey }));
+        if (changed.includes('notification')) client.invalidateQueries({ predicate: (query) => isNotificationKey(query.queryKey) });
+        // Dữ liệu không nằm trong React Query (số liệu tổng quan Nhà máy) nghe sự kiện này.
+        window.dispatchEvent(new CustomEvent(REALTIME_EVENT, { detail: { scopes: changed } }));
       }, 150);
+    };
+
+    // Đổi trạng thái nối: tải lại để lấy phần có thể đã lỡ và để các màn hình tính lại nhịp (tắt hoặc bật lại hỏi định kỳ).
+    const setConnected = (value) => {
+      if (setRealtimeConnected(value) && !stopped) REALTIME_SCOPES.forEach(refresh);
     };
 
     const scheduleStart = () => {
@@ -54,12 +64,11 @@ export function useRealtime() {
           .configureLogging(LogLevel.None) // địa chỉ kết nối chứa vé, không ghi ra console
           .build();
         connection.on('changed', (message) => refresh(message?.scope));
-        connection.onclose(() => scheduleStart());
+        connection.onclose(() => { setConnected(false); scheduleStart(); });
         await connection.start();
         if (stopped) { await connection.stop(); return; }
-        // Có thể đã lỡ tín hiệu trong lúc chưa nối được.
-        if (attempt > 0) refresh('liquidation');
         attempt = 0;
+        setConnected(true);
       } catch {
         scheduleStart();
       }
@@ -68,6 +77,7 @@ export function useRealtime() {
     start();
     return () => {
       stopped = true;
+      setRealtimeConnected(false);
       clearTimeout(timer);
       clearTimeout(flush);
       connection?.stop().catch(() => {});

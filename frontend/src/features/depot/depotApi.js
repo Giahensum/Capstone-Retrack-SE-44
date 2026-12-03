@@ -1,10 +1,13 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '@/lib/axios';
 import { useDepot } from './DepotContext';
+import { pollUnlessPushed } from '@/features/realtime/realtimeStatus';
 
 export function useDepotQuery(path, params = {}, enabled = true, refetchInterval = false) {
   const { depotId, userId } = useDepot();
-  return useQuery({ queryKey: ['depot', userId, depotId, path, params], enabled: !!depotId && enabled, refetchInterval,
+  return useQuery({ queryKey: ['depot', userId, depotId, path, params], enabled: !!depotId && enabled,
+    // Màn hình xin hỏi định kỳ thì chỉ hỏi khi realtime không dùng được.
+    refetchInterval: typeof refetchInterval === 'number' ? (q) => pollUnlessPushed(q, refetchInterval) : refetchInterval,
     queryFn: async ({ signal }) => (await api.get(`/depot/${path}`, { params: { depotId, ...params }, signal, timeout: 30000 })).data.data });
 }
 export function useDepotMutation(method, path, onSuccess) {

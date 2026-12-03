@@ -6,6 +6,7 @@ import { sellerApi } from '../api';
 import { sellerNotificationTarget } from '../notificationTarget';
 import { MaterialIcon } from '@/features/depot/components/DepotIcon';
 import { PageHeader, buttonClass } from '@/components/ui/kit';
+import { pollUnlessPushed } from '@/features/realtime/realtimeStatus';
 
 export default function SellerNotifications() {
   const queryClient = useQueryClient();
@@ -23,13 +24,13 @@ export default function SellerNotifications() {
     queryKey: ['seller-notifications-list', queryParams],
     queryFn: () => sellerApi.getNotifications(queryParams),
     staleTime: 10000,
-    refetchInterval: 30000,
+    refetchInterval: (q) => pollUnlessPushed(q, 30000),
   });
 
   const { data: unreadCount = 0 } = useQuery({
     queryKey: ['seller-notifications-unread'],
     queryFn: () => sellerApi.getUnreadCount(),
-    refetchInterval: 30000,
+    refetchInterval: (q) => pollUnlessPushed(q, 30000),
   });
 
   const markReadMutation = useMutation({

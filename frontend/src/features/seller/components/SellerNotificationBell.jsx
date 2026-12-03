@@ -5,6 +5,7 @@ import { sellerApi } from '../api';
 import { sellerNotificationTarget } from '../notificationTarget';
 import toast from 'react-hot-toast';
 import { MaterialIcon } from '@/features/depot/components/DepotIcon';
+import { pollUnlessPushed } from '@/features/realtime/realtimeStatus';
 
 export default function SellerNotificationBell() {
   const [open, setOpen] = useState(false);
@@ -17,14 +18,14 @@ export default function SellerNotificationBell() {
   const { data: unreadCount = 0 } = useQuery({
     queryKey: ['seller-notifications-unread'],
     queryFn: () => sellerApi.getUnreadCount(),
-    refetchInterval: 30000,
+    refetchInterval: (q) => pollUnlessPushed(q, 30000),
   });
 
   const { data: noticesData, isLoading, isError, refetch } = useQuery({
     queryKey: ['seller-notifications-dropdown', open],
     queryFn: () => sellerApi.getNotifications({ page: 1, pageSize: 5 }),
     enabled: open,
-    refetchInterval: open ? 30000 : false,
+    refetchInterval: open ? (q) => pollUnlessPushed(q, 30000) : false,
   });
 
   const markReadMutation = useMutation({
