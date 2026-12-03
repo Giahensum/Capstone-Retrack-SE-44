@@ -7,8 +7,14 @@ import { sellerApi } from '../api';
 import GoongAutocomplete from '@/components/ui/GoongAutocomplete';
 import { IMAGE_TOO_LARGE_MESSAGE, splitBySize } from '../imageRules';
 import { MaterialIcon } from '@/features/depot/components/DepotIcon';
-import { Loader2, Sparkles, Wand2, Layers } from 'lucide-react';
-import { CLASS_METADATA_MAP, normalizeAiPredictions, buildLogicalOrderDescription } from '../aiWasteMetadata';
+import { Loader2, Sparkles, Wand2, Layers, Lock, AlertTriangle } from 'lucide-react';
+import {
+  CLASS_METADATA_MAP,
+  normalizeAiPredictions,
+  buildLogicalOrderDescription,
+  isCollectibleWasteItem,
+  hasCollectibleMixedItems,
+} from '../aiWasteMetadata';
 
 const TIME_SLOTS = [
   '07:00 - 09:00', '09:00 - 11:00', '11:00 - 13:00',
@@ -163,12 +169,14 @@ export default function CreateRequest() {
   const handleSwitchAiPrediction = (pred) => {
     if (!detectedAiData) return;
     const meta = CLASS_METADATA_MAP[pred.class_key] || {};
+    const collectible = pred.is_recyclable ?? meta.is_recyclable ?? true;
     const updated = {
       ...detectedAiData,
       ...pred,
       primary_class: pred.class_key,
       name_vi: pred.name_vi || meta.name_vi || pred.class_key,
       confidence: pred.confidence,
+      is_recyclable: collectible,
       price_range: pred.price_range || meta.price_range || detectedAiData.price_range,
       recycling_tip: pred.recycling_tip || meta.recycling_tip || detectedAiData.recycling_tip,
       suggested_description: pred.suggested_description || meta.suggested_description || '',
@@ -176,13 +184,17 @@ export default function CreateRequest() {
       unit: pred.unit || meta.unit || detectedAiData.unit,
       selectedRank: pred.rank,
     };
+    setDetectedAiData(updated);
+    if (!collectible) {
+      toast.error(`Loại rác "${updated.name_vi}" không thuộc danh mục thu gom — nút tạo đơn đã khóa.`);
+      return;
+    }
     const logicalDesc = buildLogicalOrderDescription({
       mode: 'single',
       wasteItem: updated,
       qualityCondition: updated.qualityCondition || 'STANDARD',
       fulfillmentMethod: updated.fulfillmentMethod || 'DOORSTEP',
     });
-    setDetectedAiData(updated);
     setForm((prev) => ({
       ...prev,
       description: logicalDesc,
@@ -199,37 +211,47 @@ export default function CreateRequest() {
       const res = await sellerApi.classifyAiImage(file, false);
       if (res && res.primary_class) {
         const normalized = normalizeAiPredictions(res);
+        const topItem = normalized[0] || {};
+        const collectible =
+          res.scan_mode === 'mixed_pile'
+            ? hasCollectibleMixedItems(res.detected_objects)
+            : isCollectibleWasteItem(topItem.class_key ? topItem : res);
         const enrichedRes = {
           ...res,
+          is_recyclable: collectible,
           top_predictions: normalized,
           selectedRank: 1,
         };
-        const logicalDesc = buildLogicalOrderDescription({
-          mode: res.scan_mode || 'single',
-          wasteItem: enrichedRes,
-          detectedObjects: res.detected_objects || [],
-        });
         setDetectedAiData(enrichedRes);
-        setInputMethod('manual');
-        setForm((prev) => ({
-          ...prev,
-          description: logicalDesc,
-        }));
-        setImages((prev) => {
-          if (prev.length < 5) {
-            return [
-              ...prev,
-              {
-                file,
-                preview: res.annotated_image || URL.createObjectURL(file),
-                url: null,
-                uploading: false,
-              },
-            ];
-          }
-          return prev;
-        });
-        toast.success(`✨ AI đã nhận diện: ${res.name_vi} và tự động điền mô tả đơn!`);
+        if (collectible) {
+          const logicalDesc = buildLogicalOrderDescription({
+            mode: res.scan_mode || 'single',
+            wasteItem: enrichedRes,
+            detectedObjects: res.detected_objects || [],
+          });
+          setInputMethod('manual');
+          setForm((prev) => ({
+            ...prev,
+            description: logicalDesc,
+          }));
+          setImages((prev) => {
+            if (prev.length < 5) {
+              return [
+                ...prev,
+                {
+                  file,
+                  preview: res.annotated_image || URL.createObjectURL(file),
+                  url: null,
+                  uploading: false,
+                },
+              ];
+            }
+            return prev;
+          });
+          toast.success(`✨ AI đã nhận diện: ${res.name_vi} và tự động điền mô tả đơn!`);
+        } else {
+          toast.error(`Loại rác "${res.name_vi}" không thuộc danh mục thu gom — nút tạo đơn đã bị khóa.`);
+        }
       }
     } catch (err) {
       console.error('AI scan error:', err);
@@ -344,6 +366,7 @@ export default function CreateRequest() {
     if (oversized.length) toast.error(IMAGE_TOO_LARGE_MESSAGE);
     if (!files.length) return;
     if (images.length + files.length > 5) return toast.error('Tối đa 5 ảnh');
+
     const newImages = files.map((f) => ({
       file: f,
       preview: URL.createObjectURL(f),
@@ -464,10 +487,19 @@ export default function CreateRequest() {
   };
 
   const isSubmitting = Boolean(submitPhase) || createMutation.isPending;
+  const isAiNonCollectible = Boolean(
+    detectedAiData &&
+      (detectedAiData.scan_mode === 'mixed_pile'
+        ? !hasCollectibleMixedItems(detectedAiData.detected_objects)
+        : !isCollectibleWasteItem(detectedAiData))
+  );
 
   // ── Submit ──
   const handleSubmit = async () => {
     if (submitLockRef.current || isSubmitting) return;
+    if (isAiNonCollectible) {
+      return toast.error('Loại rác AI nhận diện không thuộc danh mục thu gom nên không thể tạo đơn.');
+    }
     if (!form.address.trim()) return toast.error('Vui lòng nhập địa chỉ');
     if (form.preferredTimeSlot && !form.preferredDate) {
       toast.error('Hãy chọn ngày thu gom khi chọn khung giờ cụ thể.');
@@ -671,23 +703,59 @@ export default function CreateRequest() {
 
           {/* AI Detection Result Toast/Card if active */}
           {detectedAiData && (
-            <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex flex-col gap-3 text-xs shadow-xs">
+            <div
+              className={`p-4 rounded-2xl flex flex-col gap-3 text-xs shadow-xs ${
+                isAiNonCollectible
+                  ? 'bg-amber-500/10 border border-amber-500/30'
+                  : 'bg-emerald-500/10 border border-emerald-500/30'
+              }`}
+            >
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-lg bg-emerald-500 text-white flex items-center justify-center shrink-0">
-                    <MaterialIcon name={detectedAiData.icon || 'check_circle'} className="text-lg" />
+                  <div
+                    className={`w-8 h-8 rounded-lg text-white flex items-center justify-center shrink-0 ${
+                      isAiNonCollectible ? 'bg-amber-600' : 'bg-emerald-500'
+                    }`}
+                  >
+                    {isAiNonCollectible ? (
+                      <AlertTriangle size={17} />
+                    ) : (
+                      <MaterialIcon name={detectedAiData.icon || 'check_circle'} className="text-lg" />
+                    )}
                   </div>
                   <div>
                     <div className="flex items-center gap-2 font-bold text-d-on-surface flex-wrap">
-                      <span>✨ Đã áp dụng phân loại AI: {detectedAiData.name_vi}</span>
-                      <span className="text-emerald-700 dark:text-emerald-400 font-mono">({detectedAiData.confidence}%)</span>
+                      <span>
+                        {isAiNonCollectible
+                          ? `⚠️ Không thuộc danh mục thu gom: ${detectedAiData.name_vi}`
+                          : `✨ Đã áp dụng phân loại AI: ${detectedAiData.name_vi}`}
+                      </span>
+                      <span
+                        className={`font-mono ${
+                          isAiNonCollectible
+                            ? 'text-amber-700 dark:text-amber-400'
+                            : 'text-emerald-700 dark:text-emerald-400'
+                        }`}
+                      >
+                        ({detectedAiData.confidence}%)
+                      </span>
                       {detectedAiData.selectedRank && (
-                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 font-bold">
+                        <span
+                          className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
+                            isAiNonCollectible
+                              ? 'bg-amber-500/20 text-amber-800 dark:text-amber-300'
+                              : 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300'
+                          }`}
+                        >
                           {detectedAiData.selectedRank === 1 ? '🏆 Top 1' : `Top ${detectedAiData.selectedRank}`}
                         </span>
                       )}
                     </div>
-                    {detectedAiData.recommendedPricePerKg ? (
+                    {isAiNonCollectible ? (
+                      <p className="text-amber-800 dark:text-amber-300 text-[11px] mt-1 font-medium">
+                        Nút tạo đơn đang bị khóa vì kho vựa không thu mua loại rác này. Vui lòng quét ảnh phế liệu khác, chọn lại từ Top 3 bên dưới (nếu đúng phế liệu tái chế) hoặc đóng kết quả AI.
+                      </p>
+                    ) : detectedAiData.recommendedPricePerKg ? (
                       <div className="mt-1 flex items-center gap-2 flex-wrap">
                         <span className="font-semibold text-emerald-800 dark:text-emerald-300 bg-emerald-500/20 px-2 py-0.5 rounded-full text-xs">
                           💰 Giá AI đề xuất: {detectedAiData.recommendedPricePerKg.toLocaleString('vi-VN')} đ/kg
@@ -1067,7 +1135,16 @@ export default function CreateRequest() {
 
           {/* Action button */}
           <div className="flex flex-wrap justify-end gap-3 pt-2">
-            {selectedDepot && mode === 'choose' ? (
+            {isAiNonCollectible ? (
+              <button
+                type="button"
+                disabled
+                className="inline-flex items-center gap-2 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-800 dark:text-amber-300 font-semibold px-7 py-3.5 text-sm opacity-85 cursor-not-allowed"
+              >
+                <Lock size={16} />
+                <span>Đã khóa tạo đơn — Loại rác không thuộc danh mục thu gom</span>
+              </button>
+            ) : selectedDepot && mode === 'choose' ? (
               <>
                 <button
                   type="button"
@@ -1391,10 +1468,15 @@ export default function CreateRequest() {
             <button
               type="button"
               onClick={handleSubmit}
-              disabled={isSubmitting}
+              disabled={isSubmitting || isAiNonCollectible}
               className="inline-flex items-center gap-2 rounded-full bg-d-primary hover:bg-[#385500] text-d-on-primary font-semibold px-8 py-3.5 transition-all shadow-sm active:scale-95 text-sm disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              {isSubmitting ? (
+              {isAiNonCollectible ? (
+                <>
+                  <Lock size={16} />
+                  <span>Đã khóa tạo đơn (Rác không thu gom)</span>
+                </>
+              ) : isSubmitting ? (
                 <>
                   <Loader2 size={18} className="animate-spin" />
                   <span>{submitPhase === 'uploading' ? 'Đang tải ảnh lên...' : 'Đang tạo đơn...'}</span>

@@ -153,6 +153,21 @@ export const normalizeAiPredictions = (aiRes) => {
   });
 };
 
+export function isCollectibleWasteItem(item) {
+  if (!item) return true;
+  if (typeof item.is_recyclable === 'boolean') return item.is_recyclable;
+  const classKey = item.class_key || item.primary_class;
+  if (classKey && CLASS_METADATA_MAP[classKey]) {
+    return CLASS_METADATA_MAP[classKey].is_recyclable !== false;
+  }
+  return true;
+}
+
+export function hasCollectibleMixedItems(detectedObjects = []) {
+  if (!Array.isArray(detectedObjects) || detectedObjects.length === 0) return false;
+  return detectedObjects.some((obj) => isCollectibleWasteItem(obj));
+}
+
 const NATURAL_WASTE_PHRASES = {
   cardboard: 'bìa carton, thùng giấy cũ',
   paper: 'giấy vụn, sách báo cũ',
