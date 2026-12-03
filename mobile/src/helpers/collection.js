@@ -24,7 +24,10 @@ export function validateRows(rows) {
   if (items.reduce((sum, i) => sum + i.weightKg, 0) > 10000) throw new Error("Tổng khối lượng không được vượt 10.000 kg.");
   return items;
 }
-export const money = (value) => `${Number(value).toLocaleString("vi-VN")} đ`;
+export const money = (value) => {
+  const num = Number(value);
+  return Number.isFinite(num) ? `${num.toLocaleString("vi-VN")} đ` : "0 đ";
+};
 export const pickupStatus = (status) => ({
   PENDING: "Chờ nhận", SCHEDULED: "Đã nhận · Chưa check-in", IN_PROGRESS: "Đang phân loại và cân",
   WEIGHED: "Chờ người bán xác nhận", SELLER_CONFIRMED: "Người bán đã xác nhận",

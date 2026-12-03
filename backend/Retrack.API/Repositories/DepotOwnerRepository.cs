@@ -31,7 +31,8 @@ public sealed partial class DepotOwnerRepository(AppDbContext db) : IDepotOwnerR
     public async Task<PagedResult<FactoryPartnerDto>> FactoriesAsync(Guid depotId, FactorySearchQuery query)
     {
         var now = DateTime.UtcNow;
-        var source = db.Factories.AsNoTracking().Where(f => f.Owner != null && f.Owner.IsActive);
+        var source = db.Factories.AsNoTracking().Where(f => f.Owner != null && f.Owner.IsActive &&
+            (f.VerificationStatus == null || f.VerificationStatus == "APPROVED"));
         if (query.FactoryId.HasValue) source = source.Where(f => f.Id == query.FactoryId.Value);
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
@@ -82,7 +83,8 @@ public sealed partial class DepotOwnerRepository(AppDbContext db) : IDepotOwnerR
     public async Task<PagedResult<DemandDto>> DemandsAsync(Guid depotId, DemandSearchQuery query, DateTime now)
     {
         var depot = await db.Depots.AsNoTracking().Where(x => x.Id == depotId).Select(x => new { x.Latitude, x.Longitude }).SingleAsync();
-        var locations = Located(db.Factories.AsNoTracking().Where(f => f.Owner != null && f.Owner.IsActive), depot.Latitude, depot.Longitude);
+        var locations = Located(db.Factories.AsNoTracking().Where(f => f.Owner != null && f.Owner.IsActive &&
+            (f.VerificationStatus == null || f.VerificationStatus == "APPROVED")), depot.Latitude, depot.Longitude);
         var rows = from demand in db.FactoryDemands.AsNoTracking()
                    join location in locations on demand.FactoryId equals location.Factory.Id
                    where demand.IsActive && demand.Deadline >= now

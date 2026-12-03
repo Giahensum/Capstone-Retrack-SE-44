@@ -12,11 +12,13 @@ public sealed class DriverJobService(IDriverJobRepository repository, IDriverDel
     {
         if (!await repository.HasActiveStaffAsync(userId, ct)) throw new DepotForbiddenException();
     }
-    public async Task<PagedResult<DriverJobDto>> ListAsync(Guid userId, bool mine, int page, CancellationToken ct)
+    public async Task<PagedResult<DriverJobDto>> ListAsync(Guid userId, bool mine, int page, CancellationToken ct, string? status = null, string? search = null)
     {
         if (page is < 1 or > 100000) throw new ArgumentException("Trang không hợp lệ.");
+        if (mine && !string.IsNullOrWhiteSpace(status) && status.Trim().ToUpperInvariant() is not ("ACCEPTED" or "PICKED_UP" or "IN_TRANSIT" or "DELIVERED"))
+            throw new ArgumentException("Trạng thái lọc chuyến vận chuyển không hợp lệ.");
         await RequireAsync(userId, ct);
-        return await repository.ListAsync(userId, mine, page, ct);
+        return await repository.ListAsync(userId, mine, page, ct, status, search);
     }
     public async Task<DriverJobDto> DetailAsync(Guid userId, Guid id, CancellationToken ct)
     {

@@ -68,6 +68,7 @@ export default function CreateRequest() {
   const fileInputRef = useRef(null);
   const aiFileInputRef = useRef(null);
   const scheduleSectionRef = useRef(null);
+  const submitLockRef = useRef(false);
 
   const [step, setStep] = useState(1);
   const [mode, setMode] = useState(null);
@@ -75,6 +76,7 @@ export default function CreateRequest() {
   const [inputMethod, setInputMethod] = useState('recommend'); // 'recommend' | 'manual'
   const [selectedPresetId, setSelectedPresetId] = useState(null);
   const [isAiScanning, setIsAiScanning] = useState(false);
+  const [submitPhase, setSubmitPhase] = useState(null); // null | 'uploading' | 'creating'
   const [detectedAiData, setDetectedAiData] = useState(null);
   const [selectedDepot, setSelectedDepot] = useState(null);
   const [highlightSchedule, setHighlightSchedule] = useState(false);
@@ -352,39 +354,80 @@ export default function CreateRequest() {
   };
 
   const removeImage = (idx) => {
+    if (submitLockRef.current) return;
     setImages((prev) => {
       const next = [...prev];
-      URL.revokeObjectURL(next[idx].preview);
+      if (next[idx]?.preview?.startsWith('blob:')) {
+        URL.revokeObjectURL(next[idx].preview);
+      }
       next.splice(idx, 1);
       return next;
     });
   };
 
-  const uploadAllImages = async () => {
-    const toUpload = images.filter((img) => !img.url && !img.uploading);
-    if (toUpload.length === 0) return images.filter((img) => img.url).map((img) => img.url);
-
-    const updated = [...images];
-    const urls = [];
-
-    for (let i = 0; i < updated.length; i++) {
-      if (updated[i].url) {
-        urls.push(updated[i].url);
-        continue;
-      }
-      updated[i] = { ...updated[i], uploading: true };
-      setImages([...updated]);
-      try {
-        const url = await sellerApi.uploadImage(updated[i].file);
-        updated[i] = { ...updated[i], url, uploading: false };
-        urls.push(url);
-      } catch {
-        updated[i] = { ...updated[i], uploading: false };
-        toast.error(`Upload ảnh ${i + 1} thất bại`);
-      }
-      setImages([...updated]);
+  const resolveUploadFile = async (img, idx) => {
+    if (img.file instanceof File) return img.file;
+    if (img.file instanceof Blob) {
+      return new File([img.file], `scrap_${idx + 1}.jpg`, {
+        type: img.file.type || 'image/jpeg',
+      });
     }
-    return urls;
+    if (typeof img.preview === 'string' && img.preview) {
+      const res = await fetch(img.preview);
+      if (!res.ok) throw new Error('Không thể đọc dữ liệu ảnh đính kèm.');
+      const blob = await res.blob();
+      return new File([blob], `scrap_${idx + 1}.jpg`, {
+        type: blob.type || 'image/jpeg',
+      });
+    }
+    return null;
+  };
+
+  const uploadAllImages = async () => {
+    const snapshot = [...images];
+    if (snapshot.length === 0) return { urls: [], error: null };
+
+    setImages((prev) =>
+      prev.map((item) => (item.url ? item : { ...item, uploading: true }))
+    );
+
+    const results = await Promise.all(
+      snapshot.map(async (item, idx) => {
+        if (item.url) {
+          return { ok: true, url: item.url };
+        }
+        try {
+          const fileToUpload = await resolveUploadFile(item, idx);
+          if (!fileToUpload) {
+            throw new Error(`Ảnh ${idx + 1} không hợp lệ để tải lên.`);
+          }
+          const url = await sellerApi.uploadImage(fileToUpload);
+          setImages((prev) =>
+            prev.map((cur, curIdx) =>
+              curIdx === idx ? { ...cur, url, uploading: false } : cur
+            )
+          );
+          return { ok: true, url };
+        } catch (err) {
+          setImages((prev) =>
+            prev.map((cur, curIdx) =>
+              curIdx === idx ? { ...cur, uploading: false } : cur
+            )
+          );
+          const msg =
+            err?.response?.data?.message ||
+            err?.message ||
+            `Tải ảnh ${idx + 1} thất bại`;
+          return { ok: false, error: msg };
+        }
+      })
+    );
+
+    const failed = results.find((r) => !r.ok);
+    if (failed) {
+      return { urls: [], error: failed.error };
+    }
+    return { urls: results.map((r) => r.url), error: null };
   };
 
   // ── Address selection from Goong ──
@@ -420,45 +463,61 @@ export default function CreateRequest() {
     }));
   };
 
+  const isSubmitting = Boolean(submitPhase) || createMutation.isPending;
+
   // ── Submit ──
   const handleSubmit = async () => {
+    if (submitLockRef.current || isSubmitting) return;
     if (!form.address.trim()) return toast.error('Vui lòng nhập địa chỉ');
-
-    let imageUrl = null;
-    if (images.length > 0) {
-      const urls = await uploadAllImages();
-      if (urls.length !== images.length) {
-        return toast.error('Có lỗi khi tải ảnh lên. Vui lòng kiểm tra lại Cloudinary hoặc thử lại.');
-      }
-      imageUrl = urls.join(',');
-    }
-
     if (form.preferredTimeSlot && !form.preferredDate) {
       toast.error('Hãy chọn ngày thu gom khi chọn khung giờ cụ thể.');
       return;
     }
-    let preferredDatetime = null;
-    if (form.preferredDate) {
-      if (form.preferredTimeSlot) {
+
+    submitLockRef.current = true;
+    try {
+      let imageUrl = null;
+      if (images.length > 0) {
+        setSubmitPhase('uploading');
+        const { urls, error } = await uploadAllImages();
+        if (error || urls.length !== images.length) {
+          toast.error(error || 'Không thể tải ảnh lên. Vui lòng thử lại.');
+          submitLockRef.current = false;
+          setSubmitPhase(null);
+          return;
+        }
+        imageUrl = urls.join(',');
+      }
+
+      setSubmitPhase('creating');
+      let preferredDatetime = null;
+      if (form.preferredDate && form.preferredTimeSlot) {
         const timeStr = form.preferredTimeSlot.split(' - ')[0];
         preferredDatetime = new Date(`${form.preferredDate}T${timeStr}:00+07:00`).toISOString();
       }
-    }
 
-    createMutation.mutate({
-      description: form.description,
-      address: form.address,
-      latitude: form.latitude,
-      longitude: form.longitude,
-      preferredDatetime,
-      collectionDate: form.preferredDate || null,
-      preferredEndDatetime: preferredDatetime ? new Date(new Date(preferredDatetime).getTime() + 2 * 3600000).toISOString() : null,
-      requestImageUrl: imageUrl,
-      targetDepotId: mode === 'choose' ? form.targetDepotId : null,
-    });
+      await createMutation.mutateAsync({
+        description: form.description,
+        address: form.address,
+        latitude: form.latitude,
+        longitude: form.longitude,
+        preferredDatetime,
+        collectionDate: form.preferredDate || null,
+        preferredEndDatetime: preferredDatetime
+          ? new Date(new Date(preferredDatetime).getTime() + 2 * 3600000).toISOString()
+          : null,
+        requestImageUrl: imageUrl,
+        targetDepotId: mode === 'choose' ? form.targetDepotId : null,
+      });
+    } catch {
+      // Lỗi từ createMutation đã được hiển thị qua onError
+      submitLockRef.current = false;
+      setSubmitPhase(null);
+    }
   };
 
   const goBack = () => {
+    if (isSubmitting) return;
     if (step === 3) {
       if (mode === 'broadcast') {
         setMode(null);
@@ -1324,21 +1383,21 @@ export default function CreateRequest() {
             <button
               type="button"
               onClick={() => setStep(2)}
-              disabled={createMutation.isPending}
-              className="rounded-full border border-d-border-subtle bg-d-surface hover:bg-d-surface-container px-6 py-3 text-sm font-semibold text-d-on-surface transition-colors"
+              disabled={isSubmitting}
+              className="rounded-full border border-d-border-subtle bg-d-surface hover:bg-d-surface-container px-6 py-3 text-sm font-semibold text-d-on-surface transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
               Chỉnh sửa lại
             </button>
             <button
               type="button"
               onClick={handleSubmit}
-              disabled={createMutation.isPending}
-              className="inline-flex items-center gap-2 rounded-full bg-d-primary hover:bg-[#385500] text-d-on-primary font-semibold px-8 py-3.5 transition-all shadow-sm active:scale-95 text-sm disabled:opacity-50"
+              disabled={isSubmitting}
+              className="inline-flex items-center gap-2 rounded-full bg-d-primary hover:bg-[#385500] text-d-on-primary font-semibold px-8 py-3.5 transition-all shadow-sm active:scale-95 text-sm disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              {createMutation.isPending ? (
+              {isSubmitting ? (
                 <>
                   <Loader2 size={18} className="animate-spin" />
-                  <span>Đang tạo đơn...</span>
+                  <span>{submitPhase === 'uploading' ? 'Đang tải ảnh lên...' : 'Đang tạo đơn...'}</span>
                 </>
               ) : (
                 <>

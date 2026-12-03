@@ -59,7 +59,7 @@ public sealed class DepotListQueryTests : IAsyncLifetime
         var prefix = Guid.NewGuid().ToString("N");
         for (var i = 0; i < 25; i++)
         {
-            var factory = new Factory { Owner = NewUser("FACTORY"), Name = prefix + " Nhà máy " + i };
+            var factory = new Factory { Owner = NewUser("FACTORY"), Name = prefix + " Nhà máy " + i, VerificationStatus = "APPROVED" };
             db.Factories.Add(factory);
             if (i < 3) db.FactoryDepotPartnerships.Add(new() { Factory = factory, Depot = depot, Status = i == 2 ? "BLOCKED" : i == 1 ? "PENDING" : "APPROVED", ContractStatus = i < 2 ? "PENDING_DEPOT" : null, ContractCode = "HD-" + i });
             db.FactoryDemands.Add(new() { Factory = factory, MaterialType = i == 0 ? "Sắt" : "IRON", Deadline = DateTime.UtcNow.AddDays(1), IsActive = true, RequiredWeightKg = 1 });

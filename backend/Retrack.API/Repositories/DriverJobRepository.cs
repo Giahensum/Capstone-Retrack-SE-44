@@ -28,10 +28,24 @@ public sealed class DriverJobRepository(AppDbContext db) : IDriverJobRepository
         j.Id, j.BatchId, j.Batch.Code, j.Batch.MaterialType, j.Batch.DeclaredWeightKg, j.Status, j.DriverId == userId,
         new(j.Batch.Depot.Name, j.Batch.Depot.Address, j.Batch.Depot.Latitude, j.Batch.Depot.Longitude),
         new(j.Batch.TargetFactory!.Name, j.Batch.TargetFactory.Address, j.Batch.TargetFactory.Latitude, j.Batch.TargetFactory.Longitude), j.CreatedAt));
-    public async Task<PagedResult<DriverJobDto>> ListAsync(Guid userId, bool mine, int page, CancellationToken ct)
+    public async Task<PagedResult<DriverJobDto>> ListAsync(Guid userId, bool mine, int page, CancellationToken ct, string? status = null, string? search = null)
     {
         var source = Scoped(userId).AsNoTracking();
         source = mine ? source.Where(j => j.DriverId == userId) : Pool(userId).AsNoTracking();
+        if (mine && !string.IsNullOrWhiteSpace(status))
+        {
+            var normalized = status.Trim().ToUpperInvariant();
+            source = source.Where(j => j.Status == normalized);
+        }
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim().ToLowerInvariant();
+            source = source.Where(j =>
+                (j.Batch.Code != null && j.Batch.Code.ToLower().Contains(term))
+                || j.Batch.MaterialType.ToLower().Contains(term)
+                || j.Batch.Depot.Name.ToLower().Contains(term)
+                || (j.Batch.TargetFactory != null && j.Batch.TargetFactory.Name.ToLower().Contains(term)));
+        }
         return new() { Page = page, PageSize = 20, TotalCount = await source.CountAsync(ct),
             Items = await Project(source.OrderByDescending(j => j.CreatedAt).ThenBy(j => j.Id).Skip((page - 1) * 20).Take(20), userId).ToListAsync(ct) };
     }

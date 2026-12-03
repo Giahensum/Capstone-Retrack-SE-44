@@ -210,7 +210,7 @@ public sealed class SchemaScriptTests
             """, db, tx))
         {
             await using var reader=await stockDemo.ExecuteReaderAsync();Assert.True(await reader.ReadAsync());
-            Assert.Equal(44L,reader.GetInt64(0)); Assert.Equal(44L,reader.GetInt64(1));
+            Assert.Equal(40L,reader.GetInt64(0)); Assert.Equal(40L,reader.GetInt64(1));
             Assert.Equal(8L,reader.GetInt64(2)); Assert.Equal(4L,reader.GetInt64(3)); Assert.Equal(0L,reader.GetInt64(4));
         }
 

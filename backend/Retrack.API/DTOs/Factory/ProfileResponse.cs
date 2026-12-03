@@ -12,6 +12,9 @@ public sealed record ProfileResponse
     public required string? ContactPhone { get; init; }
     public required string? BusinessLicenseUrl { get; init; }
     public required string? EnvironmentalLicenseUrl { get; init; }
+    public required string VerificationStatus { get; init; }
+    public string? VerificationReason { get; init; }
+    public DateTime? VerificationSubmittedAt { get; init; }
     public required decimal CapacityKgPerMonth { get; init; }
     public required decimal MinimumPurityPercent { get; init; }
     public required decimal Rating { get; init; }

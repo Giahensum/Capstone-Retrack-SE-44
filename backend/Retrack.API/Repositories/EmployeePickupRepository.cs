@@ -29,7 +29,7 @@ public sealed class EmployeePickupRepository(AppDbContext db) : IEmployeePickupR
         var items = await own.OrderBy(p => p.PreferredEndDatetime ?? DateTime.MaxValue).ThenBy(p => p.CreatedAt).ThenBy(p => p.Id)
             .Skip((page - 1) * 20).Take(20)
             .Select(p => new PickupPoolItemDto(p.Id, p.Seller.FullName, p.Seller.Phone, p.Address,
-                p.Latitude, p.Longitude, p.PreferredDatetime, p.Description, p.RequestImageUrl, p.CreatedAt, p.PreferredEndDatetime, p.CollectionDate)).ToListAsync(ct);
+                p.Latitude, p.Longitude, p.PreferredDatetime, p.Description, p.RequestImageUrl, p.CreatedAt, p.PreferredEndDatetime, p.CollectionDate, p.Status)).ToListAsync(ct);
         return (items, await own.CountAsync(ct));
     }
     public Task<List<PickupPoolCandidate>> ManualPoolAsync(Guid depotId, CancellationToken ct) =>
@@ -37,13 +37,23 @@ public sealed class EmployeePickupRepository(AppDbContext db) : IEmployeePickupR
             .Where(p => (p.TargetDepotId == depotId || p.TargetDepotId == null) && p.Status == "PENDING" && p.AcceptedCollectorId == null)
             .OrderBy(p => p.PreferredDatetime == null).ThenBy(p => p.PreferredDatetime).ThenBy(p => p.CreatedAt).ThenBy(p => p.Id)
             .Select(p => new PickupPoolCandidate(new PickupPoolItemDto(p.Id, p.Seller.FullName, p.Seller.Phone, p.Address,
-                p.Latitude, p.Longitude, p.PreferredDatetime, p.Description, p.RequestImageUrl, p.CreatedAt, p.PreferredEndDatetime, p.CollectionDate),
+                p.Latitude, p.Longitude, p.PreferredDatetime, p.Description, p.RequestImageUrl, p.CreatedAt, p.PreferredEndDatetime, p.CollectionDate, p.Status),
                 p.TargetDepotId, p.Latitude, p.Longitude)).ToListAsync(ct);
-    public async Task<object> ActiveAsync(Guid userId, int page, CancellationToken ct)
+    public async Task<object> ActiveAsync(Guid userId, int page, CancellationToken ct, string? status = null, string? search = null)
     {
         var depots = ActiveDepotIds(userId);
         var query = db.PickupRequests.AsNoTracking().Where(p => p.TargetDepotId != null && depots.Contains(p.TargetDepotId.Value)
             && p.AcceptedCollectorId == userId && (p.Status == "SCHEDULED" || p.Status == "IN_PROGRESS" || p.Status == "SELLER_CONFIRMED"));
+        if (!string.IsNullOrWhiteSpace(status))
+        {
+            var normalized = status.Trim().ToUpperInvariant();
+            query = query.Where(p => p.Status == normalized);
+        }
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim().ToLowerInvariant();
+            query = query.Where(p => p.Address.ToLower().Contains(term) || p.Seller.FullName.ToLower().Contains(term));
+        }
         var items = await query.OrderBy(p => p.CreatedAt).ThenBy(p => p.Id).Skip((page - 1) * 20).Take(20)
             .Select(p => new ActivePickupSummaryDto(p.Id, p.Seller.FullName, p.Seller.Phone, p.Address, p.Status, p.PreferredDatetime)).ToListAsync(ct);
         return new { items, page, pageSize = 20, total = await query.CountAsync(ct) };
