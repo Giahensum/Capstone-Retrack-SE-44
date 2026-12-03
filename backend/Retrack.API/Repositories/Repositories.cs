@@ -148,24 +148,6 @@ namespace Retrack.API.Repositories
             await _db.SaveChangesAsync();
             return log;
         }
-
-        public async Task<(List<AuditLog> Items, int Total)> SearchAsync(string? entityName, Guid? userId, int page, int pageSize)
-        {
-            var query = _db.AuditLogs.Include(a => a.User).AsQueryable();
-            if (!string.IsNullOrWhiteSpace(entityName))
-                query = query.Where(a => a.EntityName == entityName);
-            if (userId.HasValue)
-                query = query.Where(a => a.UserId == userId.Value);
-
-            var total = await query.CountAsync();
-            var items = await query
-                .OrderByDescending(a => a.CreatedAt)
-                .Skip((page - 1) * pageSize)
-                .Take(pageSize)
-                .ToListAsync();
-
-            return (items, total);
-        }
     }
 
     public class PickupRequestRepository : IPickupRequestRepository

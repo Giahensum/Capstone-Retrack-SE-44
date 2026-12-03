@@ -17,6 +17,8 @@ public interface IDepotVerificationRepository
     void Add(DepotVerificationSubmission submission);
     void AddNotice(Notification notice);
     Task<PagedResult<VerificationSubmissionDto>> ListAsync(Guid? depotId, DepotQuery query);
+    Task<VerificationSummaryDto> SummaryAsync(DateTime overdueBefore);
+    Task<List<VerificationHistoryDto>?> HistoryAsync(Guid submissionId);
     Task<Guid?> FileOwnerAsync(Guid id);
     Task<DepotVerificationDocument?> FileAsync(Guid id, Guid actor);
 }

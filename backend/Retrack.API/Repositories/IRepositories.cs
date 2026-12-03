@@ -31,7 +31,6 @@ namespace Retrack.API.Repositories
     public interface IAuditLogRepository
     {
         Task<AuditLog> CreateAsync(AuditLog log);
-        Task<(List<AuditLog> Items, int Total)> SearchAsync(string? entityName, Guid? userId, int page, int pageSize);
     }
 
     public interface IPickupRequestRepository

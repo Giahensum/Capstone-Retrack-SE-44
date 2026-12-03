@@ -50,6 +50,16 @@ public sealed class DepotVerificationService(IDepotVerificationRepository reposi
         if (query.Status is not (null or "" or "SUBMITTED" or "APPROVED" or "REJECTED")) throw new ArgumentException("Trạng thái hồ sơ không hợp lệ.");
         return await repository.ListAsync(depotId, query);
     }
+    public async Task<VerificationSummaryDto> SummaryAsync(Guid adminId)
+    {
+        await RequireAdmin(adminId);
+        return await repository.SummaryAsync(DateTime.UtcNow - AdminVerificationRules.OverdueAfter);
+    }
+    public async Task<List<VerificationHistoryDto>> HistoryAsync(Guid adminId, Guid submissionId)
+    {
+        await RequireAdmin(adminId);
+        return await repository.HistoryAsync(submissionId) ?? throw new KeyNotFoundException("Không tìm thấy hồ sơ.");
+    }
     public async Task<Guid> SubmitAsync(Guid ownerId, Guid depotId, Guid operationId, string? note, IReadOnlyList<IFormFile> files, IReadOnlyList<string>? fileKinds = null, CancellationToken cancellationToken = default)
     {
         await scope.RequireOwnerAsync(ownerId, depotId);

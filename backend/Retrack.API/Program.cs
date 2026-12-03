@@ -169,6 +169,10 @@ builder.Services.AddScoped<Retrack.API.Repositories.Interfaces.IDepotStaffReposi
 builder.Services.AddScoped<Retrack.API.Services.Interfaces.IStaffService, Retrack.API.Services.Depot.StaffService>();
 builder.Services.AddScoped<Retrack.API.Services.Interfaces.IDepotReportService, Retrack.API.Services.Depot.DepotReportService>();
 builder.Services.AddScoped<IAdminService, AdminService>();
+builder.Services.AddScoped<IAdminOverviewService, AdminOverviewService>();
+builder.Services.AddScoped<IAdminDirectoryService, AdminDirectoryService>();
+builder.Services.AddScoped<Retrack.API.Services.Admin.IAdminOrderOversightService, Retrack.API.Services.Admin.AdminOrderOversightService>();
+builder.Services.AddScoped<IAdminAuditService, AdminAuditService>();
 // PayOS thanh toán phí nền tảng (cấu hình qua PayOS__* trong .env / biến môi trường)
 builder.Services.Configure<Retrack.API.Services.Depot.PayOsOptions>(builder.Configuration.GetSection("PayOS"));
 builder.Services.AddHttpClient<Retrack.API.Services.Depot.IPayOsClient, Retrack.API.Services.Depot.PayOsClient>(c => c.Timeout = TimeSpan.FromSeconds(20));

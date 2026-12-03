@@ -24,8 +24,17 @@ public sealed class AdminFactoryVerificationController(FactoryVerificationServic
 {
     [HttpGet]
     public async Task<IActionResult> List([FromQuery] int page = 1, [FromQuery] int pageSize = 20,
-        [FromQuery] string? status = null, CancellationToken ct = default) =>
-        Ok(ApiResponse<PagedResult<FactoryVerificationItem>>.Ok(await service.ListAsync(UserId, page, pageSize, status, ct)));
+        [FromQuery] string? status = null, [FromQuery] string? search = null, [FromQuery] string? sort = null,
+        CancellationToken ct = default) =>
+        Ok(ApiResponse<PagedResult<FactoryVerificationItem>>.Ok(await service.ListAsync(UserId, page, pageSize, status, ct, search, sort)));
+
+    [HttpGet("summary")]
+    public async Task<IActionResult> Summary(CancellationToken ct) =>
+        Ok(ApiResponse<VerificationSummaryDto>.Ok(await service.SummaryAsync(UserId, ct)));
+
+    [HttpGet("{factoryId:guid}/history")]
+    public async Task<IActionResult> History(Guid factoryId, CancellationToken ct) =>
+        Ok(ApiResponse<List<VerificationHistoryDto>>.Ok(await service.HistoryAsync(UserId, factoryId, ct)));
 
     [HttpPatch("{factoryId:guid}")]
     public async Task<IActionResult> Review(Guid factoryId, FactoryVerificationDecision request, CancellationToken ct) =>

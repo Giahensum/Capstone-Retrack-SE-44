@@ -10,6 +10,12 @@ namespace Retrack.API.Services.Depot;
 public sealed class DepotBuyingPriceService(IDepotBuyingPriceRepository prices, IDepotBatchRepository batches,
     IDepotUnitOfWork work, IDepotService scope, IDepotSubscriptionService? subscriptions = null) : IDepotBuyingPriceService
 {
+    public async Task<List<DepotMarketReferenceDto>> ReferencesAsync(Guid ownerId, Guid depotId)
+    {
+        await scope.RequireOwnerAsync(ownerId, depotId);
+        return await prices.ReferencesAsync(DateTime.UtcNow);
+    }
+
     public async Task<PagedResult<DepotBuyingPriceDto>> ListAsync(Guid ownerId, Guid depotId, DepotQuery query)
     {
         await scope.RequireOwnerAsync(ownerId, depotId);
