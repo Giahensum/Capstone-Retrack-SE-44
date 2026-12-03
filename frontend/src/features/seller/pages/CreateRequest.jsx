@@ -6,8 +6,14 @@ import toast from 'react-hot-toast';
 import { sellerApi } from '../api';
 import GoongAutocomplete from '@/components/ui/GoongAutocomplete';
 import { MaterialIcon } from '@/features/depot/components/DepotIcon';
-import { Loader2, Sparkles, Wand2, Layers } from 'lucide-react';
-import { CLASS_METADATA_MAP, normalizeAiPredictions, buildLogicalOrderDescription } from '../aiWasteMetadata';
+import { Loader2, Sparkles, Wand2, Layers, Lock, AlertTriangle } from 'lucide-react';
+import {
+  CLASS_METADATA_MAP,
+  normalizeAiPredictions,
+  buildLogicalOrderDescription,
+  isCollectibleWasteItem,
+  hasCollectibleMixedItems,
+} from '../aiWasteMetadata';
 
 const TIME_SLOTS = [
   '07:00 - 09:00', '09:00 - 11:00', '11:00 - 13:00',
@@ -67,6 +73,7 @@ export default function CreateRequest() {
   const fileInputRef = useRef(null);
   const aiFileInputRef = useRef(null);
   const scheduleSectionRef = useRef(null);
+  const submitLockRef = useRef(false);
 
   const [step, setStep] = useState(1);
   const [mode, setMode] = useState(null);
@@ -74,6 +81,7 @@ export default function CreateRequest() {
   const [inputMethod, setInputMethod] = useState('recommend'); // 'recommend' | 'manual'
   const [selectedPresetId, setSelectedPresetId] = useState(null);
   const [isAiScanning, setIsAiScanning] = useState(false);
+  const [submitPhase, setSubmitPhase] = useState(null); // null | 'uploading' | 'creating'
   const [detectedAiData, setDetectedAiData] = useState(null);
   const [selectedDepot, setSelectedDepot] = useState(null);
   const [highlightSchedule, setHighlightSchedule] = useState(false);
@@ -97,7 +105,9 @@ export default function CreateRequest() {
       const normalized = normalizeAiPredictions(ai);
       const enrichedAi = {
         ...ai,
-        top_predictions: (ai.top_predictions && ai.top_predictions.length > 0) ? ai.top_predictions : normalized,
+        top_predictions: (ai.top_predictions && ai.top_predictions.length > 0)
+          ? ai.top_predictions.slice(0, 3)
+          : normalized,
       };
       const cleanDescription = enrichedAi.suggested_description || buildLogicalOrderDescription({
         mode: enrichedAi.scan_mode || 'single',
@@ -154,16 +164,18 @@ export default function CreateRequest() {
     }
   }, [location.state]);
 
-  // ── Switch prediction among top 5 ──
+  // ── Switch prediction among top 3 ──
   const handleSwitchAiPrediction = (pred) => {
     if (!detectedAiData) return;
     const meta = CLASS_METADATA_MAP[pred.class_key] || {};
+    const collectible = pred.is_recyclable ?? meta.is_recyclable ?? true;
     const updated = {
       ...detectedAiData,
       ...pred,
       primary_class: pred.class_key,
       name_vi: pred.name_vi || meta.name_vi || pred.class_key,
       confidence: pred.confidence,
+      is_recyclable: collectible,
       price_range: pred.price_range || meta.price_range || detectedAiData.price_range,
       recycling_tip: pred.recycling_tip || meta.recycling_tip || detectedAiData.recycling_tip,
       suggested_description: pred.suggested_description || meta.suggested_description || '',
@@ -171,13 +183,17 @@ export default function CreateRequest() {
       unit: pred.unit || meta.unit || detectedAiData.unit,
       selectedRank: pred.rank,
     };
+    setDetectedAiData(updated);
+    if (!collectible) {
+      toast.error(`Loại rác "${updated.name_vi}" không thuộc danh mục thu gom — nút tạo đơn đã khóa.`);
+      return;
+    }
     const logicalDesc = buildLogicalOrderDescription({
       mode: 'single',
       wasteItem: updated,
       qualityCondition: updated.qualityCondition || 'STANDARD',
       fulfillmentMethod: updated.fulfillmentMethod || 'DOORSTEP',
     });
-    setDetectedAiData(updated);
     setForm((prev) => ({
       ...prev,
       description: logicalDesc,
@@ -194,37 +210,47 @@ export default function CreateRequest() {
       const res = await sellerApi.classifyAiImage(file, false);
       if (res && res.primary_class) {
         const normalized = normalizeAiPredictions(res);
+        const topItem = normalized[0] || {};
+        const collectible =
+          res.scan_mode === 'mixed_pile'
+            ? hasCollectibleMixedItems(res.detected_objects)
+            : isCollectibleWasteItem(topItem.class_key ? topItem : res);
         const enrichedRes = {
           ...res,
+          is_recyclable: collectible,
           top_predictions: normalized,
           selectedRank: 1,
         };
-        const logicalDesc = buildLogicalOrderDescription({
-          mode: res.scan_mode || 'single',
-          wasteItem: enrichedRes,
-          detectedObjects: res.detected_objects || [],
-        });
         setDetectedAiData(enrichedRes);
-        setInputMethod('manual');
-        setForm((prev) => ({
-          ...prev,
-          description: logicalDesc,
-        }));
-        setImages((prev) => {
-          if (prev.length < 5) {
-            return [
-              ...prev,
-              {
-                file,
-                preview: res.annotated_image || URL.createObjectURL(file),
-                url: null,
-                uploading: false,
-              },
-            ];
-          }
-          return prev;
-        });
-        toast.success(`✨ AI đã nhận diện: ${res.name_vi} và tự động điền mô tả đơn!`);
+        if (collectible) {
+          const logicalDesc = buildLogicalOrderDescription({
+            mode: res.scan_mode || 'single',
+            wasteItem: enrichedRes,
+            detectedObjects: res.detected_objects || [],
+          });
+          setInputMethod('manual');
+          setForm((prev) => ({
+            ...prev,
+            description: logicalDesc,
+          }));
+          setImages((prev) => {
+            if (prev.length < 5) {
+              return [
+                ...prev,
+                {
+                  file,
+                  preview: res.annotated_image || URL.createObjectURL(file),
+                  url: null,
+                  uploading: false,
+                },
+              ];
+            }
+            return prev;
+          });
+          toast.success(`✨ AI đã nhận diện: ${res.name_vi} và tự động điền mô tả đơn!`);
+        } else {
+          toast.error(`Loại rác "${res.name_vi}" không thuộc danh mục thu gom — nút tạo đơn đã bị khóa.`);
+        }
       }
     } catch (err) {
       console.error('AI scan error:', err);
@@ -334,9 +360,23 @@ export default function CreateRequest() {
 
   // ── Image handling ──
   const handleFileSelect = (e) => {
-    const files = Array.from(e.target.files);
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (files.length === 0) return;
     if (images.length + files.length > 5) return toast.error('Tối đa 5 ảnh');
-    const newImages = files.map((f) => ({
+
+    const maxBytes = 10 * 1024 * 1024;
+    const validFiles = [];
+    for (const f of files) {
+      if (f.size > maxBytes) {
+        toast.error(`Ảnh "${f.name}" vượt quá 10MB.`);
+        continue;
+      }
+      validFiles.push(f);
+    }
+    if (validFiles.length === 0) return;
+
+    const newImages = validFiles.map((f) => ({
       file: f,
       preview: URL.createObjectURL(f),
       url: null,
@@ -346,39 +386,80 @@ export default function CreateRequest() {
   };
 
   const removeImage = (idx) => {
+    if (submitLockRef.current) return;
     setImages((prev) => {
       const next = [...prev];
-      URL.revokeObjectURL(next[idx].preview);
+      if (next[idx]?.preview?.startsWith('blob:')) {
+        URL.revokeObjectURL(next[idx].preview);
+      }
       next.splice(idx, 1);
       return next;
     });
   };
 
-  const uploadAllImages = async () => {
-    const toUpload = images.filter((img) => !img.url && !img.uploading);
-    if (toUpload.length === 0) return images.filter((img) => img.url).map((img) => img.url);
-
-    const updated = [...images];
-    const urls = [];
-
-    for (let i = 0; i < updated.length; i++) {
-      if (updated[i].url) {
-        urls.push(updated[i].url);
-        continue;
-      }
-      updated[i] = { ...updated[i], uploading: true };
-      setImages([...updated]);
-      try {
-        const url = await sellerApi.uploadImage(updated[i].file);
-        updated[i] = { ...updated[i], url, uploading: false };
-        urls.push(url);
-      } catch {
-        updated[i] = { ...updated[i], uploading: false };
-        toast.error(`Upload ảnh ${i + 1} thất bại`);
-      }
-      setImages([...updated]);
+  const resolveUploadFile = async (img, idx) => {
+    if (img.file instanceof File) return img.file;
+    if (img.file instanceof Blob) {
+      return new File([img.file], `scrap_${idx + 1}.jpg`, {
+        type: img.file.type || 'image/jpeg',
+      });
     }
-    return urls;
+    if (typeof img.preview === 'string' && img.preview) {
+      const res = await fetch(img.preview);
+      if (!res.ok) throw new Error('Không thể đọc dữ liệu ảnh đính kèm.');
+      const blob = await res.blob();
+      return new File([blob], `scrap_${idx + 1}.jpg`, {
+        type: blob.type || 'image/jpeg',
+      });
+    }
+    return null;
+  };
+
+  const uploadAllImages = async () => {
+    const snapshot = [...images];
+    if (snapshot.length === 0) return { urls: [], error: null };
+
+    setImages((prev) =>
+      prev.map((item) => (item.url ? item : { ...item, uploading: true }))
+    );
+
+    const results = await Promise.all(
+      snapshot.map(async (item, idx) => {
+        if (item.url) {
+          return { ok: true, url: item.url };
+        }
+        try {
+          const fileToUpload = await resolveUploadFile(item, idx);
+          if (!fileToUpload) {
+            throw new Error(`Ảnh ${idx + 1} không hợp lệ để tải lên.`);
+          }
+          const url = await sellerApi.uploadImage(fileToUpload);
+          setImages((prev) =>
+            prev.map((cur, curIdx) =>
+              curIdx === idx ? { ...cur, url, uploading: false } : cur
+            )
+          );
+          return { ok: true, url };
+        } catch (err) {
+          setImages((prev) =>
+            prev.map((cur, curIdx) =>
+              curIdx === idx ? { ...cur, uploading: false } : cur
+            )
+          );
+          const msg =
+            err?.response?.data?.message ||
+            err?.message ||
+            `Tải ảnh ${idx + 1} thất bại`;
+          return { ok: false, error: msg };
+        }
+      })
+    );
+
+    const failed = results.find((r) => !r.ok);
+    if (failed) {
+      return { urls: [], error: failed.error };
+    }
+    return { urls: results.map((r) => r.url), error: null };
   };
 
   // ── Address selection from Goong ──
@@ -414,37 +495,62 @@ export default function CreateRequest() {
     }));
   };
 
+  const isSubmitting = Boolean(submitPhase) || createMutation.isPending;
+  const isAiNonCollectible = Boolean(
+    detectedAiData &&
+      (detectedAiData.scan_mode === 'mixed_pile'
+        ? !hasCollectibleMixedItems(detectedAiData.detected_objects)
+        : !isCollectibleWasteItem(detectedAiData))
+  );
+
   // ── Submit ──
   const handleSubmit = async () => {
+    if (submitLockRef.current || isSubmitting) return;
+    if (isAiNonCollectible) {
+      return toast.error('Loại rác AI nhận diện không thuộc danh mục thu gom nên không thể tạo đơn.');
+    }
     if (!form.address.trim()) return toast.error('Vui lòng nhập địa chỉ');
 
-    let imageUrl = null;
-    if (images.length > 0) {
-      const urls = await uploadAllImages();
-      if (urls.length !== images.length) {
-        return toast.error('Có lỗi khi tải ảnh lên. Vui lòng kiểm tra lại Cloudinary hoặc thử lại.');
+    submitLockRef.current = true;
+    try {
+      let imageUrl = null;
+      if (images.length > 0) {
+        setSubmitPhase('uploading');
+        const { urls, error } = await uploadAllImages();
+        if (error || urls.length !== images.length) {
+          toast.error(error || 'Không thể tải ảnh lên. Vui lòng thử lại.');
+          submitLockRef.current = false;
+          setSubmitPhase(null);
+          return;
+        }
+        imageUrl = urls.join(',');
       }
-      imageUrl = urls.join(',');
-    }
 
-    let preferredDatetime = null;
-    if (form.preferredDate) {
-      const timeStr = form.preferredTimeSlot ? form.preferredTimeSlot.split(' - ')[0] : '08:00';
-      preferredDatetime = new Date(`${form.preferredDate}T${timeStr}:00`).toISOString();
-    }
+      setSubmitPhase('creating');
+      let preferredDatetime = null;
+      if (form.preferredDate) {
+        const timeStr = form.preferredTimeSlot ? form.preferredTimeSlot.split(' - ')[0] : '08:00';
+        preferredDatetime = new Date(`${form.preferredDate}T${timeStr}:00`).toISOString();
+      }
 
-    createMutation.mutate({
-      description: form.description,
-      address: form.address,
-      latitude: form.latitude,
-      longitude: form.longitude,
-      preferredDatetime,
-      requestImageUrl: imageUrl,
-      targetDepotId: mode === 'choose' ? form.targetDepotId : null,
-    });
+      await createMutation.mutateAsync({
+        description: form.description,
+        address: form.address,
+        latitude: form.latitude,
+        longitude: form.longitude,
+        preferredDatetime,
+        requestImageUrl: imageUrl,
+        targetDepotId: mode === 'choose' ? form.targetDepotId : null,
+      });
+    } catch {
+      // Lỗi từ createMutation đã được hiển thị qua onError
+      submitLockRef.current = false;
+      setSubmitPhase(null);
+    }
   };
 
   const goBack = () => {
+    if (isSubmitting) return;
     if (step === 3) {
       if (mode === 'broadcast') {
         setMode(null);
@@ -598,23 +704,59 @@ export default function CreateRequest() {
 
           {/* AI Detection Result Toast/Card if active */}
           {detectedAiData && (
-            <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex flex-col gap-3 text-xs shadow-xs">
+            <div
+              className={`p-4 rounded-2xl flex flex-col gap-3 text-xs shadow-xs ${
+                isAiNonCollectible
+                  ? 'bg-amber-500/10 border border-amber-500/30'
+                  : 'bg-emerald-500/10 border border-emerald-500/30'
+              }`}
+            >
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-lg bg-emerald-500 text-white flex items-center justify-center shrink-0">
-                    <MaterialIcon name={detectedAiData.icon || 'check_circle'} className="text-lg" />
+                  <div
+                    className={`w-8 h-8 rounded-lg text-white flex items-center justify-center shrink-0 ${
+                      isAiNonCollectible ? 'bg-amber-600' : 'bg-emerald-500'
+                    }`}
+                  >
+                    {isAiNonCollectible ? (
+                      <AlertTriangle size={17} />
+                    ) : (
+                      <MaterialIcon name={detectedAiData.icon || 'check_circle'} className="text-lg" />
+                    )}
                   </div>
                   <div>
                     <div className="flex items-center gap-2 font-bold text-d-on-surface flex-wrap">
-                      <span>✨ Đã áp dụng phân loại AI: {detectedAiData.name_vi}</span>
-                      <span className="text-emerald-700 dark:text-emerald-400 font-mono">({detectedAiData.confidence}%)</span>
+                      <span>
+                        {isAiNonCollectible
+                          ? `⚠️ Không thuộc danh mục thu gom: ${detectedAiData.name_vi}`
+                          : `✨ Đã áp dụng phân loại AI: ${detectedAiData.name_vi}`}
+                      </span>
+                      <span
+                        className={`font-mono ${
+                          isAiNonCollectible
+                            ? 'text-amber-700 dark:text-amber-400'
+                            : 'text-emerald-700 dark:text-emerald-400'
+                        }`}
+                      >
+                        ({detectedAiData.confidence}%)
+                      </span>
                       {detectedAiData.selectedRank && (
-                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 font-bold">
+                        <span
+                          className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
+                            isAiNonCollectible
+                              ? 'bg-amber-500/20 text-amber-800 dark:text-amber-300'
+                              : 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300'
+                          }`}
+                        >
                           {detectedAiData.selectedRank === 1 ? '🏆 Top 1' : `Top ${detectedAiData.selectedRank}`}
                         </span>
                       )}
                     </div>
-                    {detectedAiData.recommendedPricePerKg ? (
+                    {isAiNonCollectible ? (
+                      <p className="text-amber-800 dark:text-amber-300 text-[11px] mt-1 font-medium">
+                        Nút tạo đơn đang bị khóa vì kho vựa không thu mua loại rác này. Vui lòng quét ảnh phế liệu khác, chọn lại từ Top 3 bên dưới (nếu đúng phế liệu tái chế) hoặc đóng kết quả AI.
+                      </p>
+                    ) : detectedAiData.recommendedPricePerKg ? (
                       <div className="mt-1 flex items-center gap-2 flex-wrap">
                         <span className="font-semibold text-emerald-800 dark:text-emerald-300 bg-emerald-500/20 px-2 py-0.5 rounded-full text-xs">
                           💰 Giá AI đề xuất: {detectedAiData.recommendedPricePerKg.toLocaleString('vi-VN')} đ/kg
@@ -646,15 +788,15 @@ export default function CreateRequest() {
                 </button>
               </div>
 
-              {/* Selector for other predictions in Top 5 */}
+              {/* Selector for other predictions in Top 3 */}
               {detectedAiData.top_predictions && detectedAiData.top_predictions.length > 1 && (
                 <div className="pt-2.5 border-t border-emerald-500/20 space-y-1.5">
                   <div className="flex items-center gap-1.5 text-[11px] font-semibold text-d-on-surface">
                     <Layers size={13} className="text-emerald-600" />
-                    <span>Hoặc chọn nhanh loại khác từ Top 5 AI nhận diện:</span>
+                    <span>Hoặc chọn nhanh loại khác từ Top 3 AI nhận diện:</span>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
-                    {detectedAiData.top_predictions.map((pred, pIdx) => {
+                    {detectedAiData.top_predictions.slice(0, 3).map((pred, pIdx) => {
                       const isCurrent = (detectedAiData.primary_class === pred.class_key) || (detectedAiData.name_vi === pred.name_vi);
                       return (
                         <button
@@ -994,7 +1136,16 @@ export default function CreateRequest() {
 
           {/* Action button */}
           <div className="flex flex-wrap justify-end gap-3 pt-2">
-            {selectedDepot && mode === 'choose' ? (
+            {isAiNonCollectible ? (
+              <button
+                type="button"
+                disabled
+                className="inline-flex items-center gap-2 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-800 dark:text-amber-300 font-semibold px-7 py-3.5 text-sm opacity-85 cursor-not-allowed"
+              >
+                <Lock size={16} />
+                <span>Đã khóa tạo đơn — Loại rác không thuộc danh mục thu gom</span>
+              </button>
+            ) : selectedDepot && mode === 'choose' ? (
               <>
                 <button
                   type="button"
@@ -1310,21 +1461,26 @@ export default function CreateRequest() {
             <button
               type="button"
               onClick={() => setStep(2)}
-              disabled={createMutation.isPending}
-              className="rounded-full border border-d-border-subtle bg-d-surface hover:bg-d-surface-container px-6 py-3 text-sm font-semibold text-d-on-surface transition-colors"
+              disabled={isSubmitting}
+              className="rounded-full border border-d-border-subtle bg-d-surface hover:bg-d-surface-container px-6 py-3 text-sm font-semibold text-d-on-surface transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
               Chỉnh sửa lại
             </button>
             <button
               type="button"
               onClick={handleSubmit}
-              disabled={createMutation.isPending}
-              className="inline-flex items-center gap-2 rounded-full bg-d-primary hover:bg-[#385500] text-d-on-primary font-semibold px-8 py-3.5 transition-all shadow-sm active:scale-95 text-sm disabled:opacity-50"
+              disabled={isSubmitting || isAiNonCollectible}
+              className="inline-flex items-center gap-2 rounded-full bg-d-primary hover:bg-[#385500] text-d-on-primary font-semibold px-8 py-3.5 transition-all shadow-sm active:scale-95 text-sm disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              {createMutation.isPending ? (
+              {isAiNonCollectible ? (
+                <>
+                  <Lock size={16} />
+                  <span>Đã khóa tạo đơn (Rác không thu gom)</span>
+                </>
+              ) : isSubmitting ? (
                 <>
                   <Loader2 size={18} className="animate-spin" />
-                  <span>Đang tạo đơn...</span>
+                  <span>{submitPhase === 'uploading' ? 'Đang tải ảnh lên...' : 'Đang tạo đơn...'}</span>
                 </>
               ) : (
                 <>
