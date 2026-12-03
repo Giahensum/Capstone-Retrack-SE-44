@@ -26,7 +26,7 @@ function PriceForm({ price, existingMaterials, onClose }) {
           <p className="font-semibold text-d-primary">Giá gợi ý từ bảng giá Admin</p>
           {references.isPending ? <p role="status" className="text-sm">Đang tải giá gợi ý…</p> : references.isError ? <div role="status" className="text-sm">Chưa tải được bảng giá Admin. Bạn vẫn có thể nhập giá riêng. <button type="button" className="min-h-11 font-semibold text-d-primary underline" onClick={() => references.refetch()} disabled={references.isFetching}>Thử lại</button></div> : reference ? <>
             <p className="text-lg font-bold">{money(reference.pricePerKg)} / kg</p>
-            <p className="text-xs text-d-on-surface-variant">Áp dụng từ {new Date(reference.effectiveDate).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })} · Nguồn: {reference.source || 'Admin cập nhật'}</p>
+            <p className="text-xs text-d-on-surface-variant [overflow-wrap:anywhere]">Áp dụng từ {new Date(reference.effectiveDate).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })} · Nguồn: {reference.source || 'Admin cập nhật'}</p>
             <button type="button" className="min-h-11 rounded-full border border-d-border-subtle bg-white px-4 py-2 text-sm font-semibold text-d-primary" disabled={suggestedPrice < 1 || suggestedPrice > 1000000000} onClick={() => update('pricePerKg', suggestedPrice)}>{Number.isInteger(reference.pricePerKg) ? 'Dùng giá này' : 'Dùng giá làm tròn đến đồng'}</button>
             <p className="text-xs text-d-on-surface-variant">Chỉ gợi ý, kho tự quyết định giá công bố. Chọn vật liệu không tự thay giá bạn đã nhập.</p>
           </> : <p role="status" className="text-sm">Admin chưa có giá đang áp dụng cho vật liệu này. Bạn nhập giá riêng của kho.</p>}
