@@ -30,7 +30,7 @@ export function useV2Query(path = '', params = {}, { enabled = true, poll = fals
   return useQuery({
     queryKey: ['liquidation-v2', scope.userId, scope.depotId, path, params],
     enabled: enabled && !!scope.userId && !!scope.depotId,
-    refetchInterval: poll ? 5000 : false, refetchOnWindowFocus: true, refetchOnReconnect: true,
+    refetchInterval: poll ? 5000 : 30000, refetchOnWindowFocus: true, refetchOnReconnect: true,
     queryFn: async ({ signal }) => (await api.get(`${base}${path}`, { params: { ...params, depotId: scope.depotId }, signal, timeout: 30000 })).data.data,
   });
 }
