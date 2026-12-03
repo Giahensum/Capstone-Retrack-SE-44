@@ -26,11 +26,11 @@ if (builder.Environment.IsDevelopment())
 }
 
 // ===== DATABASE =====
-// Realtime (SignalR): interceptor phát tín hiệu "phiên thanh lý đã đổi" sau khi dữ liệu commit.
+// Realtime (SignalR): interceptor phát tín hiệu "dữ liệu đã đổi" (đấu giá, thu gom, lô hàng, hợp đồng) sau khi commit.
 builder.Services.AddRealtime();
 builder.Services.AddDbContext<AppDbContext>((sp, options) =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection"))
-        .AddInterceptors(sp.GetRequiredService<LiquidationChangeInterceptor>()));
+        .AddInterceptors(sp.GetRequiredService<RealtimeChangeInterceptor>()));
 
 builder.Services.AddScoped<Retrack.API.Repositories.Interfaces.IDepotSubscriptionRepository, DepotSubscriptionRepository>();
 builder.Services.AddScoped<Retrack.API.Services.Interfaces.IDepotSubscriptionService, Retrack.API.Services.Depot.DepotSubscriptionService>();

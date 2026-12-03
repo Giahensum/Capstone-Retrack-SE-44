@@ -4,6 +4,7 @@ import { useAuthStore } from "@/app/store/useAuthStore";
 import { useQueryClient } from "@tanstack/react-query";
 import { labels } from "../data/factoryState";
 import { loadFactoryState, performFactoryAction } from "../data/factoryApi";
+import { REALTIME_EVENT } from "../../../realtime/realtimeRules";
 import { downloadFactoryAttachment } from "../data/factoryApi";
 import { useShellPage } from "@/components/layout/AppShell";
 import { X } from "lucide-react";
@@ -34,6 +35,20 @@ export function FactoryProvider({ children }) {
     current.current = next;
     setState(next);
   }
+
+  // Realtime: lô hoặc hợp đồng đổi thì cập nhật số liệu tổng quan. Giữ nguyên đối tượng profile để không đặt lại biểu mẫu đang nhập.
+  useEffect(() => {
+    const onChanged = (event) => {
+      if (!current.current || !event.detail?.scopes?.some((s) => s === "batch" || s === "partnership")) return;
+      loadFactoryState().then((next) => {
+        const merged = { ...next, profile: current.current?.profile ?? next.profile };
+        current.current = merged;
+        setState(merged);
+      }).catch(() => {});
+    };
+    window.addEventListener(REALTIME_EVENT, onChanged);
+    return () => window.removeEventListener(REALTIME_EVENT, onChanged);
+  }, []);
 
   async function retry() {
     setLoading(true);

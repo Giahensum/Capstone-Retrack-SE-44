@@ -9,7 +9,7 @@ namespace Retrack.API.Controllers;
 public sealed record RealtimeTicketDto(string Ticket, int ExpiresInSeconds);
 
 /// <summary>Đổi phiên đăng nhập (JWT ở header) lấy vé dùng một lần để mở kết nối realtime.</summary>
-[ApiController, Route("api/realtime"), Authorize(Roles = "SELLER,DEPOT_OWNER")]
+[ApiController, Route("api/realtime"), Authorize(Roles = "SELLER,DEPOT_OWNER,FACTORY,ADMIN")]
 public sealed class RealtimeController(RealtimeTicketStore tickets) : ControllerBase
 {
     [HttpPost("ticket")]

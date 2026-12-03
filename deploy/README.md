@@ -194,6 +194,7 @@ Webhook là tuỳ chọn: không có thì dùng nút "Cập nhật trạng thái
 
 ## Realtime (SignalR)
 
+- Áp dụng cho đấu giá thanh lý, đơn thu gom, lô hàng/vận chuyển và hợp đồng hợp tác; người dùng web Seller, Chủ kho, Nhà máy, Admin; thông báo, điều phối thu gom và hàng đợi Admin cũng dùng kênh này, hỏi định kỳ chỉ còn là dự phòng khi mất kết nối. App mobile chưa nối.
 - Hub: `/hubs/realtime` (chỉ WebSocket). Caddy `reverse_proxy` chuyển tiếp WebSocket sẵn, không cần cấu hình thêm.
 - Vercel không chuyển tiếp được WebSocket qua `rewrites`, nên bản build nối thẳng tới domain API. Đổi domain API thì đặt `VITE_REALTIME_URL` trên Vercel (hoặc sửa `realtimeRules.js`).
 - Xác thực bằng vé dùng một lần từ `POST /api/realtime/ticket`; JWT không nằm trên URL. Vé và kết nối nằm trong bộ nhớ của một tiến trình API (chạy nhiều bản sao thì cần backplane).

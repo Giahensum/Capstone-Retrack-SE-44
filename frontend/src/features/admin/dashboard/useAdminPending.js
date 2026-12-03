@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/hooks/useAuth';
 import { ADMIN_OVERVIEW_KEY, dashboardApi } from './dashboardApi';
 import { menuBadges } from './dashboardLogic';
+import { pollUnlessPushed } from '@/features/realtime/realtimeStatus';
 
 /**
  * Số việc đang chờ cho huy hiệu menu. Chỉ AdminLayout dùng hook này nên chỉ gọi khi đang ở khu Admin;
@@ -15,7 +16,7 @@ export function useAdminPending() {
     queryKey: ADMIN_OVERVIEW_KEY,
     queryFn: dashboardApi.getOverview,
     enabled: role === 'ADMIN',
-    refetchInterval: 60_000,
+    refetchInterval: (q) => pollUnlessPushed(q, 60_000),
   });
 
   useEffect(() => client.getMutationCache().subscribe((event) => {
