@@ -55,7 +55,7 @@ export default function DepotReviewsPanel() {
         <div>
           <h2 className="text-xl font-bold text-d-on-surface">Đánh giá từ Người bán &amp; Nhà máy</h2>
           <p className="mt-1 text-sm text-d-on-surface-variant">
-            Tổng hợp toàn bộ đánh giá sao và nhận xét thực tế từ Seller (sau đơn thu gom) và Factory (sau đơn giao lô).
+            Tổng hợp các đánh giá đã ghi nhận từ Seller sau đơn thu gom và Factory sau đơn giao lô.
           </p>
         </div>
       </div>
