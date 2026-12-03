@@ -1,3 +1,5 @@
+import { campaignSyncInterval, syncInterval, LIST_INTERVAL } from '@/components/liquidation/liquidationSync';
+import LiquidationSyncStatus from '@/components/liquidation/LiquidationSyncStatus';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -23,8 +25,8 @@ const btn = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-full
 export default function SellerLiquidationV2Detail() {
   const { id } = useParams();
   const client = useQueryClient();
-  const query = useQuery({ queryKey: ['seller-liquidations-v2', id], queryFn: () => sellerApi.getLiquidationV2(id),
-    refetchInterval: (q) => (q.state.data?.campaign.phase === 'BIDDING' ? 5000 : 30000) });
+  const query = useQuery({ queryKey: ['seller-liquidations-v2', id], queryFn: ({ signal }) => sellerApi.getLiquidationV2(id, signal),
+    refetchInterval: campaignSyncInterval, refetchIntervalInBackground: false, refetchOnMount: 'always', refetchOnWindowFocus: 'always', refetchOnReconnect: 'always' });
   const [cancelReason, setCancelReason] = useState('');
   const cancel = useMutation({ mutationFn: () => sellerApi.cancelLiquidationV2(id, cancelReason.trim()),
     onSuccess: () => { toast.success('Đã hủy phiên.'); client.invalidateQueries({ queryKey: ['seller-liquidations-v2'] }); },
@@ -35,7 +37,7 @@ export default function SellerLiquidationV2Detail() {
   const remaining = useCountdown(c?.phase === 'BIDDING' ? c.biddingEnd : null, c?.serverTime, query.dataUpdatedAt);
 
   if (query.isLoading) return <p role="status" className="p-8">Đang tải phiên…</p>;
-  if (query.isError) return <div role="alert" className="p-8 text-d-error">{query.error?.response?.data?.message || 'Không tải được phiên.'} <button className="underline" onClick={() => query.refetch()}>Thử lại</button></div>;
+  if (query.isError && !d) return <div role="alert" className="p-8 text-d-error">{query.error?.response?.data?.message || 'Không tải được phiên.'} <button className="underline" onClick={() => query.refetch()}>Thử lại</button></div>;
 
   return <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 p-4 md:p-6">
     <div>
@@ -44,6 +46,7 @@ export default function SellerLiquidationV2Detail() {
         <Badge tone={PHASE_TONE[c.phase] ?? 'slate'}>{LIQUIDATION_PHASE_LABEL[c.phase] ?? c.phase}</Badge></div>
       <p className="mt-1 flex items-center gap-1.5 text-sm text-d-on-surface-variant"><MapPin size={14} />{c.publicArea} · {c.itemCount} hạng mục</p>
     </div>
+    <LiquidationSyncStatus query={query} />
     {remaining !== null && <div aria-live="polite" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-gradient-to-br from-[#446900] to-[#2d4700] p-4 text-white">
       <p className="flex items-center gap-2 text-sm font-semibold text-[#a3e635]"><Timer size={16} />Phiên đóng chung sau</p>
       <p className="text-2xl font-black tabular-nums">{formatRemaining(remaining)}</p>
@@ -72,7 +75,7 @@ export default function SellerLiquidationV2Detail() {
 function ItemCard({ lotId, item: x }) {
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState(1);
-  const bids = useQuery({ queryKey: ['seller-liquidations-v2', lotId, 'bids', x.id, page], enabled: open, queryFn: () => sellerApi.getLiquidationV2ItemBids(lotId, x.id, page) });
+  const bids = useQuery({ queryKey: ['seller-liquidations-v2', lotId, 'bids', x.id, page], enabled: open, queryFn: ({ signal }) => sellerApi.getLiquidationV2ItemBids(lotId, x.id, page, signal), refetchInterval: q => syncInterval(q, LIST_INTERVAL), refetchIntervalInBackground: false });
   const [label, tone] = ITEM[x.status] ?? [x.status, 'slate'];
   const unit = UNIT[x.unit] ?? x.unit;
   return <article className="rounded-2xl border border-d-border-subtle bg-white p-4">
