@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useMutation } from '@tanstack/react-query';
 import { GoogleLogin } from '@react-oauth/google';
@@ -6,6 +6,7 @@ import toast from 'react-hot-toast';
 import { useAuth } from '@/hooks/useAuth';
 import api from '@/lib/axios';
 import { authApi } from '@/features/auth/api';
+import RecaptchaBox, { isRecaptchaConfigured } from '../components/RecaptchaBox';
 import {
   Eye,
   EyeOff,
@@ -45,6 +46,8 @@ export default function RegisterPage() {
   const [showPass, setShowPass] = useState(false);
   const [showConfirmPass, setShowConfirmPass] = useState(false);
   const [isPassFocused, setIsPassFocused] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState(null);
+  const recaptchaRef = useRef(null);
 
   const [form, setForm] = useState({
     fullName: '',
@@ -235,6 +238,7 @@ export default function RegisterPage() {
     onError: (err) => {
       const msg = err?.response?.data?.message || 'Đăng ký thất bại. Vui lòng kiểm tra lại thông tin.';
       toast.error(msg);
+      recaptchaRef.current?.reset();
 
       // Tự động gán lỗi về đúng trường input
       const lower = msg.toLowerCase();
@@ -300,12 +304,18 @@ export default function RegisterPage() {
       return;
     }
 
+    if (isRecaptchaConfigured && !captchaToken) {
+      toast.error('Vui lòng tích chọn xác thực CAPTCHA trước khi đăng ký.');
+      return;
+    }
+
     registerMutation.mutate({
       fullName,
       email,
       phone,
       password,
       role: form.role,
+      captchaToken: captchaToken || undefined,
     });
   };
 
@@ -768,10 +778,13 @@ export default function RegisterPage() {
                 của hệ thống RETRACK.
               </p>
 
+              {/* CAPTCHA bảo mật */}
+              <RecaptchaBox ref={recaptchaRef} onChange={setCaptchaToken} />
+
               {/* Nút Submit */}
               <button
                 type="submit"
-                disabled={registerMutation.isPending}
+                disabled={registerMutation.isPending || (isRecaptchaConfigured && !captchaToken)}
                 className="w-full bg-[#a3e635] hover:bg-[#bef264] text-[#0b1c30] font-bold py-3.5 rounded-2xl transition-all duration-200 flex items-center justify-center gap-2 shadow-lg shadow-[#a3e635]/30 disabled:opacity-60 disabled:cursor-not-allowed text-sm mt-3"
               >
                 {registerMutation.isPending ? (
