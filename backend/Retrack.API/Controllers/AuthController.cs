@@ -13,28 +13,49 @@ namespace Retrack.API.Controllers
         private readonly ILogger<AuthController> _logger;
 
         private readonly OtpAttemptLimiter _otpLimiter;
+        private readonly Services.Interfaces.IRecaptchaService? _recaptchaService;
 
-        public AuthController(IAuthService authService, ILogger<AuthController> logger, OtpAttemptLimiter otpLimiter)
+        public AuthController(
+            IAuthService authService,
+            ILogger<AuthController> logger,
+            OtpAttemptLimiter otpLimiter,
+            Services.Interfaces.IRecaptchaService? recaptchaService = null)
         {
             _authService = authService;
             _logger = logger;
             _otpLimiter = otpLimiter;
+            _recaptchaService = recaptchaService;
         }
+
+        private string? GetRemoteIp() => HttpContext?.Connection?.RemoteIpAddress?.ToString();
 
         private ObjectResult TooManyOtpAttempts() => StatusCode(StatusCodes.Status429TooManyRequests,
             ApiResponse<string>.Fail("Bạn thử mã OTP quá nhiều lần. Vui lòng đợi 10 phút rồi thử lại."));
 
         /// <summary>Đăng nhập bằng Email/Password</summary>
         [HttpPost("login")]
-        public async Task<IActionResult> Login([FromBody] LoginDto dto)
+        public async Task<IActionResult> Login([FromBody] LoginDto dto, CancellationToken cancellationToken = default)
         {
             try
             {
+                if (_recaptchaService != null)
+                {
+                    await _recaptchaService.EnsureValidAsync(dto.CaptchaToken, GetRemoteIp(), cancellationToken);
+                }
+
                 var result = await _authService.LoginAsync(dto);
                 if (result == null)
                     return Unauthorized(ApiResponse<string>.Fail("Email hoặc mật khẩu không đúng."));
 
                 return Ok(ApiResponse<AuthResponseDto>.Ok(result, "Đăng nhập thành công."));
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(ApiResponse<string>.Fail(ex.Message));
+            }
+            catch (InvalidOperationException ex)
+            {
+                return StatusCode(503, ApiResponse<string>.Fail(ex.Message));
             }
             catch (UnauthorizedAccessException ex)
             {
@@ -44,13 +65,18 @@ namespace Retrack.API.Controllers
 
         /// <summary>Đăng ký tài khoản mới</summary>
         [HttpPost("register")]
-        public async Task<IActionResult> Register([FromBody] RegisterDto dto)
+        public async Task<IActionResult> Register([FromBody] RegisterDto dto, CancellationToken cancellationToken = default)
         {
             if (string.IsNullOrWhiteSpace(dto.Email) || string.IsNullOrWhiteSpace(dto.Password))
                 return BadRequest(ApiResponse<string>.Fail("Email và mật khẩu không được để trống."));
 
             try
             {
+                if (_recaptchaService != null)
+                {
+                    await _recaptchaService.EnsureValidAsync(dto.CaptchaToken, GetRemoteIp(), cancellationToken);
+                }
+
                 var result = await _authService.RegisterAsync(dto);
                 return Ok(ApiResponse<AuthResponseDto>.Ok(result, "Đăng ký thành công."));
             }
