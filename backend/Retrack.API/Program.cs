@@ -93,12 +93,24 @@ builder.Services.AddHttpClient(Retrack.API.Services.Shared.CloudinaryVerificatio
 builder.Services.AddSingleton<Retrack.API.Services.Interfaces.IVerificationDocumentStorage, Retrack.API.Services.Shared.CloudinaryVerificationStorage>();
 
 // ===== CORS =====
+var configuredFrontendOrigins = (builder.Configuration["Frontend:Url"] ?? "http://localhost:5173")
+    .Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+    .Select(o => o.TrimEnd('/'));
+var allowedCorsOrigins = configuredFrontendOrigins
+    .Concat(new[]
+    {
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "https://retrack.ksource.online",
+        "https://www.retrack.ksource.online",
+    })
+    .Distinct(StringComparer.OrdinalIgnoreCase)
+    .ToArray();
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowFrontend", policy =>
-        policy.WithOrigins(
-                builder.Configuration["Frontend:Url"] ?? "http://localhost:5173",
-                "http://127.0.0.1:5173")
+        policy.WithOrigins(allowedCorsOrigins)
             .AllowAnyHeader()
             .AllowAnyMethod()
             .AllowCredentials());
@@ -144,6 +156,12 @@ Retrack.API.Services.Staff.StaffWorkflowRegistration.AddStaffWorkflows(builder.S
 
 // Services - Admin
 builder.Services.AddScoped<Retrack.API.Services.Interfaces.IEmailService, Retrack.API.Services.Shared.EmailService>();
+builder.Services.Configure<Retrack.API.Services.Shared.RecaptchaOptions>(builder.Configuration.GetSection("ReCaptcha"));
+builder.Services.AddHttpClient<Retrack.API.Services.Interfaces.IRecaptchaService, Retrack.API.Services.Shared.RecaptchaService>((sp, c) =>
+{
+    var timeout = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<Retrack.API.Services.Shared.RecaptchaOptions>>().Value.TimeoutSeconds;
+    c.Timeout = TimeSpan.FromSeconds(Math.Clamp(timeout, 3, 30));
+});
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IStaffProfileRepository, StaffProfileRepository>();
 builder.Services.AddScoped<Retrack.API.Services.Staff.IStaffProfileService, Retrack.API.Services.Staff.StaffProfileService>();

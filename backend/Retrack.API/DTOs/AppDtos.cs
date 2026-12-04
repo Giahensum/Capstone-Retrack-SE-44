@@ -9,6 +9,8 @@ namespace Retrack.API.DTOs
         public string Email { get; set; } = string.Empty;
         [Required, MaxLength(128)]
         public string Password { get; set; } = string.Empty;
+        [MaxLength(4096)]
+        public string? CaptchaToken { get; set; }
     }
 
     public class RegisterDto
@@ -18,6 +20,8 @@ namespace Retrack.API.DTOs
         public string FullName { get; set; } = string.Empty;
         public string Phone { get; set; } = string.Empty;
         public string Role { get; set; } = string.Empty; // SELLER, DEPOT_OWNER, DRIVER, etc.
+        [MaxLength(4096)]
+        public string? CaptchaToken { get; set; }
     }
 
     public class AuthResponseDto
