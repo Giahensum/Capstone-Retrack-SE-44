@@ -190,6 +190,7 @@ export function mapOrder(order) {
     depotName: order.depotName,
     depotPhone: order.depotPhone,
     depotAddress: order.depotAddress,
+    depotBank: order.depotBank || null,
   };
 }
 

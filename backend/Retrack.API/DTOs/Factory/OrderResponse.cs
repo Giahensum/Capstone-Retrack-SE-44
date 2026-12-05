@@ -12,6 +12,7 @@ public sealed record OrderResponse
     public required string DepotName { get; init; }
     public required string DepotAddress { get; init; }
     public required string? DepotPhone { get; init; }
+    public OrderDepotBankResponse? DepotBank { get; init; }
     public required decimal AgreedPrice { get; init; }
     public required decimal? TotalAmount { get; init; }
     public required string? VatTreatment { get; init; }
@@ -44,3 +45,5 @@ public sealed record OrderResponse
     public required OrderWeightTicketResponse? WeightTicket { get; init; }
     public required OrderInvoiceResponse? Invoice { get; init; }
 }
+
+public sealed record OrderDepotBankResponse(string BankName, string AccountNumber, string AccountName);
