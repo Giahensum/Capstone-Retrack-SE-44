@@ -503,10 +503,13 @@ public sealed class InventoryBatchTests : IAsyncLifetime
             new DepotService(new Retrack.API.Repositories.DepotOwnerRepository(db), new Retrack.API.Repositories.DepotPaymentReadRepository(db)));
         var firstProof = new Retrack.API.DTOs.Factory.BatchPaymentProofRequest { PaymentReference = "SIM-FACTORY-001", PaymentProofUrl = "https://example.invalid/proof.pdf" };
         Assert.Equal(Retrack.API.Services.Shared.ServiceOutcome.Conflict, (await orders.ReportPaymentAsync(factoryOwnerId, first.Id, firstProof, default)).Outcome);
-        await decisions.DecideAsync(ownerId, depotId, first.Id, new() { Revision = 1, Accept = true, Amount = settled.Data.NetPayableAmount });
-        await decisions.DecideAsync(ownerId, depotId, first.Id, new() { Revision = 1, Accept = true, Amount = settled.Data.NetPayableAmount });
+        var receiving = new Retrack.API.DTOs.Depot.BatchPaymentAccountInput { Mode = "MANUAL", BankName = "Ngân hàng fixture", AccountNumber = "123456789", AccountName = "CHU KHO" };
+        await decisions.DecideAsync(ownerId, depotId, first.Id, new() { Revision = 1, Accept = true, Amount = settled.Data.NetPayableAmount, PaymentAccount = receiving });
+        await decisions.DecideAsync(ownerId, depotId, first.Id, new() { Revision = 1, Accept = true, Amount = settled.Data.NetPayableAmount, PaymentAccount = receiving });
         var approvedOrder = (await orders.GetAsync(factoryOwnerId, first.Id, default)).Data!;
         Assert.NotNull(approvedOrder.SettlementApprovedAt);
+        Assert.Equal("MANUAL", approvedOrder.DepotBank!.Source);
+        firstProof.PaymentAccountRevision = approvedOrder.PaymentAccountRevision;
         Assert.Null(approvedOrder.SettledAt);
         Assert.False(await db.PlatformTransactions.AnyAsync(x => x.SourceId == first.Id));
         Assert.Equal(Retrack.API.Services.Shared.ServiceOutcome.Success, (await orders.ReportPaymentAsync(factoryOwnerId, first.Id, firstProof, default)).Outcome);
@@ -587,9 +590,10 @@ public sealed class InventoryBatchTests : IAsyncLifetime
         Assert.False(await db.PlatformTransactions.AnyAsync(x => x.SourceId == nextBatch.Id));
         Assert.Equal(Retrack.API.Services.Shared.ServiceOutcome.Success, (await orders.InvoiceAsync(factoryOwnerId, nextBatch.Id,
             new() { InvoiceNumber = "HD-TEST-002", InvoiceFileUrl = "https://example.com/factory-invoice-002.pdf" }, default)).Outcome);
-        await decisions.DecideAsync(ownerId, depotId, nextBatch.Id, new() { Revision = 1, Accept = true, Amount = secondSettlement.Data.NetPayableAmount });
+        await decisions.DecideAsync(ownerId, depotId, nextBatch.Id, new() { Revision = 1, Accept = true, Amount = secondSettlement.Data.NetPayableAmount, PaymentAccount = receiving });
         var reported = await orders.ReportPaymentAsync(factoryOwnerId, nextBatch.Id,
-            new() { PaymentReference = "ACTUAL-TRANSFER-002", PaymentProofUrl = "https://example.invalid/proof.pdf" }, default);
+            new() { PaymentAccountRevision = (await orders.GetAsync(factoryOwnerId, nextBatch.Id, default)).Data!.PaymentAccountRevision,
+                PaymentReference = "ACTUAL-TRANSFER-002", PaymentProofUrl = "https://example.invalid/proof.pdf" }, default);
         Assert.Equal(Retrack.API.Services.Shared.ServiceOutcome.Success, reported.Outcome);
         Assert.Equal("PAYMENT_REPORTED", reported.Data!.Status);
         Assert.False(await db.PlatformTransactions.AnyAsync(x => x.SourceId == nextBatch.Id));
