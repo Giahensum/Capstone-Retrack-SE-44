@@ -48,6 +48,13 @@ public static class FactoryOrderMapper
             DepotName = batch.Depot.Name,
             DepotAddress = batch.Depot.Address,
             DepotPhone = batch.Depot.Owner?.Phone,
+            DepotBank = status is "SETTLEMENT_ACCEPTED" or "SETTLEMENT_RECORDED" or "PAYMENT_REPORTED" or "PAID"
+                && batch.Depot.Owner is { IsActive: true, BankStatus: "VERIFIED" } owner
+                && !string.IsNullOrWhiteSpace(owner.BankName)
+                && !string.IsNullOrWhiteSpace(owner.BankAccountNumber)
+                && !string.IsNullOrWhiteSpace(owner.BankAccountName)
+                    ? new(owner.BankName, owner.BankAccountNumber, owner.BankAccountName)
+                    : null,
             AgreedPrice = qc?.AgreedPricePerKg ?? 0,
             TotalAmount = qc?.GrossAmount,
             VatTreatment = qc?.VatTreatment,

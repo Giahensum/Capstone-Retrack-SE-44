@@ -1751,3 +1751,26 @@
 @media (max-width: 640px) {
   .factory-dialog { width: 100%; max-height: 94dvh; margin: auto 0 0; border-radius: 24px 24px 0 0; }
 }
+.factory-transfer-account {
+  padding: 1rem;
+  border: 1px solid #b9d5c0;
+  border-radius: 0.85rem;
+  background: #f2faf3;
+}
+
+.factory-transfer-account dl {
+  margin: 0.75rem 0;
+}
+
+.factory-transfer-account dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.4rem 0;
+  border-bottom: 1px solid #d9e7dc;
+}
+
+.factory-transfer-account dt { color: #526b59; }
+.factory-transfer-account dd { margin: 0; font-weight: 700; text-align: right; overflow-wrap: anywhere; }
+.factory-transfer-account p { margin: 0; font-size: 0.85rem; color: #526b59; }
+.factory-transfer-warning { padding: 1rem; border-radius: 0.85rem; background: #fff4df; color: #765019; }

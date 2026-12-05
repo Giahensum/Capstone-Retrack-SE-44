@@ -662,6 +662,7 @@ function SettlementForm({ order, close }) {
 }
 function PaymentProofForm({ order, close }) {
   const { act } = useFactory();
+  const bank = order.depotBank;
   const [reference, setReference] = useState(order.payment?.reference || "");
   const [file, setFile] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -670,7 +671,7 @@ function PaymentProofForm({ order, close }) {
   const [confirmed, setConfirmed] = useState(false);
   return <Form onSubmit={async (e) => {
     e.preventDefault();
-    if ((method === 'BANK_TRANSFER' && !file) || !confirmed || busy) return;
+    if ((method === 'BANK_TRANSFER' && (!file || !bank)) || !confirmed || busy) return;
     setBusy(true); setError("");
     try {
       const paymentProofUrl = file ? await uploadFactoryFeeProof(file) : null;
@@ -680,6 +681,17 @@ function PaymentProofForm({ order, close }) {
   }}>
     <fieldset disabled={busy}>
     <p className="muted">Hai bên tự thanh toán {money(order.payment?.payable)} theo thỏa thuận. RETRACK ghi nhận, không thu hộ tiền hàng mới. Vựa xác nhận sau khi đã nhận đủ tiền.</p>
+    {method === 'BANK_TRANSFER' && (bank ? <div className="factory-transfer-account">
+      <strong>Chuyển khoản cho {order.depotName}</strong>
+      <dl>
+        <div><dt>Ngân hàng</dt><dd>{bank.bankName}</dd></div>
+        <div><dt>Số tài khoản</dt><dd>{bank.accountNumber}</dd></div>
+        <div><dt>Chủ tài khoản</dt><dd>{bank.accountName}</dd></div>
+        <div><dt>Số tiền</dt><dd>{money(order.payment?.payable)}</dd></div>
+        <div><dt>Nội dung gợi ý</dt><dd>Thanh toán lô {order.batchId}</dd></div>
+      </dl>
+      <p>Đối chiếu đúng người nhận trên ứng dụng ngân hàng trước khi chuyển. Chỉ gửi chứng từ sau khi đã chuyển tiền.</p>
+    </div> : <p role="status" className="factory-transfer-warning">Vựa chưa có tài khoản nhận tiền đã được xác minh. Hãy liên hệ vựa để cập nhật tài khoản; chưa chuyển khoản theo số tài khoản ngoài hệ thống.</p>)}
     <Field label="Hình thức đã thanh toán"><Select value={method} onChange={e => { setMethod(e.target.value); setConfirmed(false); }}>{Object.entries(paymentMethods).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</Select></Field>
     <Field label="Mã giao dịch / căn cứ giao tiền" required value={reference} maxLength={200} onChange={(e) => setReference(e.target.value)} />
     <Field label={method === 'BANK_TRANSFER' ? 'Chứng từ chuyển khoản (PDF, JPG, PNG; tối đa 700 KB)' : 'Biên nhận giao tiền (tùy chọn)'} required={method === 'BANK_TRANSFER'}>
@@ -687,7 +699,7 @@ function PaymentProofForm({ order, close }) {
     </Field>
     <label className="check-line"><Input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />Tôi đã trả đủ số tiền theo thỏa thuận và chịu trách nhiệm về xác nhận này.</label>
     {error && <p role="alert" className="text-error">{error}</p>}
-    <div className="form-actions"><Button secondary onClick={close}>Hủy</Button><Button type="submit" disabled={method === 'BANK_TRANSFER' && !file || !confirmed || busy}>{busy ? "Đang gửi…" : "Xác nhận đã trả tiền"}</Button></div>
+    <div className="form-actions"><Button secondary onClick={close}>Hủy</Button><Button type="submit" disabled={method === 'BANK_TRANSFER' && (!file || !bank) || !confirmed || busy}>{busy ? "Đang gửi…" : "Xác nhận đã trả tiền"}</Button></div>
     </fieldset>
   </Form>;
 }
