@@ -688,6 +688,7 @@ export function Partners({ navigate }) {
       <div className="partner-grid">
         {depots.map((d) => {
             const contractExpired = isContractExpired(d);
+            const factoryNeedsSignature = d.contractStatus === "PENDING_DEPOT" && !d.factorySignedAt;
             return (
               <Card
                 key={d.id}
@@ -720,10 +721,10 @@ export function Partners({ navigate }) {
                   >
                     Xem đơn & đánh giá
                   </Button>
-                  {d.contractTerms && <Button secondary={contractActionLabel(d, "FACTORY") === "Xem hợp đồng"} onClick={() => setContractView(d)}>{contractActionLabel(d, "FACTORY")}</Button>}
+                  {d.contractTerms && <Button secondary={!factoryNeedsSignature} disabled={factoryNeedsSignature && !!openingContractId} onClick={() => factoryNeedsSignature ? openDocuSign(d, contractExpired) : setContractView(d)}>{factoryNeedsSignature && openingContractId === d.id ? "Đang mở DocuSign…" : contractActionLabel(d, "FACTORY")}</Button>}
                   {d.contractStatus === "ACTIVE" && !["PENDING_DEPOT", "PENDING_FACTORY"].includes(d.terminationStatus) && <Button danger onClick={() => setTermination({ ...d, mode: "request", reason: "" })}>Đề nghị chấm dứt</Button>}
                   {d.terminationStatus === "PENDING_FACTORY" && <Button danger onClick={() => setTermination({ ...d, mode: "decision" })}>Xử lý đề nghị chấm dứt</Button>}
-                  {d.status !== "BLOCKED" && (d.contractStatus !== "ACTIVE" || contractExpired) && <><Button disabled={!!openingContractId} onClick={() => openDocuSign(d, contractExpired)}>{openingContractId === d.id ? "Đang mở DocuSign…" : contractExpired ? "Gia hạn qua DocuSign" : d.contractStatus === "PENDING_DEPOT" ? "Tiếp tục ký trên DocuSign" : "Lập hợp đồng điện tử"}</Button>
+                  {d.status !== "BLOCKED" && (d.contractStatus !== "ACTIVE" || contractExpired) && <>{!factoryNeedsSignature && <Button disabled={!!openingContractId} onClick={() => openDocuSign(d, contractExpired)}>{openingContractId === d.id ? "Đang mở DocuSign…" : contractExpired ? "Gia hạn qua DocuSign" : d.contractStatus === "PENDING_DEPOT" ? "Tiếp tục ký trên DocuSign" : "Lập hợp đồng điện tử"}</Button>}
                   <Button secondary onClick={() => setChange({...d, action:'DECLINED', title:'Không hợp tác lâu dài?', message:'Các lô sau phải qua quy trình duyệt lô đầu. Quyết định này không hủy lô đã nhận và không chặn mọi giao dịch.'})}>Không hợp tác</Button></>}
                   <Button danger={!d.blockedByFactory} onClick={() => setChange({...d, action:d.blockedByFactory?'UNBLOCKED':'BLOCKED', title:d.blockedByFactory?'Bỏ chặn của nhà máy?':'Chặn vựa?', message:d.blockedByFactory?'Chỉ bỏ chặn của nhà máy. Kho còn chặn hoặc trạng thái chặn cũ chưa đối chiếu thì vẫn không giao dịch mới.':'Ngừng nhận lô mới; không tự hủy các lô đang xử lý.'})}>{d.blockedByFactory?'Bỏ chặn của nhà máy':'Chặn vựa'}</Button>
                   {d.blockedByDepot && <p>Kho đang chặn giao dịch.</p>}{d.legacyBlocked && <p>Trạng thái chặn cũ cần đối chiếu với quản trị viên.</p>}

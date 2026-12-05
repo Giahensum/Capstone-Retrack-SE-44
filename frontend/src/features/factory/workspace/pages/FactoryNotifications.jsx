@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell } from "lucide-react";
 import { Button, Card, PageHead, Pagination, useFactory } from "../components/FactoryUI";
 import { request } from "../data/factoryApi";
+import { pollUnlessPushed } from '@/features/realtime/realtimeStatus';
 
 const time = (value) => new Date(value).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
 const targetFor = (notice) => notice.targetType === "PARTNERS" && notice.depotId
@@ -18,7 +19,7 @@ function useNotices(page, pageSize, unreadOnly = false, enabled = true) {
     queryKey: ["factory", "notifications", accountKey, page, pageSize, unreadOnly],
     queryFn: () => request(`/api/factory/notifications?page=${page}&pageSize=${pageSize}&unreadOnly=${unreadOnly}`),
     enabled: enabled && Boolean(accountKey),
-    refetchInterval: enabled && accountKey ? 30000 : false,
+    refetchInterval: enabled && accountKey ? (q) => pollUnlessPushed(q, 30000) : false,
   });
 }
 
@@ -48,7 +49,7 @@ export function FactoryNotificationBell({ navigate }) {
   const box = useRef(null), trigger = useRef(null), panel = useRef(null);
   const { user, notify } = useFactory();
   const accountKey = user?.id ?? user?.email;
-  const count = useQuery({ queryKey: ["factory", "notifications", accountKey, "count"], queryFn: () => request("/api/factory/notifications/unread-count"), enabled: Boolean(accountKey), refetchInterval: accountKey ? 30000 : false });
+  const count = useQuery({ queryKey: ["factory", "notifications", accountKey, "count"], queryFn: () => request("/api/factory/notifications/unread-count"), enabled: Boolean(accountKey), refetchInterval: accountKey ? (q) => pollUnlessPushed(q, 30000) : false });
   const notices = useNotices(1, 5, false, open);
   const action = useNoticeActions();
   useEffect(() => {

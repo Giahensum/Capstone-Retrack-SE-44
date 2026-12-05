@@ -8,10 +8,11 @@
     "build": "vite build",
     "lint": "oxlint src --ignore-pattern=*_old.jsx --ignore-pattern=*_old_utf8.jsx && node scripts/check-jsx-bindings.mjs",
     "preview": "vite preview",
-    "test:unit": "node --test src/features/depot/batchProgress.test.js src/features/depot/partnerTabs.test.js src/components/liquidation/handoverQuantity.test.js src/features/depot/components/depotFormRules.test.js src/features/depot/components/stockIntake.test.js src/features/depot/depotSelection.test.js src/features/seller/imageRules.test.js src/features/depot/reportPeriod.test.js src/features/depot/subscriptionPayout.test.js src/features/esign/partnershipLabels.test.js",
+    "test:unit": "node --test src/features/realtime/realtimeStatus.test.js src/features/realtime/realtimeRules.test.js src/components/liquidation/liquidationSync.test.js src/features/depot/batchProgress.test.js src/features/depot/partnerTabs.test.js src/components/liquidation/handoverQuantity.test.js src/features/depot/components/depotFormRules.test.js src/features/depot/components/stockIntake.test.js src/features/depot/depotSelection.test.js src/features/seller/imageRules.test.js src/features/depot/reportPeriod.test.js src/features/depot/subscriptionPayout.test.js src/features/esign/partnershipLabels.test.js src/features/admin/dashboard/dashboardLogic.test.js src/features/admin/verification/verificationRules.test.js src/features/admin/directory/directoryView.test.js src/features/admin/orders/orderLabels.test.js src/features/admin/audit/auditHelpers.test.js",
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@microsoft/signalr": "^8.0.29",
     "@react-oauth/google": "^0.13.5",
     "@tanstack/react-query": "^5.103.1",
     "@vis.gl/react-google-maps": "^1.10.1",

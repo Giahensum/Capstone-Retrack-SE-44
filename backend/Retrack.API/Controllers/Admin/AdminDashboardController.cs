@@ -23,4 +23,9 @@ public class AdminDashboardController : ControllerBase
         var result = await _adminService.GetDashboardStatsAsync();
         return Ok(ApiResponse<AdminDashboardStatsDto>.Ok(result));
     }
+
+    /// <summary>Hàng đợi "Cần xử lý ngay" và KPI mở rộng; chỉ đọc. Huy hiệu menu Admin dùng chung endpoint này.</summary>
+    [HttpGet("overview")]
+    public async Task<IActionResult> GetOverview([FromServices] IAdminOverviewService overview, CancellationToken ct) =>
+        Ok(ApiResponse<AdminOverviewDto>.Ok(await overview.GetOverviewAsync(ct)));
 }

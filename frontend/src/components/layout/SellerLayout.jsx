@@ -8,6 +8,7 @@ import AppShell from '@/components/layout/AppShell';
 import { useAuth } from '@/hooks/useAuth';
 import SellerNotificationBell from '@/features/seller/components/SellerNotificationBell';
 import { sellerApi } from '@/features/seller/api';
+import { pollUnlessPushed } from '@/features/realtime/realtimeStatus';
 
 /* Khung giao diện Người bán: dùng AppShell chung, giữ menu, chuông thông báo và lối tắt tạo đơn. */
 export default function SellerLayout({ children }) {
@@ -17,7 +18,7 @@ export default function SellerLayout({ children }) {
   const { data: unreadCount = 0 } = useQuery({
     queryKey: ['seller-notifications-unread'],
     queryFn: () => sellerApi.getUnreadCount(),
-    refetchInterval: 30000,
+    refetchInterval: (q) => pollUnlessPushed(q, 30000),
   });
 
   const nav = [

@@ -70,6 +70,9 @@ services:
       Cloudinary__CloudName: ${CLOUDINARY_CLOUD_NAME:-}
       Cloudinary__ApiKey: ${CLOUDINARY_API_KEY:-}
       Cloudinary__ApiSecret: ${CLOUDINARY_API_SECRET:-}
+      # Google reCAPTCHA v2 (dang nhap/dang ky). De trong SecretKey thi tat kiem tra CAPTCHA.
+      ReCaptcha__SecretKey: ${RECAPTCHA_SECRET_KEY:-}
+      ReCaptcha__AllowedHostnames: ${RECAPTCHA_ALLOWED_HOSTNAMES:-}
       PayOS__ClientId: ${PAYOS_CLIENT_ID:-}
       PayOS__ApiKey: ${PAYOS_API_KEY:-}
       PayOS__ChecksumKey: ${PAYOS_CHECKSUM_KEY:-}

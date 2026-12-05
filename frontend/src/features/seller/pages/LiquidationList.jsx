@@ -1,3 +1,4 @@
+import { listSyncInterval } from '@/components/liquidation/liquidationSync';
 import { useState } from 'react';
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
@@ -8,6 +9,7 @@ import { LIQUIDATION_PHASE_LABEL } from '../liquidationLabels';
 import { MapPin, Coins, TrendingUp, Users, Timer } from 'lucide-react';
 import { Badge, PHASE_TONE } from '@/components/liquidation/LiquidationUI';
 import { PageHeader, buttonClass } from '@/components/ui/kit';
+import LiquidationSyncStatus from '@/components/liquidation/LiquidationSyncStatus';
 
 export default function LiquidationList() {
   return (
@@ -24,16 +26,18 @@ export default function LiquidationList() {
 // Danh sách phiên nhiều hạng mục của người bán.
 function V2Campaigns() {
   const [page, setPage] = useState(1);
-  const { data, isLoading, isError, refetch } = useQuery({
+  const query = useQuery({
     queryKey: ['seller-liquidations-v2', 'list', page],
-    queryFn: () => sellerApi.getLiquidationsV2({ page, pageSize: 6 }),
-    placeholderData: keepPreviousData, refetchInterval: 30000,
+    queryFn: ({ signal }) => sellerApi.getLiquidationsV2({ page, pageSize: 6 }, signal),
+    placeholderData: keepPreviousData, refetchInterval: q => listSyncInterval(q), refetchIntervalInBackground: false, refetchOnMount: 'always', refetchOnWindowFocus: 'always', refetchOnReconnect: 'always',
   });
+  const { data, isLoading, isError, refetch } = query;
   const items = data?.items ?? [];
   const totalPages = Math.max(1, Math.ceil((data?.totalCount ?? 0) / 6));
   return (
     <section className="space-y-3">
       <h2 className="text-sm font-bold text-d-on-surface">Phiên nhiều hạng mục</h2>
+      <LiquidationSyncStatus query={query} />
       {isLoading ? <p role="status" className="text-sm text-d-on-surface-variant">Đang tải…</p>
         : isError ? <p role="alert" className="text-sm text-d-error">Không tải được phiên. <button className="underline" onClick={() => refetch()}>Thử lại</button></p>
         : !items.length ? <p className="rounded-2xl border border-d-border-subtle bg-white p-6 text-center text-sm text-d-on-surface-variant">Chưa có phiên nhiều hạng mục. Bấm “Đăng phiên mới” để bắt đầu.</p>

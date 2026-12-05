@@ -595,7 +595,7 @@ public sealed partial class LiquidationV2Service(ILiquidationV2Repository reposi
     }
 
     /// <summary>Giai đoạn kinh tế suy từ các mốc xác nhận rõ ràng, không nén thành một chữ COMPLETED khó hiểu.</summary>
-    private static string Stage(LiquidationAgreement a) =>
+    internal static string Stage(LiquidationAgreement a) =>
         a.Resolution == "CANCELLED" ? "CANCELLED" :
         a.AbandonReportedAt != null && a.Resolution == null ? "DISPUTED" :
         a.PricingBasis == ConfirmedQuantityPricing && a.HandoverStatus != "CONFIRMED"

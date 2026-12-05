@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useMutation } from '@tanstack/react-query';
 import { GoogleLogin } from '@react-oauth/google';
@@ -9,6 +9,7 @@ import api from '@/lib/axios';
 import { Eye, EyeOff, ArrowRight } from 'lucide-react';
 import { BrandMark } from '@/components/brand/BrandLogo';
 import ForgotPasswordModal from '../components/ForgotPasswordModal';
+import RecaptchaBox, { isRecaptchaConfigured } from '../components/RecaptchaBox';
 // ── Role → path mapping ──────────────────────────────────
 const ROLE_HOME = {
     SELLER: '/seller',
@@ -36,6 +37,8 @@ export default function LoginPage() {
     const [showPass, setShowPass] = useState(false);
     const [showForgotPassword, setShowForgotPassword] = useState(false);
     const [form, setForm] = useState({ email: '', password: '' });
+    const [captchaToken, setCaptchaToken] = useState(null);
+    const recaptchaRef = useRef(null);
     // ── Helpers ──────────────────────────────────────────
     const handleSuccess = (data) => {
         login(data.token, {
@@ -54,13 +57,17 @@ export default function LoginPage() {
     // ── Email/Password login ──────────────────────────────
     const loginMutation = useMutation({
         mutationFn: async () => {
-            const res = await api.post('/auth/login', form);
+            const res = await api.post('/auth/login', {
+                ...form,
+                captchaToken: captchaToken || undefined,
+            });
             return res.data.data;
         },
         onSuccess: handleSuccess,
         onError: (err) => {
             const msg = err?.response?.data?.message || 'Email hoặc mật khẩu không đúng';
             toast.error(msg);
+            recaptchaRef.current?.reset();
         },
     });
     const fillAccount = (email, pass) => {
@@ -149,7 +156,17 @@ export default function LoginPage() {
           </div>
 
           {/* Email form */}
-          <form onSubmit={(e) => { e.preventDefault(); loginMutation.mutate(); }} className="space-y-4">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (isRecaptchaConfigured && !captchaToken) {
+                toast.error('Vui lòng tích chọn xác thực CAPTCHA trước khi đăng nhập.');
+                return;
+              }
+              loginMutation.mutate();
+            }}
+            className="space-y-4"
+          >
             <Input label="Email" type="email" placeholder="email@example.com" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required className="!bg-white !border-[#e5e7eb] !text-[#1f2937] focus:!border-[#446900] focus:!ring-[#446900]/20 rounded-xl"/>
 
             <div className="relative">
@@ -169,7 +186,9 @@ export default function LoginPage() {
               </button>
             </div>
 
-            <button type="submit" disabled={loginMutation.isPending} className="w-full bg-[#a3e635] hover:bg-[#bef264] text-[#0b1c30] font-bold py-3.5 rounded-2xl transition-all duration-200 flex items-center justify-center gap-2 shadow-lg shadow-[#a3e635]/30 hover:shadow-[#a3e635]/50 disabled:opacity-60 disabled:cursor-not-allowed text-base">
+            <RecaptchaBox ref={recaptchaRef} onChange={setCaptchaToken} />
+
+            <button type="submit" disabled={loginMutation.isPending || (isRecaptchaConfigured && !captchaToken)} className="w-full bg-[#a3e635] hover:bg-[#bef264] text-[#0b1c30] font-bold py-3.5 rounded-2xl transition-all duration-200 flex items-center justify-center gap-2 shadow-lg shadow-[#a3e635]/30 hover:shadow-[#a3e635]/50 disabled:opacity-60 disabled:cursor-not-allowed text-base">
               {loginMutation.isPending ? (<span className="w-5 h-5 border-2 border-current border-t-transparent rounded-full animate-spin"/>) : (<>Đăng nhập <ArrowRight size={18}/></>)}
             </button>
           </form>

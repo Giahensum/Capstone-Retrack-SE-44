@@ -2,6 +2,7 @@ using System.Text;
 using System.Security.Claims;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Retrack.API.Services.Realtime;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
@@ -25,8 +26,11 @@ if (builder.Environment.IsDevelopment())
 }
 
 // ===== DATABASE =====
-builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")));
+// Realtime (SignalR): interceptor phát tín hiệu "dữ liệu đã đổi" (đấu giá, thu gom, lô hàng, hợp đồng) sau khi commit.
+builder.Services.AddRealtime();
+builder.Services.AddDbContext<AppDbContext>((sp, options) =>
+    options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection"))
+        .AddInterceptors(sp.GetRequiredService<RealtimeChangeInterceptor>()));
 
 builder.Services.AddScoped<Retrack.API.Repositories.Interfaces.IDepotSubscriptionRepository, DepotSubscriptionRepository>();
 builder.Services.AddScoped<Retrack.API.Services.Interfaces.IDepotSubscriptionService, Retrack.API.Services.Depot.DepotSubscriptionService>();
@@ -89,12 +93,24 @@ builder.Services.AddHttpClient(Retrack.API.Services.Shared.CloudinaryVerificatio
 builder.Services.AddSingleton<Retrack.API.Services.Interfaces.IVerificationDocumentStorage, Retrack.API.Services.Shared.CloudinaryVerificationStorage>();
 
 // ===== CORS =====
+var configuredFrontendOrigins = (builder.Configuration["Frontend:Url"] ?? "http://localhost:5173")
+    .Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+    .Select(o => o.TrimEnd('/'));
+var allowedCorsOrigins = configuredFrontendOrigins
+    .Concat(new[]
+    {
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "https://retrack.ksource.online",
+        "https://www.retrack.ksource.online",
+    })
+    .Distinct(StringComparer.OrdinalIgnoreCase)
+    .ToArray();
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowFrontend", policy =>
-        policy.WithOrigins(
-                builder.Configuration["Frontend:Url"] ?? "http://localhost:5173",
-                "http://127.0.0.1:5173")
+        policy.WithOrigins(allowedCorsOrigins)
             .AllowAnyHeader()
             .AllowAnyMethod()
             .AllowCredentials());
@@ -140,6 +156,12 @@ Retrack.API.Services.Staff.StaffWorkflowRegistration.AddStaffWorkflows(builder.S
 
 // Services - Admin
 builder.Services.AddScoped<Retrack.API.Services.Interfaces.IEmailService, Retrack.API.Services.Shared.EmailService>();
+builder.Services.Configure<Retrack.API.Services.Shared.RecaptchaOptions>(builder.Configuration.GetSection("ReCaptcha"));
+builder.Services.AddHttpClient<Retrack.API.Services.Interfaces.IRecaptchaService, Retrack.API.Services.Shared.RecaptchaService>((sp, c) =>
+{
+    var timeout = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<Retrack.API.Services.Shared.RecaptchaOptions>>().Value.TimeoutSeconds;
+    c.Timeout = TimeSpan.FromSeconds(Math.Clamp(timeout, 3, 30));
+});
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IStaffProfileRepository, StaffProfileRepository>();
 builder.Services.AddScoped<Retrack.API.Services.Staff.IStaffProfileService, Retrack.API.Services.Staff.StaffProfileService>();
@@ -169,6 +191,10 @@ builder.Services.AddScoped<Retrack.API.Repositories.Interfaces.IDepotStaffReposi
 builder.Services.AddScoped<Retrack.API.Services.Interfaces.IStaffService, Retrack.API.Services.Depot.StaffService>();
 builder.Services.AddScoped<Retrack.API.Services.Interfaces.IDepotReportService, Retrack.API.Services.Depot.DepotReportService>();
 builder.Services.AddScoped<IAdminService, AdminService>();
+builder.Services.AddScoped<IAdminOverviewService, AdminOverviewService>();
+builder.Services.AddScoped<IAdminDirectoryService, AdminDirectoryService>();
+builder.Services.AddScoped<Retrack.API.Services.Admin.IAdminOrderOversightService, Retrack.API.Services.Admin.AdminOrderOversightService>();
+builder.Services.AddScoped<IAdminAuditService, AdminAuditService>();
 // PayOS thanh toán phí nền tảng (cấu hình qua PayOS__* trong .env / biến môi trường)
 builder.Services.Configure<Retrack.API.Services.Depot.PayOsOptions>(builder.Configuration.GetSection("PayOS"));
 builder.Services.AddHttpClient<Retrack.API.Services.Depot.IPayOsClient, Retrack.API.Services.Depot.PayOsClient>(c => c.Timeout = TimeSpan.FromSeconds(20));
@@ -318,6 +344,7 @@ app.UseRateLimiter();
 // Health check cho Docker/CD: ShortCircuit để bỏ qua HTTPS redirect, CORS, auth (cổng 8080 chỉ nghe HTTP).
 app.MapGet("/health/live", () => Results.Ok(new { status = "ok" })).ShortCircuit();
 app.MapControllers();
+app.MapRealtime();
 
 // ===== DB-FIRST: app KHÔNG tự migrate; schema/seed nằm ở db/bootstrap/retrack-system.sql =====
 // Tạo/cập nhật schema bằng script SQL đã review trước khi khởi động ứng dụng.
