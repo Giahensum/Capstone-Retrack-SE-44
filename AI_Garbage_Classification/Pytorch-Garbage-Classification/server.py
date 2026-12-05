@@ -358,15 +358,18 @@ def _apply_visual_heuristics(logits_np, crop_img, ocr_text='', yolo_cls=''):
         ]
         carton_kws = ['shopee', 'lazada', 'tiki', 'giaohang', 'ghn', 'viettelpost', 'j&t', 'carton', 'box']
         battery_kws = ['panasonic', 'pin', 'alkaline', 'battery', 'dry cell', 'accumulator', 'mah', '1.5v', '12v', 'lion', 'li-ion']
-        plastic_kws = ['aquafina', 'lavie', 'dasani', 'pet', 'hdpe', 'dầu ăn', 'cooking oil', 'cái lân', 'neptune', 'simply']
+        plastic_brand_kws = ['aquafina', 'lavie', 'la vie', 'dasani', 'vĩnh hảo', 'vinh hao', 'revive', 'dầu ăn', 'cooking oil', 'cái lân', 'neptune', 'simply']
+        plastic_kws = plastic_brand_kws + ['pet', 'hdpe']
 
-        # Đồ kim loại & vỏ lon (loại trừ các từ lừa như hợp đồng, cộng đồng, đồng hồ)
+        has_plastic_brand = any(kw in ocr_lower for kw in plastic_brand_kws)
+
+        # Đồ kim loại & vỏ lon (loại trừ các từ lừa như hợp đồng, cộng đồng, đồng hồ, hoặc chai nước nhựa như Aquafina 500ml)
         clean_ocr_metal = re.sub(
             r'\b(hợp đồng|hop dong|cộng đồng|cong dong|đồng hồ|dong ho|đồng nai|dong nai|đồng tháp|dong thap)\b',
             '', ocr_lower
         )
-        has_metal = any(p in clean_ocr_metal for p in metal_phrases)
-        if not has_metal:
+        has_metal = (not has_plastic_brand) and any(p in clean_ocr_metal for p in metal_phrases)
+        if not has_metal and not has_plastic_brand:
             words = re.findall(r'\b(nhôm|nhom|thiếc|thiec|inox|sắt vụn|sat vun|đồng đỏ|dong do|đồng vàng|dong vang|vỏ lon|vo lon|lon)\b', clean_ocr_metal)
             has_metal = len(words) > 0
 
@@ -387,11 +390,15 @@ def _apply_visual_heuristics(logits_np, crop_img, ocr_text='', yolo_cls=''):
                 boost[CLASS_IDX['battery']] += 2.5
                 break
 
-        # Đồ nhựa
-        for kw in plastic_kws:
-            if kw in ocr_lower:
-                boost[CLASS_IDX['plastic']] += 1.5
-                break
+        # Đồ nhựa: nếu đọc trúng thương hiệu chai/can nhựa chắc chắn thì cộng mạnh và trừ điểm thủy tinh trong suốt
+        if has_plastic_brand:
+            boost[CLASS_IDX['plastic']] += 4.2
+            boost[CLASS_IDX['white-glass']] -= 2.5
+            boost[CLASS_IDX['green-glass']] -= 2.0
+            boost[CLASS_IDX['brown-glass']] -= 2.0
+        elif any(kw in ocr_lower for kw in plastic_kws):
+            boost[CLASS_IDX['plastic']] += 2.0
+            boost[CLASS_IDX['white-glass']] -= 1.0
 
         # Giấy báo, sách vở (Bộ lọc làm sạch nghiêm ngặt: loại trừ 'tập đoàn', 'thông báo', 'cảnh báo', 'bảo quản')
         clean_ocr_paper = re.sub(
