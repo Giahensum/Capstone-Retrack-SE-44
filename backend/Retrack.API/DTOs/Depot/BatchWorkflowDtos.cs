@@ -6,6 +6,7 @@ public sealed class SettlementDecisionDto
 {
     [Range(1, int.MaxValue)] public int Revision { get; set; }
     public bool Accept { get; set; }
+    public BatchPaymentAccountInput? PaymentAccount { get; set; }
     [Range(0, double.MaxValue)] public decimal Amount { get; set; }
     [StringLength(2000)] public string? Reason { get; set; }
 }

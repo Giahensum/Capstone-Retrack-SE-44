@@ -1634,6 +1634,9 @@ INSERT INTO system_configs (config_key, config_value, description) VALUES
 ON CONFLICT (config_key) DO NOTHING;
 -- RETRACK_SUBSCRIPTION_AUTO_REFUND_V1_END
 
+-- Tài khoản nhận tiền hàng được chốt riêng theo lô, không thay hồ sơ hoàn tiền gói.
+ALTER TABLE inventory_batches ADD COLUMN IF NOT EXISTS payment_account_json JSONB;
+
 -- RETRACK_SCHEMA_END
 
 -- RETRACK_SEED_BEGIN

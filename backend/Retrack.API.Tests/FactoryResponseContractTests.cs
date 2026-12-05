@@ -55,7 +55,7 @@ public class FactoryResponseContractTests
         Assert.Equal("LO-2610-007", response.BatchCode);
         var json = JsonSerializer.SerializeToElement(response, JsonOptions);
         AssertFields(json, "id", "batchId", "batchCode", "materialType", "estimatedWeightKg", "actualWeightKg",
-            "depotId", "depotName", "depotAddress", "depotPhone", "agreedPrice", "totalAmount", "status",
+            "depotId", "depotName", "depotAddress", "depotPhone", "depotBank", "paymentAccountRevision", "paymentAccountNote", "agreedPrice", "totalAmount", "status",
             "vatTreatment", "vatPercentage", "vatAmount", "invoiceTotalAmount",
             "priceIncludesVat", "invoiceDate", "sellerTaxCode", "vatLegalBasis",
             "receivedAt", "decidedAt", "rejectionReason", "settledAt", "netPayableAmount",
@@ -87,6 +87,28 @@ public class FactoryResponseContractTests
         json = JsonSerializer.SerializeToElement(FactoryOrderMapper.Map(batch), JsonOptions);
         Assert.Equal(JsonValueKind.Null, json.GetProperty("weightVerification").ValueKind);
         Assert.Equal(JsonValueKind.Null, json.GetProperty("weightTicket").ValueKind);
+    }
+
+    [Theory]
+    [InlineData("VERIFIED", "VERIFIED", true, false)]
+    [InlineData("SETTLEMENT_ACCEPTED", "PENDING_VERIFICATION", true, false)]
+    [InlineData("SETTLEMENT_ACCEPTED", "VERIFIED", false, false)]
+    [InlineData("SETTLEMENT_ACCEPTED", "VERIFIED", true, true)]
+    public void OrderRevealsVerifiedDepotBankOnlyAfterPriceAcceptance(string batchStatus, string bankStatus, bool ownerActive, bool visible)
+    {
+        var batch = new InventoryBatch
+        {
+            Status = batchStatus,
+            Depot = new Depot { Owner = new User
+            {
+                IsActive = ownerActive, BankStatus = bankStatus, BankName = "Ngân hàng A",
+                BankAccountNumber = "123456789", BankAccountName = "CHU KHO"
+            } }
+        };
+
+        var account = FactoryOrderMapper.Map(batch).DepotBank;
+        Assert.Equal(visible, account is not null);
+        if (visible) Assert.Equal("123456789", account!.AccountNumber);
     }
 
     [Fact]

@@ -1,5 +1,6 @@
 using Retrack.API.DTOs.Factory;
 using Retrack.API.Models;
+using Retrack.API.Services.Depot;
 
 namespace Retrack.API.Services.Factory;
 
@@ -36,6 +37,8 @@ public static class FactoryOrderMapper
         var transport = batch.TransportJob;
         var status = Status(batch);
         var invoiceStatus = qc?.InvoiceStatus;
+        var paymentVisible = status is "SETTLEMENT_ACCEPTED" or "SETTLEMENT_RECORDED" or "PAYMENT_REPORTED" or "PAID";
+        var account = paymentVisible ? BatchPaymentAccounts.Read(batch.PaymentAccountJson) : null;
         return new OrderResponse
         {
             Id = batch.Id,
@@ -48,6 +51,17 @@ public static class FactoryOrderMapper
             DepotName = batch.Depot.Name,
             DepotAddress = batch.Depot.Address,
             DepotPhone = batch.Depot.Owner?.Phone,
+            DepotBank = account != null
+                ? account.Mode == "DIRECT" ? null : new(account.BankName!, account.AccountNumber!, account.AccountName!, account.Mode)
+                : paymentVisible
+                && batch.Depot.Owner is { IsActive: true, BankStatus: "VERIFIED" } owner
+                && !string.IsNullOrWhiteSpace(owner.BankName)
+                && !string.IsNullOrWhiteSpace(owner.BankAccountNumber)
+                && !string.IsNullOrWhiteSpace(owner.BankAccountName)
+                    ? new(owner.BankName, owner.BankAccountNumber, owner.BankAccountName)
+                    : null,
+            PaymentAccountRevision = account?.Revision,
+            PaymentAccountNote = account?.Note,
             AgreedPrice = qc?.AgreedPricePerKg ?? 0,
             TotalAmount = qc?.GrossAmount,
             VatTreatment = qc?.VatTreatment,

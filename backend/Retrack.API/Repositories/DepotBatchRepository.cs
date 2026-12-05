@@ -84,6 +84,12 @@ public sealed class DepotBatchRepository(AppDbContext db) : IDepotBatchRepositor
     public Task<bool> HasTransportAsync(Guid batchId) => db.TransportJobs.AnyAsync(t => t.BatchId == batchId);
     public Task<PlatformTransaction?> FindTransactionAsync(Guid batchId) => db.PlatformTransactions.SingleOrDefaultAsync(x => x.SourceType == "BATCH_ORDER" && x.SourceId == batchId);
     public Task<Guid?> FactoryOwnerAsync(Guid factoryId) => db.Factories.Where(x => x.Id == factoryId).Select(x => (Guid?)x.OwnerId).SingleOrDefaultAsync();
+    public Task<User?> PaymentOwnerAsync(Guid ownerId, bool forUpdate = false) =>
+        forUpdate && db.Database.IsNpgsql()
+            ? db.Users.FromSqlInterpolated($"SELECT * FROM users WHERE id={ownerId} FOR UPDATE").SingleOrDefaultAsync()
+            : db.Users.AsNoTracking().SingleOrDefaultAsync(x => x.Id == ownerId);
+    public Task<string?> PaymentAccountJsonAsync(Guid depotId, Guid batchId) => db.InventoryBatches.AsNoTracking()
+        .Where(x => x.Id == batchId && x.DepotId == depotId).Select(x => x.PaymentAccountJson).SingleOrDefaultAsync();
     public void AddTransaction(PlatformTransaction transaction) => db.PlatformTransactions.Add(transaction);
     public void AddWorkflowEvent(BatchWorkflowEvent entry) => db.BatchWorkflowEvents.Add(entry);
     public Task<PagedResult<BatchWorkflowEventDto>> WorkflowEventsAsync(Guid batchId, DepotQuery query) => DepotRepositoryPage.ReadAsync(

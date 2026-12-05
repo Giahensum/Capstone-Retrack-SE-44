@@ -20,7 +20,8 @@ function ShippingActions({ batch, data }) {
   const [method, setMethod] = useState(data.method);
   const [quote, setQuote] = useState(null);
   const [operationId, setOperationId] = useState(() => crypto.randomUUID());
-  const [contacts, setContacts] = useState({ senderName: '', senderPhone: '', recipientName: '', recipientPhone: '', note: '' });
+  // Chỉ gợi ý khi mở biểu mẫu; refetch không ghi đè người giao/nhận người dùng đã sửa.
+  const [contacts, setContacts] = useState(() => ({ senderName: '', senderPhone: '', recipientName: '', recipientPhone: '', ...data.contactDefaults, note: '' }));
   const [confirmed, setConfirmed] = useState(false);
   const save = useDepotMutation('put', `shipping/batches/${batch.id}/method`);
   const book = useDepotMutation('post', `shipping/batches/${batch.id}/book`);
@@ -50,6 +51,7 @@ function ShippingActions({ batch, data }) {
     </BatchDetailSection>}
     {data.method === 'EXTERNAL' && !live && ready && <div className="space-y-3 border-t pt-3">
       <h4 className="font-semibold text-d-primary">Thông tin giao nhận và đặt xe</h4>
+      <p className="text-sm">Đã gợi ý từ kho đang chọn và nhà máy nhận lô. Kiểm tra hoặc đổi sang người trực tiếp giao/nhận trước khi gọi xe.</p>
       <p className="text-sm">Lấy báo giá, nhập thông tin giao nhận rồi xác nhận gọi xe. Báo giá đang chọn sẽ được lưu cùng yêu cầu đặt xe; không cần nhập các mục chi phí khác bên dưới.</p>
       <div className="grid sm:grid-cols-2 gap-3">{[['senderName', 'Tên người giao tại kho'], ['senderPhone', 'Điện thoại người giao'], ['recipientName', 'Tên người nhận tại nhà máy'], ['recipientPhone', 'Điện thoại người nhận']].map(([key, label]) => <label key={key} className="block text-sm">{label}<Input className={inputClass} maxLength={key.endsWith('Phone') ? 20 : 100} value={contacts[key]} onChange={e => { setContacts({ ...contacts, [key]: e.target.value }); setOperationId(crypto.randomUUID()); }} /></label>)}</div>
       <label className="block text-sm">Ghi chú bốc xếp / số kiện / kích thước<Textarea className={inputClass} maxLength={500} value={contacts.note} onChange={e => { setContacts({ ...contacts, note: e.target.value }); setOperationId(crypto.randomUUID()); }} /></label>
