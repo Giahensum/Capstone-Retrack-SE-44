@@ -16,6 +16,7 @@ namespace Retrack.API.Services
     public interface IAuthService
     {
         Task<AuthResponseDto?> LoginAsync(LoginDto dto);
+        Task<bool> IsMobileStaffAccountAsync(string? email) => Task.FromResult(false);
         Task<AuthResponseDto> RegisterAsync(RegisterDto dto);
         Task<AuthResponseDto> GoogleLoginAsync(string googleIdToken);
         Task ForgotPasswordAsync(string email);
@@ -65,6 +66,14 @@ namespace Retrack.API.Services
                 throw new UnauthorizedAccessException("Tài khoản đã bị vô hiệu hóa.");
 
             return BuildResponse(user);
+        }
+
+        public async Task<bool> IsMobileStaffAccountAsync(string? email)
+        {
+            var normalizedEmail = email?.Trim().ToLowerInvariant();
+            if (string.IsNullOrWhiteSpace(normalizedEmail)) return false;
+            var user = await _userRepo.GetByEmailAsync(normalizedEmail);
+            return user?.Role is "DEPOT_EMPLOYEE" or "DRIVER";
         }
 
         // ── Register ────────────────────────────────────────────────────
