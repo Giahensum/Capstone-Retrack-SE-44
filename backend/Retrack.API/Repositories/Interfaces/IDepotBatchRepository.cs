@@ -21,6 +21,8 @@ public interface IDepotBatchRepository
     Task<bool> HasTransportAsync(Guid batchId);
     Task<PlatformTransaction?> FindTransactionAsync(Guid batchId);
     Task<Guid?> FactoryOwnerAsync(Guid factoryId);
+    Task<User?> PaymentOwnerAsync(Guid ownerId, bool forUpdate = false);
+    Task<string?> PaymentAccountJsonAsync(Guid depotId, Guid batchId);
     void AddTransaction(PlatformTransaction transaction);
     void AddWorkflowEvent(BatchWorkflowEvent entry);
     Task<PagedResult<BatchWorkflowEventDto>> WorkflowEventsAsync(Guid batchId, DepotQuery query);

@@ -5,7 +5,7 @@ import { downloadFactoryAttachment, uploadFactoryFeeProof } from '../data/factor
 import { useFactoryWorkflowHistory } from '../data/useFactoryData';
 import { labels } from '../data/factoryState';
 const time = value => new Date(value).toLocaleString('vi-VN', { timeZone:'Asia/Ho_Chi_Minh' });
-const actions = { QC_ACCEPTED:'KCS đạt', QC_REJECTED:'KCS không đạt', QC_RESOLUTION:'Liên hệ vựa để thỏa thuận', PRICE_PROPOSED:'Nhà máy đề xuất giá', PRICE_ACCEPTED:'Kho đồng ý giá', PRICE_DISPUTED:'Kho yêu cầu điều chỉnh giá', PAYMENT_REPORTED:'Nhà máy báo chuyển khoản', PAYMENT_CONFIRMED:'Kho nhận đủ tiền', RETURN_HANDED_OVER:'Nhà máy bàn giao trả', RETURN_RECEIVED:'Kho nhận đủ lô trả' };
+const actions = { PAYMENT_ACCOUNT_CHANGED: 'Kho đổi thông tin nhận tiền', QC_ACCEPTED:'KCS đạt', QC_REJECTED:'KCS không đạt', QC_RESOLUTION:'Liên hệ vựa để thỏa thuận', PRICE_PROPOSED:'Nhà máy đề xuất giá', PRICE_ACCEPTED:'Kho đồng ý giá', PRICE_DISPUTED:'Kho yêu cầu điều chỉnh giá', PAYMENT_REPORTED:'Nhà máy báo chuyển khoản', PAYMENT_CONFIRMED:'Kho nhận đủ tiền', RETURN_HANDED_OVER:'Nhà máy bàn giao trả', RETURN_RECEIVED:'Kho nhận đủ lô trả' };
 export function FactoryWorkflowHistory({ order }) {
   const [page,setPage]=useState(1);
   const query=useFactoryWorkflowHistory(order.id,page);

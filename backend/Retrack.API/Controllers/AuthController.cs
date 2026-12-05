@@ -40,7 +40,14 @@ namespace Retrack.API.Controllers
             {
                 if (_recaptchaService != null)
                 {
-                    await _recaptchaService.EnsureValidAsync(dto.CaptchaToken, GetRemoteIp(), cancellationToken);
+                    // Ứng dụng di động dành cho DEPOT_EMPLOYEE và DRIVER không dùng reCAPTCHA của web.
+                    var skipCaptchaForMobileStaff =
+                        string.IsNullOrWhiteSpace(dto.CaptchaToken) &&
+                        await _authService.IsMobileStaffAccountAsync(dto.Email);
+                    if (!skipCaptchaForMobileStaff)
+                    {
+                        await _recaptchaService.EnsureValidAsync(dto.CaptchaToken, GetRemoteIp(), cancellationToken);
+                    }
                 }
 
                 var result = await _authService.LoginAsync(dto);

@@ -45,7 +45,7 @@ public sealed class BatchSettlementWorkflowTests : IAsyncLifetime
     private static BatchSettlementService Decisions(AppDbContext db) => new(new DepotBatchRepository(db), new DepotUnitOfWork(db),
         new DepotService(new DepotOwnerRepository(db), new DepotPaymentReadRepository(db)));
     private static SettlementRequest Price(decimal value = 1000) => new() { AgreedPricePerKg = value, VatLegalBasis = "Dữ liệu kiểm thử không áp dụng VAT" };
-    private static BatchPaymentProofRequest Proof(Guid owner) => new() { PaymentReference = "CK-FIXTURE", PaymentProofUrl = $"/api/factory/attachments/{owner:N}/{Guid.Empty:N}" };
+    private static BatchPaymentProofRequest Proof(Guid owner) => new() { PaymentAccountRevision = 1, PaymentReference = "CK-FIXTURE", PaymentProofUrl = $"/api/factory/attachments/{owner:N}/{Guid.Empty:N}" };
     private async Task<(Guid Owner, Guid FactoryOwner, Guid Depot, Guid Batch)> Seed()
     {
         await using var db = Open();
@@ -83,7 +83,8 @@ public sealed class BatchSettlementWorkflowTests : IAsyncLifetime
             var factory = new FactoryOrderService(db);
             await factory.SettleAsync(f.FactoryOwner, f.Batch, Price(), default);
             Assert.Equal("Conflict", (await factory.ReportPaymentAsync(f.FactoryOwner, f.Batch, Proof(f.FactoryOwner), default)).Outcome.ToString());
-            await Decisions(db).DecideAsync(f.Owner, f.Depot, f.Batch, new() { Revision = 1, Accept = true, Amount = 10000 });
+            await Decisions(db).DecideAsync(f.Owner, f.Depot, f.Batch, new() { Revision = 1, Accept = true, Amount = 10000,
+                PaymentAccount = new() { Mode = "MANUAL", BankName = "Ngân hàng fixture", AccountNumber = "123456789", AccountName = "CHU KHO" } });
             Assert.Empty(await db.PlatformTransactions.ToListAsync());
             Assert.Equal("Success", (await factory.ReportPaymentAsync(f.FactoryOwner, f.Batch, Proof(f.FactoryOwner), default)).Outcome.ToString());
             Assert.Equal("Success", (await factory.ReportPaymentAsync(f.FactoryOwner, f.Batch, Proof(f.FactoryOwner), default)).Outcome.ToString());
@@ -134,7 +135,8 @@ public sealed class BatchSettlementWorkflowTests : IAsyncLifetime
         var f = await Seed(); await using var db = Open(); var factory = new FactoryOrderService(db);
         await factory.SettleAsync(f.FactoryOwner, f.Batch, Price(), default);
         await Decisions(db).DecideAsync(f.Owner, f.Depot, f.Batch, new() { Revision = 1, Amount = 10000, Accept = true });
-        var payment = new BatchPaymentProofRequest { PaymentMethod = "CASH", PaymentReference = "BIEN-NHAN-001" };
+        var payment = new BatchPaymentProofRequest { PaymentAccountRevision = (await factory.GetAsync(f.FactoryOwner, f.Batch, default)).Data!.PaymentAccountRevision,
+            PaymentMethod = "CASH", PaymentReference = "BIEN-NHAN-001" };
         Assert.Equal("Success", (await factory.ReportPaymentAsync(f.FactoryOwner, f.Batch, payment, default)).Outcome.ToString());
         Assert.Equal("Success", (await factory.ReportPaymentAsync(f.FactoryOwner, f.Batch, payment, default)).Outcome.ToString());
         Assert.Equal("Conflict", (await factory.ReportPaymentAsync(f.FactoryOwner, f.Batch, new() { PaymentMethod = "CASH", PaymentReference = "KHAC" }, default)).Outcome.ToString());

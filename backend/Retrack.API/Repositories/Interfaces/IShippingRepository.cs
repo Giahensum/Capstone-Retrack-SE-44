@@ -11,6 +11,7 @@ public interface IShippingRepository
     Task<InventoryBatch> FindBatchAsync(Guid batchId, CancellationToken ct);
     Task<Depot> FindDepotAsync(Guid depotId, CancellationToken ct);
     Task<Factory?> FindActiveFactoryAsync(Guid factoryId, CancellationToken ct);
+    Task<ShippingContactDefaultsDto> ContactDefaultsAsync(Guid depotId, Guid? factoryId, CancellationToken ct);
     Task<ShippingQuote?> FindQuoteAsync(Guid ownerId, Guid depotId, Guid id, CancellationToken ct);
     Task<ShippingQuote?> ReadQuoteAsync(Guid id, CancellationToken ct);
     Task<ExternalShipment?> ReadLatestAsync(Guid batchId, CancellationToken ct);

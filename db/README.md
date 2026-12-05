@@ -2,6 +2,18 @@
 
 **File duy nhất: [`bootstrap/retrack-system.sql`](bootstrap/retrack-system.sql).** Gồm schema toàn hệ thống và seed chung cho Admin, Seller, Depot Owner, Employee, Driver, Factory. Không cần chạy thêm SQL theo role.
 
+## Tài khoản nhận tiền theo lô — 05/12/2026
+
+Backend mới cần cột nullable `inventory_batches.payment_account_json`. Đã gộp vào file SQL duy nhất ở trên, trước marker `RETRACK_SCHEMA_END`.
+
+Nếu DB đã có đủ các cập nhật trước đó: sao lưu, mở Query Tool của đúng DB và chạy riêng đoạn sau trước khi khởi động/deploy backend mới. Không chạy lại seed:
+
+```sql
+ALTER TABLE inventory_batches ADD COLUMN IF NOT EXISTS payment_account_json JSONB;
+```
+
+Cột này lưu bản chụp tài khoản nhận tiền hàng của từng lô và phiên bản đối chiếu. Không sửa ngân hàng trong `users`, không tự duyệt tài khoản hoàn tiền gói, không backfill thông tin nhận tiền cho lô lịch sử. Máy mới vẫn chỉ chạy một file bootstrap.
+
 ## Nhu cầu Factory theo vị trí — 01/12/2026
 
 - Bản này thêm `factories.province_code` (nullable) và index `ix_factories_province_code`. **Nâng schema trước khi chạy backend mới**, kể cả khi chỉ dùng role khác vì các truy vấn Factory đọc trường này.
