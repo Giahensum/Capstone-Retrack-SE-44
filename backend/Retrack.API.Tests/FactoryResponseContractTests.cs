@@ -55,7 +55,7 @@ public class FactoryResponseContractTests
         Assert.Equal("LO-2610-007", response.BatchCode);
         var json = JsonSerializer.SerializeToElement(response, JsonOptions);
         AssertFields(json, "id", "batchId", "batchCode", "materialType", "estimatedWeightKg", "actualWeightKg",
-            "depotId", "depotName", "depotAddress", "depotPhone", "depotBank", "agreedPrice", "totalAmount", "status",
+            "depotId", "depotName", "depotAddress", "depotPhone", "depotBank", "paymentAccountRevision", "paymentAccountNote", "agreedPrice", "totalAmount", "status",
             "vatTreatment", "vatPercentage", "vatAmount", "invoiceTotalAmount",
             "priceIncludesVat", "invoiceDate", "sellerTaxCode", "vatLegalBasis",
             "receivedAt", "decidedAt", "rejectionReason", "settledAt", "netPayableAmount",

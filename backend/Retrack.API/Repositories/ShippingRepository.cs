@@ -24,6 +24,14 @@ public sealed class ShippingRepository(AppDbContext db) : IShippingRepository
     public Task<Depot> FindDepotAsync(Guid id,CancellationToken ct) => db.Depots.SingleAsync(d=>d.Id==id,ct);
     public Task<Factory?> FindActiveFactoryAsync(Guid id,CancellationToken ct) => db.Factories.SingleOrDefaultAsync(f=>f.Id==id && f.Owner!=null && f.Owner.IsActive && f.Owner.Role=="FACTORY",ct);
     public Task<ShippingQuote?> FindQuoteAsync(Guid owner,Guid depot,Guid id,CancellationToken ct) => db.ShippingQuotes.SingleOrDefaultAsync(q=>q.Id==id && q.OwnerId==owner && q.DepotId==depot,ct);
+    public async Task<ShippingContactDefaultsDto> ContactDefaultsAsync(Guid depotId, Guid? factoryId, CancellationToken ct)
+    {
+        var sender = await db.Depots.AsNoTracking().Where(d => d.Id == depotId)
+            .Select(d => new { Name = d.Owner.FullName, Phone = d.ContactPhone ?? d.Owner.Phone }).SingleAsync(ct);
+        var receiver = await db.Factories.AsNoTracking().Where(f => f.Id == factoryId && f.Owner != null && f.Owner.IsActive)
+            .Select(f => new { Name = f.Owner!.FullName, Phone = f.ContactPhone ?? f.Owner!.Phone }).SingleOrDefaultAsync(ct);
+        return new(sender.Name, sender.Phone, receiver?.Name ?? "", receiver?.Phone ?? "");
+    }
     public Task<ShippingQuote?> ReadQuoteAsync(Guid id,CancellationToken ct) => db.ShippingQuotes.AsNoTracking().SingleOrDefaultAsync(q=>q.Id==id,ct);
     public Task<ExternalShipment?> ReadLatestAsync(Guid batch,CancellationToken ct) => db.ExternalShipments.AsNoTracking().Where(s=>s.BatchId==batch).OrderByDescending(s=>s.CreatedAt).ThenByDescending(s=>s.Id).FirstOrDefaultAsync(ct);
     public Task<ExternalShipment?> ReadRecoveryAsync(Guid batch,CancellationToken ct) => db.ExternalShipments.AsNoTracking().Where(s=>s.BatchId==batch).OrderByDescending(s=>s.CreatedAt).FirstOrDefaultAsync(ct);

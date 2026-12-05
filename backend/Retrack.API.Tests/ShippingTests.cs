@@ -123,7 +123,8 @@ public sealed class ShippingTests : IAsyncLifetime
 
     [Fact] public async Task Shipping_detail_keeps_public_shape_and_excludes_entity_graph() {
         var value=System.Text.Json.JsonSerializer.SerializeToElement(await Service().GetAsync(owner.Id,depot.Id,batch.Id,default));
-        Assert.Equal(new[]{"enabled","events","method","quote","receivedAt","shipment"},value.EnumerateObject().Select(x=>x.Name).Order().ToArray());
+        Assert.Equal(new[]{"contactDefaults","enabled","events","method","quote","receivedAt","shipment"},value.EnumerateObject().Select(x=>x.Name).Order().ToArray());
+        Assert.DoesNotContain("owner", value.GetProperty("contactDefaults").EnumerateObject().Select(x => x.Name));
         Assert.Equal("EXTERNAL",value.GetProperty("method").GetString());
         Assert.Equal(System.Text.Json.JsonValueKind.Null,value.GetProperty("shipment").ValueKind);
         Assert.Empty(value.GetProperty("events").EnumerateArray());

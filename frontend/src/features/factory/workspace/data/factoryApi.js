@@ -191,6 +191,8 @@ export function mapOrder(order) {
     depotPhone: order.depotPhone,
     depotAddress: order.depotAddress,
     depotBank: order.depotBank || null,
+    paymentAccountRevision: order.paymentAccountRevision,
+    paymentAccountNote: order.paymentAccountNote,
   };
 }
 
@@ -309,6 +311,7 @@ export async function performFactoryAction(type, payload) {
         paymentReference: payload.reference,
         paymentProofUrl: payload.paymentProofUrl,
         paymentMethod: payload.paymentMethod || 'BANK_TRANSFER',
+        paymentAccountRevision: payload.paymentAccountRevision,
       } });
     case "INVOICE":
       {

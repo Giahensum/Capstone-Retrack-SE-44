@@ -13,6 +13,8 @@ public sealed record OrderResponse
     public required string DepotAddress { get; init; }
     public required string? DepotPhone { get; init; }
     public OrderDepotBankResponse? DepotBank { get; init; }
+    public int? PaymentAccountRevision { get; init; }
+    public string? PaymentAccountNote { get; init; }
     public required decimal AgreedPrice { get; init; }
     public required decimal? TotalAmount { get; init; }
     public required string? VatTreatment { get; init; }
@@ -46,4 +48,4 @@ public sealed record OrderResponse
     public required OrderInvoiceResponse? Invoice { get; init; }
 }
 
-public sealed record OrderDepotBankResponse(string BankName, string AccountNumber, string AccountName);
+public sealed record OrderDepotBankResponse(string BankName, string AccountNumber, string AccountName, string Source = "VERIFIED_PROFILE");
