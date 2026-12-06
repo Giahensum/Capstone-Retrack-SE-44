@@ -156,7 +156,7 @@ public sealed class EmployeeDispatchPostgresTests
             {
                 await using var db = NewDb();
                 await DispatchService(db).ChangeAvailabilityAsync(first.Id, shift.Id,
-                    new("FULL","Xe đầy cần về kho bàn giao"),default);
+                    new("STOPPED", "Ngừng ca cần chuyển đơn cho nhân viên khác"), default);
             }
             await Task.WhenAll(Pause(), Dispatch());
             Assert.Equal(second.Id,(await setup.PickupRequests.AsNoTracking().SingleAsync()).AcceptedCollectorId);
