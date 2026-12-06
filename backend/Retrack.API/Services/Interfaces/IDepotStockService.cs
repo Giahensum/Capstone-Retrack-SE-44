@@ -5,6 +5,8 @@ namespace Retrack.API.Services.Interfaces;
 
 public interface IDepotStockService
 {
+    Task<BatchPriceEstimateDto> EstimateBatchPriceAsync(Guid ownerId, Guid depotId, Guid batchId, BatchPriceEstimateInput dto);
+    Task<ReuseSalePreviewDto> PreviewReuseSaleAsync(Guid ownerId, Guid depotId, Guid lineId, ReuseSalePreviewInput dto);
     Task<BatchSalePreviewDto> PreviewSaleAsync(Guid ownerId, Guid depotId, BatchSalePreviewInput dto);
     Task<StockCostPreviewDto> PreviewCostsAsync(Guid ownerId, Guid depotId, StockCostPreviewInput dto);
     Task<PagedResult<StockReceiptDto>> ListAsync(Guid userId, Guid depotId, DepotQuery query);

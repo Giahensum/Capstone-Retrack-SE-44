@@ -1,11 +1,12 @@
 import { Form, Input } from '@/components/forms/ValidatedForm';
 import { useState } from 'react';
-import { useDepotMutation, money, number } from '../depotApi';
+import { useDepotMutation, money, unitMoney, amount, number } from '../depotApi';
 import { Dialog, MutationError, buttonClass, inputClass } from './DepotUI';
 import StockReceiptCosts from './StockReceiptCosts';
 import StockCostAdjustments from './StockCostAdjustments';
 import StockReceiptForm from './StockReceiptForm';
 import CostAllocationPanel from './CostAllocationPanel';
+import MoneyRulesHelp from './MoneyRulesHelp';
 import { ReceiptText } from 'lucide-react';
 import BatchDetailSection from './BatchDetailSection';
 import { formatHandoverNote, materialLabel } from '../materialLabels';
@@ -31,16 +32,17 @@ export default function StockReceiptReview({ receipt, onClose }) {
     <div className="space-y-4">
       <p className="rounded-xl bg-d-surface-accent p-3 text-sm">{canReview ? 'Phiếu chưa ghi sổ, chưa được tính vào tồn khả dụng.' : receipt.status === 'POSTED' ? 'Phiếu đã ghi sổ. Không sửa trực tiếp số lượng hay giá vốn đã duyệt.' : `${receipt.status === 'VOIDED' ? 'Đã đảo phiếu' : 'Phiếu bị từ chối'}: ${receipt.reviewNote ?? ''}`}</p>
       {receipt.lines.map(x => <div key={x.id} className="rounded-xl bg-white border border-d-border-subtle p-4"><p className="font-semibold">{x.materialType ? materialLabel(x.materialType) : x.name} · {number(x.quantity)} {x.unit}</p>
-        <p className="text-sm mt-1 text-d-primary">Đơn giá vốn: {x.allocatedCost == null ? 'Chưa xác định' : money(x.allocatedCost / x.quantity) + ' / ' + x.unit}</p>
+        <p className="text-sm mt-1 text-d-primary">Đơn giá vốn: {x.allocatedCost == null ? 'Chưa xác định' : unitMoney(amount(x, 'unitCost')) + ' / ' + x.unit}</p>
         {x.conditionNote && <p className="text-sm mt-1.5 whitespace-pre-line text-d-on-surface-variant leading-relaxed">{formatHandoverNote(x.conditionNote)}</p>}</div>)}
       {isShiftHandover ? (
         <div className="flex items-center justify-between rounded-xl border border-d-border-subtle bg-white px-4 py-3 text-sm">
           <span className="text-d-on-surface-variant">Tổng tiền thu mua đã ghi nhận</span>
-          <strong className="text-base text-d-primary">{money(receipt.purchaseCost)}</strong>
+          <strong className="text-base text-d-primary">{money(amount(receipt, 'purchaseCost'))}</strong>
         </div>
       ) : (
         <BatchDetailSection title="Chi phí và phân bổ giá vốn (nâng cao)">
-        <dl className="grid sm:grid-cols-2 gap-3"><div><dt>Giá mua cả lô đã ghi</dt><dd className="font-semibold">{money(receipt.purchaseCost)}</dd></div><div><dt>Chi phí phiếu gốc đã ghi</dt><dd className="font-semibold">{money(receipt.totalCost)}</dd></div></dl>
+        <MoneyRulesHelp />
+        <dl className="grid sm:grid-cols-2 gap-3"><div><dt>Giá mua cả lô đã ghi</dt><dd className="font-semibold">{money(amount(receipt, 'purchaseCost'))}</dd></div><div><dt>Chi phí phiếu gốc đã ghi</dt><dd className="font-semibold">{money(amount(receipt, 'totalCost'))}</dd></div></dl>
         <CostAllocationPanel bulkAgreementId={receipt.bulkAgreementId} sourceRevision={receipt.sourceRevision} purchaseCost={receipt.purchaseCost} lines={receipt.lines} expenses={receipt.expenses} enabled={receipt.costsConfirmed} snapshot />
         {receipt.expenses.length > 0 && <ul className="text-sm space-y-2">{receipt.expenses.map((x, i) => <li key={i}>{x.description}: {money(x.amount)}</li>)}</ul>}
         </BatchDetailSection>

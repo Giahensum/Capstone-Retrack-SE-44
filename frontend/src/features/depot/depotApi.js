@@ -19,8 +19,7 @@ export function useDepotMutation(method, path, onSuccess) {
     ...(body instanceof FormData ? { headers: { 'Content-Type': 'multipart/form-data' } } : {}) }),
     onSuccess: async () => { await client.invalidateQueries({ queryKey: ['depot'] }); onSuccess?.(); } });
 }
-export const money = (n) => Number(n ?? 0).toLocaleString('vi-VN') + ' đ';
-export const number = (n) => Number(n ?? 0).toLocaleString('vi-VN');
+export { money, unitMoney, number, amount } from './money';
 export const date = (value) => new Date(value).toLocaleDateString('vi-VN');
 export const batchLabels = { DRAFT: 'Nháp', LISTED: 'Đang đăng', MARKETPLACE: 'Đang đăng', PENDING_APPROVAL: 'Chờ nhà máy duyệt',
   TRANSPORT_READY: 'Chờ vận chuyển', ACCEPTED: 'Đã nhận', READY_FOR_PICKUP: 'Chờ lấy hàng', IN_PROGRESS: 'Đang vận chuyển', IN_TRANSIT: 'Đang vận chuyển',

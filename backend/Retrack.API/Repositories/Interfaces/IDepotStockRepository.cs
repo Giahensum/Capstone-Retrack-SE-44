@@ -4,7 +4,10 @@ using Retrack.API.Models;
 
 namespace Retrack.API.Repositories.Interfaces;
 
-public record DepotCostLayer(Guid Id, string SourceType, string Label, decimal Quantity, decimal? UnitCost, DateTime ReceivedAt);
+public record DepotCostLayer(Guid Id, string SourceType, string Label, decimal Quantity, decimal? UnitCost, DateTime ReceivedAt,
+    decimal TotalQuantity = 0, decimal? TotalCost = null, decimal UsedQuantity = 0, decimal UsedCost = 0);
+public record DepotCostTarget(Guid Id, bool IsSale, decimal Quantity, bool IsActive, DateTime CreatedAt);
+public record DepotReuseCostUsage(decimal Quantity, decimal Cost);
 public record DepotBulkCostItem(Guid Id, decimal? Amount);
 public record DepotBulkStockSource(Guid DepotId, decimal Amount, bool Ready);
 public record BatchCostTotals(int SourceCount, decimal Quantity, int MissingOriginal, int MissingEffective,
@@ -45,5 +48,7 @@ public interface IDepotStockRepository
     Task<PagedResult<StockAdjustmentDto>> AdjustmentsAsync(Guid receiptId, DepotQuery query);
     Task<bool> HasLateCostsAsync(Guid batchId);
     Task<List<StockLineCostBalanceDto>> CurrentReceiptCostsAsync(Guid receiptId);
-    Task ForwardCostAsync(Guid lineId, Guid adjustmentId, decimal? unitCost);
+    Task<List<DepotCostTarget>> CostTargetsAsync(Guid lineId);
+    void AddReconciliations(IEnumerable<DepotCostReconciliation> rows);
+    Task<DepotReuseCostUsage> ReuseCostUsageAsync(Guid lineId);
 }

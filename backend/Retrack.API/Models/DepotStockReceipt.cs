@@ -69,6 +69,7 @@ public class DepotReuseSale
     [Column("unit_price", TypeName = "numeric(18,0)")] public decimal UnitPrice { get; set; }
     [Column("selling_cost", TypeName = "numeric(18,0)")] public decimal SellingCost { get; set; }
     [Column("unit_cost", TypeName = "numeric(30,9)")] public decimal? UnitCost { get; set; }
+    [Column("cost_amount", TypeName = "numeric(18,0)")] public decimal? CostAmount { get; set; }
     [Column("note"), MaxLength(1000)] public string Note { get; set; } = "";
     [Column("created_by")] public Guid CreatedBy { get; set; }
     [Column("created_at")] public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
@@ -85,6 +86,7 @@ public class DepotBatchCostSource
     [Column("source_label"), MaxLength(255)] public string SourceLabel { get; set; } = "";
     [Column("quantity", TypeName = "numeric(18,3)")] public decimal Quantity { get; set; }
     [Column("unit_cost", TypeName = "numeric(30,9)")] public decimal? UnitCost { get; set; }
+    [Column("cost_amount", TypeName = "numeric(18,0)")] public decimal? CostAmount { get; set; }
 }
 
 [Table("depot_batch_expenses")]

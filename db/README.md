@@ -2,6 +2,38 @@
 
 **File duy nhất: [`bootstrap/retrack-system.sql`](bootstrap/retrack-system.sql).** Gồm schema toàn hệ thống và seed chung cho Admin, Seller, Depot Owner, Employee, Driver, Factory. Không cần chạy thêm SQL theo role.
 
+## Nội dung seed trên giao diện — 06/12/2026
+
+Tên, mã lô, mô tả, thông báo và tham chiếu nhập kho dùng cách viết thông thường
+(ví dụ `LX-PET-0001`, `Nhập chai PET - Đợt 01`), không gắn chữ “demo”.
+Đây vẫn là dữ liệu tạo sẵn để kiểm thử, không phải bằng chứng giao dịch thực tế.
+Tài khoản đăng nhập, UUID, marker SQL và cờ `retrack.seed_demo` được giữ nguyên.
+
+DB đã có seed: sao lưu, dừng ứng dụng/worker, chọn đúng database trong pgAdmin,
+chạy **riêng** khối `RETRACK_SEED_LABELS_BEGIN` đến `RETRACK_SEED_LABELS_END`.
+Khối này chỉ đổi đúng nhãn cũ tại các UUID seed đã biết; giữ nội dung tự sửa,
+tiền, lượng, trạng thái, thời gian và tham chiếu thanh toán/chứng từ cũ.
+Người chạy cần quyền chủ bảng để tạm ngừng rồi bật lại trigger cập nhật thời gian;
+không tắt trigger kiểm tra nghiệp vụ. Có thể chạy lại khối này.
+Không chạy toàn bộ bootstrap chỉ để đổi chữ trên DB đang sử dụng.
+
+## Giá vốn và làm tròn thống nhất — 06/12/2026
+
+Backend mới cần ba cột nullable `cost_amount` ở `depot_batch_cost_sources`,
+`depot_reuse_sales`, `depot_cost_reconciliations`. Đã gộp schema trong cùng SQL
+ở marker `RETRACK_DEPOT_COST_AMOUNT_V2_BEGIN/END`, trước `RETRACK_SCHEMA_END`.
+
+DB đang dùng: backup, dừng app, chọn chạy riêng khối giữa hai marker này trong
+transaction rồi bật backend mới. Không chạy seed để thêm cột, không reset DB.
+Nếu đang ở main cũ, vẫn cần nâng cột `inventory_batches.payment_account_json`
+ở mục bên dưới trước phát hành bản develop. Chờ TV5 xác nhận DB production;
+CI/CD không tự nâng schema của volume đã có dữ liệu.
+
+Ba cột lưu thành tiền vốn nguyên đồng sau phân bổ cộng dồn. Không backfill
+hoặc sửa snapshot tiền cũ. Lịch sử cũ dùng fallback đơn giá; dữ liệu mới dùng
+thành tiền đã chốt, không nhân ngược đơn giá hiển thị trên frontend.
+Công thức, ví dụ và giới hạn: [Giá vốn Depot](../docs/DEPOT_COSTING_AND_ROUNDING.md).
+
 ## Tài khoản nhận tiền theo lô — 05/12/2026
 
 Backend mới cần cột nullable `inventory_batches.payment_account_json`. Đã gộp vào file SQL duy nhất ở trên, trước marker `RETRACK_SCHEMA_END`.
@@ -20,7 +52,7 @@ Cột này lưu bản chụp tài khoản nhận tiền hàng của từng lô v
 `-- RETRACK_PET_FIFO_DEMO_BEGIN` và `-- RETRACK_PET_FIFO_DEMO_END`.
 Không thêm bảng/cột, không có file seed thứ hai. Máy mới chạy toàn bộ bootstrap như hướng dẫn bên dưới.
 
-Mỗi kho demo có 7 phiếu `[DEMO FIFO PET V1] Đợt 01` … `07`, mốc nhận tăng dần:
+Mỗi kho demo có 7 phiếu `Nhập chai PET - Đợt 01` … `07`, mốc nhận tăng dần:
 
 | Đợt | Lượng (kg) | An Phú (đ/kg) | Hòa Bình (đ/kg) | Thành Đạt (đ/kg) | Minh Phát (đ/kg) |
 |---|---:|---:|---:|---:|---:|
@@ -53,7 +85,7 @@ SELECT d.name, count(*) AS so_dot, sum(l.quantity) AS tong_kg
 FROM depot_stock_receipts r
 JOIN depots d ON d.id=r.depot_id
 JOIN depot_stock_lines l ON l.receipt_id=r.id
-WHERE r.reference LIKE '[DEMO FIFO PET V1]%' AND l.material_type='PET'
+WHERE r.reference LIKE 'Nhập chai PET - Đợt %' AND l.material_type='PET'
 GROUP BY d.id,d.name ORDER BY d.id;
 ```
 
@@ -119,7 +151,7 @@ Mặc định file có `SET LOCAL retrack.seed_demo = 'on';` để nạp:
 | Kho/nhà máy | 8 kho, 4 nhà máy, 23 liên kết nhân sự; thêm Thành Đạt và Minh Phát để test tự lập ca |
 | Thu gom | 40 đơn gồm dữ liệu lịch sử liên role, 12 đơn dispatch tại địa điểm công cộng và 12 đơn bổ sung gọn cho hai kho mới |
 | Điều phối | dispatch01–03 thuộc An Phú, dispatch04–06 thuộc Hòa Bình. dispatch09–12 thuộc Thành Đạt, dispatch13–16 thuộc Minh Phát; hai kho mới không seed ca/vùng, worker tự lập. Đơn hẹn ngày sau chờ đúng ngày |
-| Vận chuyển | 12 chuyến, gồm 3 lô `DRV-DEMO-01/02/03` và 3 lô `DRV-DN-LOCAL-01/02/03`, giữ UUID cũ để mobile tiếp tục test |
+| Vận chuyển | 12 chuyến, gồm 3 lô `VC-PET-01/02/03` và 3 lô `VC-NHS-01/02/03`, giữ UUID cũ để mobile tiếp tục test |
 | Tồn/chi phí | Phiếu sắt+ghế cùng chi phí; thêm 900 kg PET nguồn demo cho hai bộ lô Driver, giá vốn chưa xác định |
 | Liên role | Hợp tác, nhu cầu, lô xuất/cân/KCS, thanh toán/hóa đơn, thông báo, bảng giá và lô thanh lý |
 

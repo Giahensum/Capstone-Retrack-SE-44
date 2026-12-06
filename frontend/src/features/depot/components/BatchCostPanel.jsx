@@ -1,9 +1,11 @@
 import { Form, Input } from '@/components/forms/ValidatedForm';
 import { useState } from 'react';
-import { useDepotQuery, useDepotMutation, money, number } from '../depotApi';
+import { useDepotQuery, useDepotMutation, money, unitMoney, amount, number } from '../depotApi';
 import { QueryState, MutationError, Pager, inputClass, buttonClass } from './DepotUI';
 import BatchDetailSection from './BatchDetailSection';
 import BatchFreightCost from './BatchFreightCost';
+import MoneyPreview from './MoneyPreview';
+import MoneyRulesHelp from './MoneyRulesHelp';
 
 export default function BatchCostPanel({ id, quantity }) {
   const [sourcePage, setSourcePage] = useState(1);
@@ -19,22 +21,21 @@ export default function BatchCostPanel({ id, quantity }) {
   const d = query.data;
   const sourceCount = d?.sourceCount ?? d?.sources.length ?? 0;
   const expenseCount = d?.expenseCount ?? d?.expenses.length ?? 0;
-  const denominator = 1 - Number(fee) / 100 - Number(margin || 0) / 100;
-  const suggestion = d?.hasCompleteCost && !d.needsCostReconciliation && quantity > 0 && denominator > 0 && Number(fee) >= 0 && Number(margin || 0) >= 0
-    ? Math.ceil(((d.adjustedCostOfGoods ?? d.costOfGoods) + d.sellingCosts) / denominator / quantity) : null;
+  const validRates = Number.isFinite(Number(fee)) && Number.isFinite(Number(margin || 0)) && Number(fee) >= 0 && Number(margin || 0) >= 0 && Number(fee) + Number(margin || 0) < 100;
   return <section className="space-y-4">
     <p className="text-sm text-d-on-surface-variant">Dùng để đối chiếu chi phí nội bộ, không bắt buộc để giao hàng hoặc nhận tiền. Không thay đổi giá đã thỏa thuận với nhà máy.</p>
     <QueryState query={query}>{d && <>
       <BatchFreightCost id={id} freight={d.freight} disabled={d.freight?.canConfirm === false} />
-      <dl className="grid sm:grid-cols-2 gap-3"><div><dt className="text-sm">Giá vốn sau đối soát</dt><dd className="font-semibold">{(d.adjustedCostOfGoods ?? d.costOfGoods) == null ? 'Chưa đủ dữ liệu' : money(d.adjustedCostOfGoods ?? d.costOfGoods)}</dd></div><div><dt className="text-sm">Chi phí giao/bán đã ghi</dt><dd className="font-semibold">{money(d.sellingCosts)}</dd></div><div><dt className="text-sm">Tiền hàng trước VAT</dt><dd>{d.revenue == null ? 'Chưa quyết toán' : money(d.revenue)}</dd></div><div><dt className="text-sm">Chênh lệch tiền hàng, chưa VAT</dt><dd className="font-semibold">{d.pretaxDifference == null ? 'Chưa đủ dữ liệu để kết luận' : money(d.pretaxDifference)}</dd></div></dl>
+      <dl className="grid sm:grid-cols-2 gap-3"><div><dt className="text-sm">Giá vốn sau đối soát</dt><dd className="font-semibold">{(d.adjustedCostOfGoods ?? d.costOfGoods) == null ? 'Chưa đủ dữ liệu' : money(amount(d, 'adjustedCostOfGoods') ?? amount(d, 'costOfGoods'))}</dd></div><div><dt className="text-sm">Chi phí giao/bán đã ghi</dt><dd className="font-semibold">{money(amount(d, 'sellingCosts'))}</dd></div><div><dt className="text-sm">Tiền hàng trước VAT</dt><dd>{d.revenue == null ? 'Chưa quyết toán' : money(amount(d, 'revenue'))}</dd></div><div><dt className="text-sm">Chênh lệch tiền hàng, chưa VAT</dt><dd className="font-semibold">{d.pretaxDifference == null ? 'Chưa đủ dữ liệu để kết luận' : money(amount(d, 'pretaxDifference'))}</dd></div></dl>
       {!d.hasCompleteCost && <p role="status" className="rounded-xl bg-d-surface-accent p-3 text-sm">Chưa đủ dữ liệu nguồn giá vốn. Lô vẫn được xử lý giao nhận và thanh toán theo trạng thái hiện tại.</p>}
-      {quantity > 0 && <p className="rounded-xl bg-d-surface-accent p-3 text-sm">Tổng vốn phần xuất và chi phí giao/bán / kg: <strong>{!d.hasCompleteCost || d.needsCostReconciliation ? 'Chưa đủ dữ liệu' : `${money(Number((((d.adjustedCostOfGoods ?? d.costOfGoods) + d.sellingCosts) / quantity).toFixed(2)))} / kg`}</strong>. Không cộng lại cước đã nằm trong chi phí bán.</p>}
+      {quantity > 0 && <p className="rounded-xl bg-d-surface-accent p-3 text-sm">Tổng vốn phần xuất và chi phí giao/bán / kg: <strong>{amount(d, 'totalCostPerKg') == null ? 'Chưa đủ dữ liệu' : `${unitMoney(amount(d, 'totalCostPerKg'))} / kg`}</strong>. Không cộng lại cước đã nằm trong chi phí bán.</p>}
       {d.needsCostReconciliation && <p role="status" className="rounded-xl border border-d-border-subtle p-3 text-d-error">Cần đối soát chi phí hoặc xác nhận cước vận chuyển trước khi kết luận chênh lệch.</p>}
       <BatchDetailSection title="Xem nguồn hàng và cách tính chênh lệch">
+      <MoneyRulesHelp />
       <p className="text-sm text-d-on-surface-variant">{d.note}</p>
-      {(d.hasReconciliation ?? d.sources.some(x => x.hasReconciliation)) && <p className="rounded-xl bg-d-surface-accent p-3 text-sm">Giá vốn sau đối soát: <strong>{d.adjustedCostOfGoods == null ? 'Chưa đủ dữ liệu' : money(d.adjustedCostOfGoods)}</strong>. Các dòng bên dưới giữ snapshot ban đầu; phần chênh do chi phí bổ sung được lưu riêng, không thay đổi giá mua/bán đã chốt.</p>}
+      {(d.hasReconciliation ?? d.sources.some(x => x.hasReconciliation)) && <p className="rounded-xl bg-d-surface-accent p-3 text-sm">Giá vốn sau đối soát: <strong>{d.adjustedCostOfGoods == null ? 'Chưa đủ dữ liệu' : money(amount(d, 'adjustedCostOfGoods'))}</strong>. Các dòng bên dưới giữ snapshot ban đầu; phần chênh do chi phí bổ sung được lưu riêng, không thay đổi giá mua/bán đã chốt.</p>}
       {d.needsCostReconciliation && <p role="status" className="rounded-xl border border-d-border-subtle p-3 text-d-error">Nguồn hàng có điều chỉnh chi phí sau khi tạo lô. Giá vốn bên dưới là snapshot đã chốt; cần đối soát khoản điều chỉnh trước khi kết luận chênh lệch.</p>}
-      {d.sources.length ? <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr>{['Nguồn phân bổ', 'Lượng', 'Giá vốn / kg', 'Thành tiền'].map(x => <th key={x} className="py-2 pr-4 whitespace-nowrap">{x}</th>)}</tr></thead><tbody>{d.sources.map((x, i) => <tr key={i} className="border-t border-d-border-subtle"><td className="py-3 pr-4 break-words">{x.sourceLabel}</td><td className="pr-4 whitespace-nowrap">{number(x.quantity)} kg</td><td className="pr-4 whitespace-nowrap">{x.unitCost == null ? 'Chưa xác định' : money(x.unitCost)}</td><td className="whitespace-nowrap">{x.unitCost == null ? 'Chưa xác định' : money(x.quantity * x.unitCost)}</td></tr>)}</tbody></table></div>
+      {d.sources.length ? <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr>{['Nguồn phân bổ', 'Lượng', 'Giá vốn / kg', 'Thành tiền'].map(x => <th key={x} className="py-2 pr-4 whitespace-nowrap">{x}</th>)}</tr></thead><tbody>{d.sources.map((x, i) => <tr key={i} className="border-t border-d-border-subtle"><td className="py-3 pr-4 break-words">{x.sourceLabel}</td><td className="pr-4 whitespace-nowrap">{number(x.quantity)} kg</td><td className="pr-4 whitespace-nowrap">{x.unitCost == null ? 'Chưa xác định' : unitMoney(amount(x, 'unitCost'))}</td><td className="whitespace-nowrap">{amount(x, 'costAmount') == null ? 'Chưa xác định' : money(amount(x, 'costAmount'))}</td></tr>)}</tbody></table></div>
         : sourceCount === 0 && <p role="status" className="text-sm">Lô cũ chưa có snapshot nguồn giá vốn; không tự dựng số liệu lịch sử.</p>}
       {sourceCount > 20 && <nav aria-label="Phân trang nguồn giá vốn"><Pager page={sourcePage} setPage={setSourcePage} total={sourceCount} /></nav>}
       <p className="rounded-xl bg-d-surface-accent p-3 text-sm">Tiền theo quyết toán {d.settlementAmount == null ? 'Chưa quyết toán' : money(d.settlementAmount)} · VAT đã khai {d.outputVat == null ? 'Chưa có thông tin' : money(d.outputVat)}. Chênh lệch bằng tiền theo quyết toán trừ VAT đã khai, giá vốn sau đối soát và chi phí bán. Chưa tự tách VAT đầu vào hoặc tính thuế thu nhập.</p>
@@ -44,7 +45,7 @@ export default function BatchCostPanel({ id, quantity }) {
         <label className="block">Biên lợi nhuận mong muốn trên doanh thu (%)<Input type="number" min="0" max="99.99" step="0.01" className={inputClass} value={margin} onChange={e => setMargin(e.target.value)} /></label>
         <label className="block">Khoản khấu trừ doanh thu khác giả định (%)<Input type="number" min="0" max="99.99" step="0.01" className={inputClass} value={fee} onChange={e => setFee(e.target.value)} /></label>
         <p className="text-sm">Mặc định 0%. Đây không phải ô khai VAT.</p>
-        <p aria-live="polite">Giá {Number(margin || 0) > 0 ? 'đạt biên mục tiêu' : 'hòa vốn'} dự kiến: <strong>{suggestion == null ? 'Các tỷ lệ phải không âm và có tổng nhỏ hơn 100%.' : `${money(suggestion)} / kg`}</strong></p>
+        <p>Giá {Number(margin || 0) > 0 ? 'đạt biên mục tiêu' : 'hòa vốn'} dự kiến: <strong><MoneyPreview path={`batches/${id}/price-estimate`} input={{ feePercent: Number(fee), marginPercent: Number(margin || 0) }} valid={!!d.hasCompleteCost && !d.needsCostReconciliation && validRates} valueKey="suggestedPricePerKg" emptyText="Cần đủ giá vốn, tỷ lệ không âm và tổng dưới 100%." /> / kg</strong></p>
         <p className="rounded-xl bg-d-surface-accent p-3 text-sm">Công thức: (giá vốn sau đối soát + chi phí giao/bán) ÷ [khối lượng khai báo × (1 − tỷ lệ khấu trừ − biên lợi nhuận)]. Tỷ lệ tính dưới dạng thập phân, ví dụ 10% = 0,1. Giá làm tròn lên đến đồng; chưa gồm khoản chưa ghi và không phải báo giá đã gồm VAT.</p>
       </BatchDetailSection>}
       {expenseCount > 0 && <section className="space-y-3" aria-label="Chi phí giao và bán">

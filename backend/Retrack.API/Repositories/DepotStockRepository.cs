@@ -109,13 +109,14 @@ public sealed partial class DepotStockRepository(AppDbContext db) : IDepotStockR
             source = source.Where(x => x.Line.Name.ToLower().Contains(search) || x.Note.ToLower().Contains(search));
         }
         var rows = source.Select(x => new {
-            Sale = x, EffectiveCost = db.DepotCostReconciliations.Where(r => r.ReuseSaleId == x.Id).OrderByDescending(r => r.SequenceNo).Select(r => r.UnitCost).FirstOrDefault() ?? x.UnitCost,
+            Sale = x, EffectiveAmount = db.DepotCostReconciliations.Where(r => r.ReuseSaleId == x.Id).OrderByDescending(r => r.SequenceNo)
+                .Select(r => r.CostAmount ?? r.UnitCost*x.Quantity).FirstOrDefault() ?? x.CostAmount ?? x.UnitCost*x.Quantity,
             Reconciled = db.DepotCostReconciliations.Any(r => r.ReuseSaleId == x.Id)
         });
         return PageAsync(rows.OrderByDescending(x => x.Sale.CreatedAt).ThenBy(x => x.Sale.Id).Select(x => new ReuseSaleDto(
             x.Sale.Id, x.Sale.LineId, x.Sale.Line.Name, x.Sale.Quantity, x.Sale.Quantity * x.Sale.UnitPrice, x.Sale.SellingCost,
-            x.Sale.UnitCost * x.Sale.Quantity, x.Sale.Quantity * x.Sale.UnitPrice - x.Sale.SellingCost - x.EffectiveCost * x.Sale.Quantity,
-            x.Sale.Note, x.Sale.CreatedAt, x.EffectiveCost * x.Sale.Quantity, x.Reconciled)), query);
+            x.Sale.CostAmount ?? x.Sale.UnitCost * x.Sale.Quantity, x.Sale.Quantity * x.Sale.UnitPrice - x.Sale.SellingCost - x.EffectiveAmount,
+            x.Sale.Note, x.Sale.CreatedAt, x.EffectiveAmount, x.Reconciled)), query);
     }
 
     private IQueryable<InventoryBatch> ActiveBatches(Guid depotId, string[] names) => db.InventoryBatches.Where(b =>
@@ -131,26 +132,33 @@ public sealed partial class DepotStockRepository(AppDbContext db) : IDepotStockR
             (x.PickupRequest.DispatchReviewReason == null || !x.PickupRequest.DispatchReviewReason.StartsWith("SHIFT_INTAKE_")) &&
             names.Contains(x.MaterialType))
             .Select(x => new DepotCostLayer(x.Id, "PICKUP", "Thu gom " + x.PickupRequestId, x.WeightKg,
-                (decimal?)x.PricePerKg, x.PickupRequest.StockReceivedAt ?? x.PickupRequest.UpdatedAt)).ToListAsync();
+                (decimal?)x.PricePerKg, x.PickupRequest.StockReceivedAt ?? x.PickupRequest.UpdatedAt, x.WeightKg,
+                x.SubTotal == 0 && x.PricePerKg > 0 ? x.WeightKg*x.PricePerKg : x.SubTotal, 0, 0)).ToListAsync();
         layers.AddRange(await CostLines().Where(x => x.Line.Receipt.DepotId == depotId &&
             x.Line.Receipt.Status == "POSTED" && x.Line.Kind == "MATERIAL" && names.Contains(x.Line.MaterialType!))
             .Select(x => new DepotCostLayer(x.Line.Id, "RECEIPT", x.Line.Receipt.Reference, x.Line.Quantity,
-                x.Cost / x.Line.Quantity, x.Line.Receipt.ReceivedAt)).ToListAsync());
+                x.Cost / x.Line.Quantity, x.Line.Receipt.ReceivedAt, x.Line.Quantity, x.Cost, 0, 0)).ToListAsync());
         var active = ActiveBatches(depotId, names);
         var used = await db.DepotBatchCostSources.AsNoTracking().Where(x => active.Any(b => b.Id == x.BatchId))
-            .GroupBy(x => new { x.SourceId, x.SourceType }).Select(g => new { g.Key.SourceId, g.Key.SourceType, Quantity = g.Sum(x => x.Quantity) }).ToListAsync();
-        var usedBySource = used.ToDictionary(x => (x.SourceType, x.SourceId), x => x.Quantity);
+            .Select(x => new { x.SourceId, x.SourceType, x.Quantity, Cost =
+                db.DepotCostReconciliations.Where(r => r.BatchSourceId == x.Id).OrderByDescending(r => r.SequenceNo)
+                    .Select(r => r.CostAmount ?? r.UnitCost * x.Quantity).FirstOrDefault() ?? x.CostAmount ?? x.UnitCost * x.Quantity })
+            .ToListAsync();
+        var usedBySource = used.GroupBy(x => (x.SourceType, x.SourceId)).ToDictionary(g => g.Key,
+            g => (Quantity: g.Sum(x => x.Quantity), Cost: g.Sum(x => x.Cost ?? 0)));
         var legacy = await active.Where(b => !db.DepotBatchCostSources.Any(x => x.BatchId == b.Id))
             .SumAsync(b => (decimal?)b.DeclaredWeightKg) ?? 0;
         var result = new List<DepotCostLayer>();
         // Lô cũ chưa có snapshot vẫn chiếm lượng tồn; không cộng lại DONE thành một phiếu nhận mới.
         foreach (var layer in layers.OrderBy(x => x.ReceivedAt).ThenBy(x => x.Id))
         {
-            var left = Math.Max(0, layer.Quantity - usedBySource.GetValueOrDefault((layer.SourceType, layer.Id)));
+            var recorded = usedBySource.GetValueOrDefault((layer.SourceType, layer.Id));
+            var left = Math.Max(0, layer.Quantity - recorded.Quantity);
             var legacyUsed = Math.Min(left, legacy);
             legacy -= legacyUsed;
             left -= legacyUsed;
-            if (left > 0) result.Add(layer with { Quantity = left });
+            if (left > 0) result.Add(layer with { Quantity = left, UsedQuantity = layer.TotalQuantity - left,
+                UsedCost = recorded.Cost + (layer.TotalCost ?? 0) * legacyUsed / layer.TotalQuantity });
         }
         return result;
     }
@@ -161,7 +169,9 @@ public sealed partial class DepotStockRepository(AppDbContext db) : IDepotStockR
         .Where(x => x.BatchId == batchId).OrderBy(x => x.SourceLabel).ThenBy(x => x.Id)
         .Select(x => new BatchCostSourceDto(x.SourceType, x.SourceLabel, x.Quantity, x.UnitCost,
             db.DepotCostReconciliations.Where(r => r.BatchSourceId == x.Id).OrderByDescending(r => r.SequenceNo).Select(r => r.UnitCost).FirstOrDefault(),
-            db.DepotCostReconciliations.Any(r => r.BatchSourceId == x.Id))), query);
+            db.DepotCostReconciliations.Any(r => r.BatchSourceId == x.Id), x.CostAmount ?? x.UnitCost * x.Quantity,
+            db.DepotCostReconciliations.Where(r => r.BatchSourceId == x.Id).OrderByDescending(r => r.SequenceNo)
+                .Select(r => r.CostAmount ?? r.UnitCost * x.Quantity).FirstOrDefault() ?? x.CostAmount ?? x.UnitCost * x.Quantity)), query);
     public Task<List<BatchExpenseDto>> BatchExpensesAsync(Guid batchId, DepotQuery? query = null) => ReadRowsAsync(
         db.Database.SqlQuery<BatchExpenseDto>($"""
             SELECT id AS "Id", description AS "Description", amount AS "Amount", created_at AS "CreatedAt"
@@ -175,12 +185,13 @@ public sealed partial class DepotStockRepository(AppDbContext db) : IDepotStockR
     // Tính trên toàn lô, độc lập với trang nguồn và trang chi phí đang xem.
     public Task<BatchCostTotals> BatchCostTotalsAsync(Guid batchId) => db.Database.SqlQuery<BatchCostTotals>($"""
         WITH sources AS (
-            SELECT s.quantity, s.unit_cost,
-                   CASE WHEN r.found THEN r.unit_cost ELSE s.unit_cost END AS effective_cost,
+            SELECT s.quantity, COALESCE(s.cost_amount,s.quantity*s.unit_cost) AS original_amount,
+                   CASE WHEN r.found THEN COALESCE(r.cost_amount,s.quantity*r.unit_cost)
+                        ELSE COALESCE(s.cost_amount,s.quantity*s.unit_cost) END AS effective_amount,
                    r.found
             FROM depot_batch_cost_sources s
             LEFT JOIN LATERAL (
-                SELECT unit_cost, TRUE AS found FROM depot_cost_reconciliations
+                SELECT unit_cost, cost_amount, TRUE AS found FROM depot_cost_reconciliations
                 WHERE batch_source_id = s.id ORDER BY sequence_no DESC LIMIT 1
             ) r ON TRUE
             WHERE s.batch_id = {batchId}
@@ -190,10 +201,10 @@ public sealed partial class DepotStockRepository(AppDbContext db) : IDepotStockR
                   UNION ALL SELECT amount FROM external_shipments WHERE batch_id = {batchId} AND status = 'COMPLETED') recorded_expenses
         )
         SELECT COUNT(*)::int AS "SourceCount", COALESCE(SUM(quantity), 0) AS "Quantity",
-               (COUNT(*) FILTER (WHERE unit_cost IS NULL))::int AS "MissingOriginal",
-               (COUNT(*) FILTER (WHERE effective_cost IS NULL))::int AS "MissingEffective",
-               COALESCE(SUM(quantity * unit_cost), 0) AS "OriginalCost",
-               COALESCE(SUM(quantity * effective_cost), 0) AS "EffectiveCost",
+               (COUNT(*) FILTER (WHERE original_amount IS NULL))::int AS "MissingOriginal",
+               (COUNT(*) FILTER (WHERE effective_amount IS NULL))::int AS "MissingEffective",
+               COALESCE(SUM(original_amount), 0) AS "OriginalCost",
+               COALESCE(SUM(effective_amount), 0) AS "EffectiveCost",
                (SELECT count FROM expenses) AS "ExpenseCount",
                (SELECT amount FROM expenses) AS "SellingCosts",
                COALESCE(BOOL_OR(found), FALSE) AS "HasReconciliation"

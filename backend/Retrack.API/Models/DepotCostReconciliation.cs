@@ -14,5 +14,6 @@ public sealed class DepotCostReconciliation
     [Column("reuse_sale_id")] public Guid? ReuseSaleId { get; set; }
     public DepotReuseSale? ReuseSale { get; set; }
     [Column("unit_cost", TypeName = "numeric(30,9)")] public decimal? UnitCost { get; set; }
+    [Column("cost_amount", TypeName = "numeric(18,0)")] public decimal? CostAmount { get; set; }
     [Column("created_at")] public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }

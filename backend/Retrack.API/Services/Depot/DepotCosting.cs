@@ -20,7 +20,7 @@ public static class DepotCosting
         var remaining = pool;
         return lines.Select((x, index) => {
             var share = index == lines.Count - 1 ? remaining : Math.Min(remaining,
-                decimal.Round(pool * (x.Quantity * x.ReferencePrice / totalValue), 0, MidpointRounding.AwayFromZero));
+                DepotMoney.Round(pool * (x.Quantity * x.ReferencePrice / totalValue)));
             remaining -= share;
             return share + x.DirectCost;
         }).ToArray();

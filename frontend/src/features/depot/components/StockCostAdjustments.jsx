@@ -1,6 +1,6 @@
 import { Form, Input, Select } from '@/components/forms/ValidatedForm';
 import { useState, useEffect } from 'react';
-import { useDepotQuery, useDepotMutation, money } from '../depotApi';
+import { useDepotQuery, useDepotMutation, money, unitMoney, number, amount } from '../depotApi';
 import { QueryState, Pager, inputClass, buttonClass, MutationError } from './DepotUI';
 
 export default function StockCostAdjustments({ receipt, onBusyChange }) {
@@ -13,9 +13,12 @@ export default function StockCostAdjustments({ receipt, onBusyChange }) {
   const field = (key, value) => setForm({ ...form, [key]: value });
   return <section className="border-t border-d-border-subtle pt-4 space-y-4"><h3 className="font-semibold text-d-primary">Điều chỉnh chi phí sau ghi sổ</h3>
     <p className="text-sm text-d-on-surface-variant">Chọn dòng hàng và nhập chi phí bổ sung cho toàn bộ dòng đó (công, xăng xe, vận chuyển, thuế không hoàn lại…). Hệ thống tính phần tương ứng cho các lô/lần bán đã dùng nguồn và lưu bút toán riêng. Snapshot ban đầu và giá mua/bán đã thỏa thuận giữ nguyên.</p>
-    <QueryState query={balance}><div className="space-y-2">{balance.data?.map(x => <p key={x.lineId} className="text-sm">{x.name}: vốn gốc {x.originalCost == null ? 'chưa xác định' : money(x.originalCost)} · vốn dùng cho lần xuất/bán mới {x.effectiveCost == null ? 'chưa xác định' : money(x.effectiveCost)}</p>)}</div></QueryState>
+    <QueryState query={balance}><div className="space-y-2">{balance.data?.map(x => <p key={x.lineId} className="text-sm">{x.name} · {number(x.quantity)} {receipt.lines.find(l => l.id === x.lineId)?.unit}: vốn gốc {x.originalCost == null ? 'chưa xác định' : money(amount(x, 'originalCost'))} · vốn dùng cho lần xuất/bán mới {x.effectiveCost == null ? 'chưa xác định' : money(amount(x, 'effectiveCost'))}</p>)}</div></QueryState>
     <Form onSubmit={e => { e.preventDefault(); save.mutate({ body: { ...form, amount: Number(form.amount) } }); }}><fieldset disabled={save.isPending} className="grid sm:grid-cols-2 gap-4">
-      <label>Dòng hàng cần điều chỉnh<Select className={inputClass} value={form.lineId} onChange={e => field('lineId', e.target.value)}>{receipt.lines.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</Select></label>
+      <label>Dòng hàng cần điều chỉnh<Select aria-label="Dòng hàng cần điều chỉnh" className={inputClass} value={form.lineId} onChange={e => field('lineId', e.target.value)}>{receipt.lines.map((x, i) => {
+        const cost = amount(balance.data?.find(b => b.lineId === x.id) ?? x, 'unitCost');
+        return <option key={x.id} value={x.id}>{i + 1}. {x.name} · {number(x.quantity)} {x.unit} · {cost == null ? 'Vốn chưa xác định' : `Vốn ${unitMoney(cost)}/${x.unit}`}</option>;
+      })}</Select></label>
       <label>Loại khoản ghi<Select className={inputClass} value={form.kind} onChange={e => field('kind', e.target.value)}><option value="ADDITIONAL_COST">Chi phí bổ sung / điều chỉnh</option><option value="CONFIRM_BASE_COST">Xác nhận vốn gốc còn thiếu</option></Select></label>
       <label>Số tiền điều chỉnh (đ)<Input className={inputClass} required type="number" step="1" min={form.kind === 'CONFIRM_BASE_COST' ? 0 : -1000000000000} max="1000000000000" value={form.amount} onChange={e => field('amount', e.target.value)} /></label>
       <label>Lý do / chứng từ điều chỉnh<Input className={inputClass} required maxLength={1000} value={form.reason} onChange={e => field('reason', e.target.value)} /></label>

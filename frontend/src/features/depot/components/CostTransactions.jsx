@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useDepotQuery, money, number } from '../depotApi';
+import { useDepotQuery, money, number, amount as exactAmount } from '../depotApi';
 import { GridTable, QueryState, Pager, cellClass, inputClass } from './DepotUI';
 import BatchDetailModal from './BatchDetailModal';
 
@@ -21,8 +21,8 @@ export default function CostTransactions({ period }) {
         {query.data?.items.map(x => <tr key={`${x.channel}-${x.id}`}>
           <td className={cellClass}><p className="font-semibold">{x.label}</p><p className="text-xs text-d-on-surface-variant">{x.channel === 'FACTORY' ? 'Lô nhà máy' : 'Đồ cũ bán ngoài'} · {new Date(x.date).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</p></td>
           <td className={cellClass + ' whitespace-nowrap'}>{number(x.quantity)} {x.unit}</td>
-          {[x.netRevenue, x.costOfGoods, x.sellingCosts].map((value, i) => <td key={i} className={cellClass + ' whitespace-nowrap'}>{amount(value)}</td>)}
-          <td className={cellClass}><p className={`font-semibold ${x.pretaxDifference < 0 ? 'text-d-error' : 'text-d-primary'}`}>{amount(x.pretaxDifference)}</p>{x.pretaxDifference != null && <p className="text-xs">{x.pretaxDifference < 0 ? 'Âm' : x.pretaxDifference > 0 ? 'Dương' : 'Hòa vốn'} theo chi phí đã ghi</p>}{x.pretaxDifference == null && <p className="text-xs">{[x.costOfGoods == null && 'Thiếu giá vốn', x.netRevenue == null && 'Thiếu tiền quyết toán', x.needsReconciliation && 'Chi phí cần đối soát'].filter(Boolean).join(' · ')}</p>}</td>
+          {[exactAmount(x, 'netRevenue'), exactAmount(x, 'costOfGoods'), exactAmount(x, 'sellingCosts')].map((value, i) => <td key={i} className={cellClass + ' whitespace-nowrap'}>{amount(value)}</td>)}
+          <td className={cellClass}><p className={`font-semibold ${x.pretaxDifference < 0 ? 'text-d-error' : 'text-d-primary'}`}>{amount(exactAmount(x, 'pretaxDifference'))}</p>{x.pretaxDifference != null && <p className="text-xs">{x.pretaxDifference < 0 ? 'Âm' : x.pretaxDifference > 0 ? 'Dương' : 'Hòa vốn'} theo chi phí đã ghi</p>}{x.pretaxDifference == null && <p className="text-xs">{[x.costOfGoods == null && 'Thiếu giá vốn', x.netRevenue == null && 'Thiếu tiền quyết toán', x.needsReconciliation && 'Chi phí cần đối soát'].filter(Boolean).join(' · ')}</p>}</td>
           <td className={cellClass}>{x.batchId ? <button type="button" className="min-h-11 font-semibold text-d-primary underline" onClick={() => setBatchId(x.batchId)}>Xem lô</button> : <Link className="inline-flex min-h-11 items-center font-semibold text-d-primary underline" to={`/depot/inventory?tab=history&receiptId=${x.receiptId}`}>Phiếu nguồn</Link>}</td>
         </tr>)}
       </GridTable>
