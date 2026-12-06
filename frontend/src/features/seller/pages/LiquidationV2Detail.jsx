@@ -4,14 +4,14 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
-import { ArrowLeft, MapPin, Layers, Users, Timer, Handshake, History, Flag, AlertTriangle, Info, CheckCircle2, PackageCheck } from 'lucide-react';
+import { ArrowLeft, MapPin, Layers, Users, Timer, Handshake, History, Flag, AlertTriangle, Info, CheckCircle2, PackageCheck, FastForward } from 'lucide-react';
 import { usesConfirmedQuantity } from '@/components/liquidation/handoverQuantity';
 import LiquidationHandoverTable from '@/components/liquidation/LiquidationHandoverTable';
 import { Form, Input, Textarea } from '@/components/forms/ValidatedForm';
 import { sellerApi } from '../api';
 import { formatCurrency } from '@/lib/utils';
 import { Badge, Notice, Section, Tile, PHASE_TONE, useCountdown, formatRemaining } from '@/components/liquidation/LiquidationUI';
-import { LIQUIDATION_PHASE_LABEL } from '../liquidationLabels';
+import { LIQUIDATION_PHASE_LABEL, LIQUIDATION_SKIP_LABEL } from '../liquidationLabels';
 import { LiquidationEsignPanel, LiquidationEsignSignButton, useLiquidationEsign, useLiquidationEsignReturn } from '@/features/esign/LiquidationEsign';
 
 const UNIT = { kg: 'kg', cai: 'cái', bo: 'bộ' };
@@ -31,6 +31,10 @@ export default function SellerLiquidationV2Detail() {
   const cancel = useMutation({ mutationFn: () => sellerApi.cancelLiquidationV2(id, cancelReason.trim()),
     onSuccess: () => { toast.success('Đã hủy phiên.'); client.invalidateQueries({ queryKey: ['seller-liquidations-v2'] }); },
     onError: (e) => toast.error(e?.response?.data?.message || 'Không hủy được phiên.') });
+  // Chế độ demo: máy chủ chỉ trả timeSkipStep khi bật Liquidation:AllowTimeSkip; bỏ qua = dời mốc chờ kế tiếp về hiện tại.
+  const skip = useMutation({ mutationFn: () => sellerApi.skipLiquidationV2Wait(id),
+    onSuccess: () => { toast.success('Đã chuyển sang mốc thời gian kế tiếp.'); client.invalidateQueries({ queryKey: ['seller-liquidations-v2'] }); },
+    onError: (e) => toast.error(e?.response?.data?.message || 'Không bỏ qua được thời gian chờ.') });
   const d = query.data, c = d?.campaign;
   // DocuSign đưa Seller quay lại trang phiên sau khi ký: đọc lại trạng thái ký rồi tải lại thỏa thuận.
   useLiquidationEsignReturn(() => client.invalidateQueries({ queryKey: ['seller-liquidations-v2'] }));
@@ -50,6 +54,16 @@ export default function SellerLiquidationV2Detail() {
     {remaining !== null && <div aria-live="polite" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-gradient-to-br from-[#446900] to-[#2d4700] p-4 text-white">
       <p className="flex items-center gap-2 text-sm font-semibold text-[#a3e635]"><Timer size={16} />Phiên đóng chung sau</p>
       <p className="text-2xl font-black tabular-nums">{formatRemaining(remaining)}</p>
+    </div>}
+    {d.timeSkipStep && <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-dashed border-d-primary/50 bg-d-surface-container-low p-4">
+      <div className="min-w-0">
+        <p className="flex items-center gap-2 text-sm font-bold text-d-on-surface"><FastForward size={16} />Chế độ demo: bỏ qua thời gian chờ</p>
+        <p className="mt-1 text-xs text-d-on-surface-variant">Dời mốc kế tiếp của phiên về ngay bây giờ. Giá và lượt trả giá đã có được giữ nguyên.</p>
+      </div>
+      <button type="button" className={`${btn} bg-d-primary text-white`} disabled={skip.isPending}
+        onClick={() => { if (d.timeSkipStep !== 'END_BIDDING' || window.confirm('Đóng phiên ngay? Kho đang dẫn giá cao nhất ở từng hạng mục sẽ thắng.')) skip.mutate(); }}>
+        <FastForward size={16} />{skip.isPending ? 'Đang chuyển…' : (LIQUIDATION_SKIP_LABEL[d.timeSkipStep] ?? 'Bỏ qua thời gian chờ')}
+      </button>
     </div>}
     {d.cancelReason && <Notice tone="red" icon={AlertTriangle}>Đã hủy: {d.cancelReason}</Notice>}
     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

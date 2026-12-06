@@ -28,6 +28,8 @@ public interface ISellerLiquidationV2Service
     Task<SellerLiquidationV2DetailDto> DetailAsync(Guid sellerId, Guid lotId);
     Task<PagedResult<SellerLiquidationV2BidDto>> ItemBidsAsync(Guid sellerId, Guid lotId, Guid itemId, int page);
     Task CancelAsync(Guid sellerId, Guid lotId, string reason);
+    /// <summary>Chỉ demo/kiểm thử: dời mốc thời gian kế tiếp của phiên về hiện tại. Bị chặn khi máy chủ không bật Liquidation:AllowTimeSkip.</summary>
+    Task<SellerLiquidationV2DetailDto> SkipWaitAsync(Guid sellerId, Guid lotId);
     Task<LiquidationV2AgreementDto> DecideHandoverAsync(Guid seller, Guid id, DecideLiquidationHandoverDto input);
     Task<LiquidationV2AgreementDto> SellerActionAsync(Guid sellerId, Guid agreementId, string action, string? text = null);
 }

@@ -41,6 +41,8 @@ export const sellerApi = {
   getLiquidationV2ItemBids: (id, itemId, page = 1, signal) => api.get(`/seller/liquidations/v2/${id}/items/${itemId}/bids`, { params: { page }, signal, timeout: 30000 }).then(r => r.data.data),
   createLiquidationV2: (data) => api.post('/seller/liquidations/v2', data).then(r => r.data.data),
   cancelLiquidationV2: (id, reason) => api.post(`/seller/liquidations/v2/${id}/cancel`, { reason }).then(r => r.data),
+  // Chỉ demo: máy chủ phải bật Liquidation:AllowTimeSkip, nếu không trả 403.
+  skipLiquidationV2Wait: (id) => api.post(`/seller/liquidations/v2/${id}/skip-wait`).then(r => r.data.data),
   decideLiquidationV2Handover: (id, payload) => api.patch(`/seller/liquidations/v2/agreements/${id}/handover-quantity`, payload).then(r => r.data.data),
   liquidationV2AgreementAction: (agreementId, action, reason) => (action === 'abandon'
     ? api.post(`/seller/liquidations/v2/agreements/${agreementId}/abandon-report`, { reason })

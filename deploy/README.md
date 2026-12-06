@@ -109,6 +109,7 @@ ssh root@IP "cd /opt/retrack && docker compose --env-file .env.production -f doc
 - **Khôi phục DB** từ bản sao lưu: `docker compose ... exec -T db pg_restore -U retrack -d retrack --clean --if-exists < backups/pre-<giờ>.dump`.
 - **Quay về bản cũ thủ công:** `IMAGE=ghcr.io/<owner>/retrack-api:<sha-cũ> bash /opt/retrack/deploy-remote.sh` (tag sha nằm ở tab Packages của repo).
 - **Bật HTTPS (giống FITLY, không cần mua tên miền):** xem mục 6 bên dưới.
+- **Bỏ qua thời gian chờ ở phiên thanh lý (chỉ demo/kiểm thử):** đặt `LIQUIDATION_ALLOW_TIME_SKIP=true` trong `/opt/retrack/.env.production` rồi áp dụng bằng lệnh ở mục 6 bước 3 (tạo lại container API). Seller chủ phiên sẽ thấy nút dời mốc kế tiếp (bắt đầu/kết thúc khảo sát, mở/đóng trả giá) về hiện tại; phiên đóng xong do worker chốt trong vài giây. Mặc định `false`, khi tắt API trả 403 và giao diện không hiện nút. Không bật cho người dùng thật.
 - **Ổ đĩa đầy** (log CD: `Postgres không sẵn sàng`, log DB: `PANIC ... No space left on device`): Postgres crash lặp vì không ghi được checkpoint. Dữ liệu vẫn nằm trong WAL, có chỗ trống là tự phục hồi. Từ bản này `deploy-remote.sh` tự dọn image API cũ/build cache/container dừng trước khi kéo image và dừng sớm nếu còn dưới `MIN_FREE_MB` (1500 MB); log container giới hạn 3 × 10 MB/service. Cứu tay trên VPS:
   ```bash
   df -h / /var/lib/docker; docker system df                       # xem cái gì chiếm chỗ
