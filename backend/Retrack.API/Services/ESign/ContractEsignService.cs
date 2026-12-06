@@ -202,13 +202,8 @@ public sealed partial class ContractEsignService(
         return new EnvelopeSigner(factory ? "1" : "2", user.Email, user.FullName, id.ToString(), factory ? FactoryAnchor : DepotAnchor);
     }
 
-    private string ReturnUrl(string role, FactoryDepotPartnership p)
-    {
-        var frontend = (config["Frontend:Url"] ?? "http://localhost:5173").TrimEnd('/');
-        return role == "FACTORY"
-            ? $"{frontend}/factory/?esign=return&partnership={p.Id}"
-            : $"{frontend}/depot/partners?tab=requests&depotId={p.DepotId}&esign=return&partnership={p.Id}";
-    }
+    private string ReturnUrl(string role, FactoryDepotPartnership p) =>
+        EsignReturnUrls.Partnership(config["Frontend:Url"], role == "FACTORY", p.Id, p.DepotId);
 
     /// <summary>
     /// Tạo envelope cho đúng nội dung hợp đồng hiện tại; nội dung/định dạng đổi hoặc envelope đã bị từ chối/hủy thì tạo envelope mới

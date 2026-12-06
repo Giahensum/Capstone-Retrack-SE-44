@@ -38,8 +38,9 @@ export function useLiquidationEsign(agreementId, depotId, { enabled = true } = {
 export const isEsignActive = (status) => !!status?.configured && !status?.legacyAllowed;
 
 /**
- * Khi DocuSign đưa người dùng quay lại (?esign=return&agreement=<id>&event=...), đọc lại trạng thái ký, báo kết quả rồi chỉ xóa các tham số
+ * Khi DocuSign đưa người dùng quay lại (?esign=return&agreement=<id>&event=...[&depotId=...]), đọc lại trạng thái ký, báo kết quả rồi chỉ xóa các tham số
  * ký khỏi địa chỉ (giữ lại view/campaignId...) bằng router để lịch sử trình duyệt không bị lệch. `onDone` chạy sau khi cập nhật xong.
+ * Chủ kho: ?depotId= (kho mua của thỏa thuận) do DepotProvider chọn ngay khi render, nên `depotId` truyền vào đã là đúng kho.
  */
 export function useLiquidationEsignReturn(onDone, depotId) {
   const doneRef = useRef(onDone);
@@ -58,7 +59,7 @@ export function useLiquidationEsignReturn(onDone, depotId) {
     if (handled.current === key) return;
     handled.current = key;
     const rest = new URLSearchParams(params);
-    ['esign', 'agreement', 'event'].forEach((name) => rest.delete(name));
+    ['esign', 'agreement', 'event', 'depotId'].forEach((name) => rest.delete(name)); // depotId đã được DepotProvider áp dụng và ghi nhớ
     setParams(rest, { replace: true });
     if (!id) return;
     if (event && event !== 'signing_complete') toast('Bạn chưa hoàn tất việc ký hợp đồng.');

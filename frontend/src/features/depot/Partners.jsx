@@ -18,7 +18,7 @@ import { PageHeader, StatCard, buttonClass as kitButton } from '@/components/ui/
 const labels = PARTNERSHIP_LABELS;
 
 export default function Partners() {
-  const { depotId, setSelected } = useDepot();
+  const { depotId } = useDepot();
   const client = useQueryClient();
   const [searchParams] = useSearchParams();
   // DocuSign đưa chủ vựa quay lại với ?tab=requests&esign=return: mở thẳng tab hợp đồng để thấy kết quả ký.
@@ -46,7 +46,7 @@ export default function Partners() {
   const requests = useDepotQuery('partnerships', { page, search: activeTab === 'requests' ? search : '', status: activeTab === 'requests' ? contractStatus : '' }, activeTab === 'requests');
   const pending = useDepotQuery('partnerships', { pageSize: 1, status: 'PENDING_DEPOT' });
   const [returnedId, setReturnedId] = useState(null);
-  usePartnershipEsignReturn((_, id) => { setActiveTab('requests'); setReturnedId(id); requests.refetch(); }, { onDepot: setSelected });
+  usePartnershipEsignReturn((_, id) => { setActiveTab('requests'); setReturnedId(id); requests.refetch(); }, { depotId });
   // Sau khi quay lại từ DocuSign, mở lại hộp thoại hợp đồng vừa ký nếu nó có trong trang danh sách hiện tại.
   useEffect(() => {
     if (!returnedId) return;
