@@ -6,13 +6,16 @@ using Retrack.API.Services.Interfaces;
 
 namespace Retrack.API.Services.Depot;
 
-public sealed partial class DepotSubscriptionService(IDepotSubscriptionRepository repository, IPayOsClient payos, TimeProvider clock) : IDepotSubscriptionService
+public sealed partial class DepotSubscriptionService(IDepotSubscriptionRepository repository, IPayOsClient payos, TimeProvider clock,
+    Microsoft.Extensions.Options.IOptions<DepotCapacityOptions>? capacity = null) : IDepotSubscriptionService
 {
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
     public async Task<PublicDepotPlanDto> PublicPlanAsync()
     {
         var settings = await repository.SettingsAsync();
-        return new(SubscriptionRules.Enabled(settings), SubscriptionRules.Price(settings), SubscriptionRules.TrialDays);
+        var limits = capacity?.Value ?? new DepotCapacityOptions();
+        return new(SubscriptionRules.Enabled(settings), SubscriptionRules.Price(settings), SubscriptionRules.TrialDays,
+            limits.MaxDepotsPerOwner, limits.MaxActiveStaffPerDepot);
     }
     public async Task<PlatformPaymentAccountDto> PaymentAccountAsync(Guid ownerId, Guid depotId)
     {
