@@ -211,7 +211,7 @@ public sealed class SchemaScriptTests
                 (SELECT count(*) FROM seller_depot_reviews r JOIN pickup_requests p ON p.id=r.pickup_request_id WHERE p.status<>'DONE' OR p.target_depot_id<>r.depot_id),
                 (SELECT count(*) FROM (
                     SELECT r.depot_id FROM depot_stock_receipts r JOIN depot_stock_lines l ON l.receipt_id=r.id
-                    WHERE r.reference LIKE '[DEMO FIFO PET V1]%' AND r.status='POSTED' AND l.material_type='PET'
+                    WHERE r.reference LIKE 'Nhập chai PET - Đợt %' AND r.status='POSTED' AND l.material_type='PET'
                     GROUP BY r.depot_id HAVING count(*)=7 AND sum(l.quantity)=1000
                         AND count(*) FILTER(WHERE l.quantity=50)=6 AND count(*) FILTER(WHERE l.quantity=700)=1
                         AND count(DISTINCT l.allocated_cost/l.quantity)=7
