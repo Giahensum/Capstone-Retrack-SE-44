@@ -45,7 +45,7 @@ public sealed class EmployeeDailyPlanService(EmployeeDailyPlanRepository reposit
                 // Người đang giữ đơn giữ vùng. Người chưa có việc được điều động vào vùng có nhu cầu.
                 var movable = shifts.Where(s => s.IsAutomatic && s.Availability == "AVAILABLE" && s.StartsAt <= now && s.EndsAt > now
                     && areas.Any(a => a.Id == s.AreaId) && !busy.Contains(s.EmployeeId)).OrderBy(s => s.EmployeeId).ToList();
-                var assigned = shifts.Where(s => !movable.Contains(s) && s.Availability == "AVAILABLE" && s.EndsAt > now)
+                var assigned = shifts.Where(s => !movable.Contains(s) && s.Availability is "AVAILABLE" or "FULL" && s.EndsAt > now)
                     .GroupBy(s => s.AreaId).ToDictionary(g => g.Key, g => g.Count());
                 Guid NextArea()
                 {

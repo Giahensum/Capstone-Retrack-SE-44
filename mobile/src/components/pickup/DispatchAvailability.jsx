@@ -77,8 +77,10 @@ export default function DispatchAvailability({ onChanged }) {
       title: "Cập nhật trạng thái ca",
       message:
         status === "AVAILABLE"
-          ? "Tiếp tục nhận thêm đơn thu gom mới?"
-          : "Các đơn chưa check-in sẽ được điều phối lại cho nhân viên khác.",
+          ? "Mở nhận đơn lại và khôi phục các đơn đang tạm giữ?"
+          : status === "FULL"
+            ? "Đơn đã thu gom sẽ tạo phiếu bàn giao về kho. Các đơn chưa check-in được giữ tạm cho đến khi bạn mở nhận đơn lại."
+            : "Đơn đã thu gom sẽ tạo phiếu bàn giao về kho. Các đơn chưa check-in sẽ được điều phối sang nhân viên lân cận cùng kho.",
     });
   }
 

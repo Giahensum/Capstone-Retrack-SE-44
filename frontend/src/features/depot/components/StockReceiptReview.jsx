@@ -9,6 +9,7 @@ import CostAllocationPanel from './CostAllocationPanel';
 import MoneyRulesHelp from './MoneyRulesHelp';
 import { ReceiptText } from 'lucide-react';
 import BatchDetailSection from './BatchDetailSection';
+import { formatHandoverNote, materialLabel } from '../materialLabels';
 
 export default function StockReceiptReview({ receipt, onClose }) {
   const [purchaseCost, setPurchaseCost] = useState(receipt.purchaseCost);
@@ -25,19 +26,27 @@ export default function StockReceiptReview({ receipt, onClose }) {
   const reverse = useDepotMutation('patch', `stock/receipts/${receipt.id}/void`, onClose);
   const busy = save.isPending || post.isPending || reject.isPending || reverse.isPending || adjusting;
   const canReview = ['DRAFT', 'SUBMITTED'].includes(receipt.status);
+  const isShiftHandover = Boolean(receipt.sourceRevision?.startsWith('EMPLOYEE_SHIFT_HANDOVER:'));
   if (editingDraft) return <StockReceiptForm receipt={receipt} onClose={onClose} />;
   return <Dialog icon={ReceiptText} title={`Phiếu nhập: ${receipt.reference}`} wide busy={busy} onClose={onClose}>
     <div className="space-y-4">
       <p className="rounded-xl bg-d-surface-accent p-3 text-sm">{canReview ? 'Phiếu chưa ghi sổ, chưa được tính vào tồn khả dụng.' : receipt.status === 'POSTED' ? 'Phiếu đã ghi sổ. Không sửa trực tiếp số lượng hay giá vốn đã duyệt.' : `${receipt.status === 'VOIDED' ? 'Đã đảo phiếu' : 'Phiếu bị từ chối'}: ${receipt.reviewNote ?? ''}`}</p>
-      {receipt.lines.map(x => <div key={x.id} className="rounded-xl bg-white border border-d-border-subtle p-4"><p className="font-semibold">{x.name} · {number(x.quantity)} {x.unit}</p>
-        <p className="text-sm mt-1 text-d-primary">Vốn ban đầu: {x.allocatedCost == null ? 'Chưa xác định' : unitMoney(amount(x, 'unitCost')) + ' / ' + x.unit}</p>
-        {x.conditionNote && <p className="text-sm mt-1">{x.conditionNote}</p>}</div>)}
-      <BatchDetailSection title="Chi phí và phân bổ giá vốn (nâng cao)">
-      <MoneyRulesHelp />
-      <dl className="grid sm:grid-cols-2 gap-3"><div><dt>Giá mua cả lô đã ghi</dt><dd className="font-semibold">{money(receipt.purchaseCost)}</dd></div><div><dt>Chi phí phiếu gốc đã ghi</dt><dd className="font-semibold">{money(receipt.totalCost)}</dd></div></dl>
-      <CostAllocationPanel bulkAgreementId={receipt.bulkAgreementId} sourceRevision={receipt.sourceRevision} purchaseCost={receipt.purchaseCost} lines={receipt.lines} expenses={receipt.expenses} enabled={receipt.costsConfirmed} snapshot />
-      {receipt.expenses.length > 0 && <ul className="text-sm space-y-2">{receipt.expenses.map((x, i) => <li key={i}>{x.description}: {money(x.amount)}</li>)}</ul>}
-      </BatchDetailSection>
+      {receipt.lines.map(x => <div key={x.id} className="rounded-xl bg-white border border-d-border-subtle p-4"><p className="font-semibold">{x.materialType ? materialLabel(x.materialType) : x.name} · {number(x.quantity)} {x.unit}</p>
+        <p className="text-sm mt-1 text-d-primary">Đơn giá vốn: {x.allocatedCost == null ? 'Chưa xác định' : unitMoney(amount(x, 'unitCost')) + ' / ' + x.unit}</p>
+        {x.conditionNote && <p className="text-sm mt-1.5 whitespace-pre-line text-d-on-surface-variant leading-relaxed">{formatHandoverNote(x.conditionNote)}</p>}</div>)}
+      {isShiftHandover ? (
+        <div className="flex items-center justify-between rounded-xl border border-d-border-subtle bg-white px-4 py-3 text-sm">
+          <span className="text-d-on-surface-variant">Tổng tiền thu mua đã ghi nhận</span>
+          <strong className="text-base text-d-primary">{money(amount(receipt, 'purchaseCost'))}</strong>
+        </div>
+      ) : (
+        <BatchDetailSection title="Chi phí và phân bổ giá vốn (nâng cao)">
+        <MoneyRulesHelp />
+        <dl className="grid sm:grid-cols-2 gap-3"><div><dt>Giá mua cả lô đã ghi</dt><dd className="font-semibold">{money(amount(receipt, 'purchaseCost'))}</dd></div><div><dt>Chi phí phiếu gốc đã ghi</dt><dd className="font-semibold">{money(amount(receipt, 'totalCost'))}</dd></div></dl>
+        <CostAllocationPanel bulkAgreementId={receipt.bulkAgreementId} sourceRevision={receipt.sourceRevision} purchaseCost={receipt.purchaseCost} lines={receipt.lines} expenses={receipt.expenses} enabled={receipt.costsConfirmed} snapshot />
+        {receipt.expenses.length > 0 && <ul className="text-sm space-y-2">{receipt.expenses.map((x, i) => <li key={i}>{x.description}: {money(x.amount)}</li>)}</ul>}
+        </BatchDetailSection>
+      )}
       {canReview && <>
         {receipt.status === 'DRAFT' && <button type="button" className={buttonClass} disabled={busy} onClick={() => setEditingDraft(true)}>Sửa phiếu nháp</button>}
         {receipt.status === 'SUBMITTED' && !editing && <button type="button" className={buttonClass} disabled={busy} onClick={() => setEditing(true)}>Kiểm tra / bổ sung chi phí trước duyệt</button>}

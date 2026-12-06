@@ -5,7 +5,7 @@ import { useIsFocused } from "@react-navigation/native";
 import Feather from "@expo/vector-icons/Feather";
 import Screen from "../../components/common/Screen";
 import Button from "../../components/common/Button";
-import { FadeInView, StatusBadge, StepProgress } from "../../components/common/UiKit";
+import { AppDialog, FadeInView, StatusBadge, StepProgress } from "../../components/common/UiKit";
 import PickupMap from "../../components/pickup/PickupMap";
 import ResourceState from "../../components/pickup/ResourceState";
 import RouteOptions from "../../components/pickup/RouteOptions";
@@ -13,6 +13,7 @@ import usePickupResource from "../../hooks/usePickupResource";
 import useAcceptPickup from "../../hooks/useAcceptPickup";
 import useEmployeeLocation from "../../hooks/useEmployeeLocation";
 import { pickupApi } from "../../api/pickupApi";
+import { errorMessage } from "../../api/client";
 import { coordinatesOf } from "../../helpers/coordinates";
 import { getRoutes } from "../../helpers/goongDirections";
 import { selectRoute } from "../../helpers/routeSelection";
@@ -55,6 +56,24 @@ export default function PickupDetailScreen({ route, navigation }) {
   const [vehicle, setVehicle] = useState(null);
   const [routeResult, setRouteResult] = useState(null);
   const [retry, setRetry] = useState(0);
+  const [quickDialogOpen, setQuickDialogOpen] = useState(false);
+  const [quickBusy, setQuickBusy] = useState(false);
+  const [quickError, setQuickError] = useState("");
+
+  async function runQuickComplete() {
+    if (quickBusy) return;
+    setQuickDialogOpen(false);
+    setQuickBusy(true);
+    setQuickError("");
+    try {
+      await pickupApi.quickComplete(id);
+      navigation.replace("SubmitResult", { pickupId: id });
+    } catch (e) {
+      setQuickError(errorMessage(e));
+    } finally {
+      setQuickBusy(false);
+    }
+  }
   const destination = coordinatesOf(pickup);
   const destLat = destination?.latitude;
   const destLng = destination?.longitude;
@@ -221,6 +240,21 @@ export default function PickupDetailScreen({ route, navigation }) {
                 variant={pickup.status === "WEIGHED" || pickup.status === "SELLER_CONFIRMED" ? "primary" : "secondary"}
                 onPress={() => navigation.navigate("SubmitResult", { pickupId: id })}
               />
+              {["SCHEDULED", "IN_PROGRESS", "WEIGHED", "SELLER_CONFIRMED"].includes(pickup.status) ? (
+                <Button
+                  title="Hoàn tất nhanh (Demo)"
+                  icon="zap"
+                  variant="ghost"
+                  loading={quickBusy}
+                  disabled={
+                    quickBusy ||
+                    (pickup.status === "SCHEDULED" &&
+                      (pickupNotStarted(pickup, scheduleNow) || pickupWindowClosed(pickup, scheduleNow)))
+                  }
+                  onPress={() => setQuickDialogOpen(true)}
+                />
+              ) : null}
+              {quickError ? <Text style={s.error}>{quickError}</Text> : null}
             </FadeInView>
           ) : null}
 
@@ -289,6 +323,18 @@ export default function PickupDetailScreen({ route, navigation }) {
           ) : null}
         </>
       ) : null}
+
+      <AppDialog
+        visible={quickDialogOpen}
+        title="Hoàn tất nhanh đơn thu gom?"
+        message="Hệ thống sẽ tự chọn 2–3 loại phế liệu theo bảng giá kho, chuyển đơn sang Hoàn tất và lưu tạm vào đợt chở hàng về kho."
+        tone="green"
+        icon="zap"
+        confirmLabel="Hoàn tất ngay"
+        cancelLabel="Hủy"
+        onConfirm={() => { void runQuickComplete(); }}
+        onClose={() => setQuickDialogOpen(false)}
+      />
     </Screen>
   );
 }

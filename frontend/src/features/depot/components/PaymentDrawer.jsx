@@ -7,6 +7,7 @@ import ProofUpload from './ProofUpload';
 import { MaterialIcon } from './DepotIcon';
 import { Dialog, buttonClass, inputClass } from './DepotUI';
 import { depotError, useDepot } from '../DepotContext';
+import { materialLabel } from '../materialLabels';
 import { PICKUP_STATUS_LABEL } from '@/lib/utils';
 import { paymentMethods, paymentMethodLabel } from '@/lib/paymentMethods';
 import { money, unitMoney } from '../depotApi';
@@ -52,7 +53,7 @@ export default function PaymentDrawer({ payment, onClose }) {
           <div className="overflow-x-auto"><table className="w-full min-w-[450px] text-left text-sm"><thead className="bg-d-surface-container-low text-d-on-surface-variant"><tr>
             <th className="px-4 py-3">Vật liệu</th><th className="px-4 py-3 text-right">Khối lượng</th><th className="px-4 py-3 text-right">Đơn giá</th><th className="px-4 py-3 text-right">Thành tiền</th>
           </tr></thead><tbody className="divide-y divide-d-border-subtle">{item.items.map((row, index) => <tr key={`${row.materialType}-${index}`}>
-            <td className="px-4 py-3">{row.materialType}</td><td className="px-4 py-3 text-right">{Number(row.weightKg).toLocaleString('vi-VN')} kg</td>
+            <td className="px-4 py-3">{materialLabel(row.materialType)}</td><td className="px-4 py-3 text-right">{Number(row.weightKg).toLocaleString('vi-VN')} kg</td>
             <td className="px-4 py-3 text-right">{unitMoney(row.pricePerKg)}</td><td className="px-4 py-3 text-right font-medium">{money(row.subTotal)}</td>
           </tr>)}</tbody></table></div>
           {item.items.length === 0 && <p role="alert" className="px-4 py-3 text-d-error">Đơn chưa có kết quả cân. Hãy kiểm tra lại trước khi chuyển tiền.</p>}

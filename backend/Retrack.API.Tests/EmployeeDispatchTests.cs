@@ -72,11 +72,11 @@ public sealed class EmployeeDispatchTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task FullDoesNotTransferToDistantAreaInSameDepot()
+    public async Task StoppedDoesNotTransferToDistantAreaInSameDepot()
     {
         nearby.Latitude = 16.15; await db.SaveChangesAsync();
         var id = await Pickup("SCHEDULED", first.Id);
-        await Service.ChangeAvailabilityAsync(first.Id, a.Id, new("FULL", "Xe đầy cần về kho bàn giao"), default);
+        await Service.ChangeAvailabilityAsync(first.Id, a.Id, new("STOPPED", "Ngừng ca do sự cố phương tiện"), default);
         Assert.Null((await Read(id)).AcceptedCollectorId);
         Assert.Equal("PENDING", (await Read(id)).Status);
     }
@@ -92,14 +92,27 @@ public sealed class EmployeeDispatchTests : IAsyncLifetime
         Assert.Equal(depot.Id, (await Read(id)).TargetDepotId);
     }
     [Fact]
-    public async Task FullTransfersUnstartedButKeepsCargoAndHistory()
+    public async Task FullHoldsUnstartedForResumeWhileStoppedTransfersToNearbyAndKeepsCargo()
     {
         var id = await Pickup("SCHEDULED", first.Id);
         var started = await Pickup("IN_PROGRESS", first.Id);
-        await Service.ChangeAvailabilityAsync(first.Id,a.Id,new("FULL","Xe đã đầy, về bàn giao hàng"),default);
-        Assert.Equal(second.Id,(await Read(id)).AcceptedCollectorId);
-        Assert.Equal(first.Id,(await Read(started)).AcceptedCollectorId);
-        Assert.Equal(first.Id,(await db.EmployeeDispatchEvents.SingleAsync()).FromEmployeeId);
+
+        // 1. Báo đầy xe (FULL) -> giữ tạm đơn chưa check-in cho chính nhân viên, worker chạy cũng KHÔNG đẩy sang người khác.
+        await Service.ChangeAvailabilityAsync(first.Id, a.Id, new("FULL", "Xe đã đầy, về bàn giao hàng"), default);
+        await Service.DispatchAsync(default);
+        Assert.Null((await Read(id)).AcceptedCollectorId);
+        Assert.Equal("PENDING", (await Read(id)).Status);
+        Assert.Equal(first.Id, (await Read(started)).AcceptedCollectorId);
+
+        // 2. Mở nhận đơn lại (AVAILABLE) -> tự khôi phục đúng các đơn đã tạm giữ về pool của nhân viên.
+        await Service.ChangeAvailabilityAsync(first.Id, a.Id, new("AVAILABLE", null), default);
+        Assert.Equal(first.Id, (await Read(id)).AcceptedCollectorId);
+        Assert.Equal("SCHEDULED", (await Read(id)).Status);
+
+        // 3. Ngừng hẳn ca (STOPPED) -> đẩy đơn chưa check-in sang nhân viên lân cận, giữ lại đơn đã check-in.
+        await Service.ChangeAvailabilityAsync(first.Id, a.Id, new("STOPPED", "Ngừng ca vì việc đột xuất"), default);
+        Assert.Equal(second.Id, (await Read(id)).AcceptedCollectorId);
+        Assert.Equal(first.Id, (await Read(started)).AcceptedCollectorId);
     }
 
     [Fact]
@@ -147,12 +160,12 @@ public sealed class EmployeeDispatchTests : IAsyncLifetime
     public async Task EmployeeExplicitlyResumingCanReceiveWaitingOrdersAgain()
     {
         var id = await Pickup(); await Service.DispatchAsync(default);
-        await Service.ChangeAvailabilityAsync(first.Id,a.Id,new("FULL","Xe đã đầy cần bàn giao hàng"),default);
-        await Service.ChangeAvailabilityAsync(first.Id,a.Id,new("AVAILABLE",null),default);
-        await Service.ChangeAvailabilityAsync(second.Id,b.Id,new("STOPPED","Xe hỏng không thể tiếp tục ca"),default);
+        await Service.ChangeAvailabilityAsync(first.Id, a.Id, new("FULL", "Xe đã đầy cần bàn giao hàng"), default);
         await Service.DispatchAsync(default);
-        Assert.Equal(first.Id,(await Read(id)).AcceptedCollectorId);
-        Assert.Equal(3,await db.EmployeeDispatchEvents.CountAsync());
+        Assert.Null((await Read(id)).AcceptedCollectorId);
+        await Service.ChangeAvailabilityAsync(first.Id, a.Id, new("AVAILABLE", null), default);
+        Assert.Equal(first.Id, (await Read(id)).AcceptedCollectorId);
+        Assert.Equal(3, await db.EmployeeDispatchEvents.CountAsync());
     }
     [Fact]
     public async Task FutureDayWaitsAndFreshImmediateRequestIsAssigned()
@@ -176,9 +189,9 @@ public sealed class EmployeeDispatchTests : IAsyncLifetime
     {
         b.MaxPendingOrders = 1; await db.SaveChangesAsync();
         await Pickup("SCHEDULED", first.Id); await Pickup("SCHEDULED", first.Id);
-        await Service.ChangeAvailabilityAsync(first.Id,a.Id,new("FULL","Xe đầy cần về bàn giao"),default);
-        Assert.Equal(1,await db.PickupRequests.CountAsync(p => p.AcceptedCollectorId == second.Id));
-        Assert.Equal(1,await db.PickupRequests.CountAsync(p => p.Status == "PENDING"));
+        await Service.ChangeAvailabilityAsync(first.Id, a.Id, new("STOPPED", "Ngừng ca cần chuyển đơn"), default);
+        Assert.Equal(1, await db.PickupRequests.CountAsync(p => p.AcceptedCollectorId == second.Id));
+        Assert.Equal(1, await db.PickupRequests.CountAsync(p => p.Status == "PENDING"));
     }
     [Fact]
     public async Task ExpiredShiftTransfersOrder()
@@ -238,6 +251,117 @@ public sealed class EmployeeDispatchTests : IAsyncLifetime
         Assert.Null((await Read(id)).AcceptedCollectorId);Assert.False((await Read(id)).RequiresOwnerReview);
         await Service.ChangeAvailabilityAsync(first.Id,a.Id,new("AVAILABLE",null),default);await Service.DispatchAsync(default);
         Assert.Equal(first.Id,(await Read(id)).AcceptedCollectorId);
+    }
+
+    [Fact]
+    public async Task StoppedTransfersUnstartedWithin8KmAndBalancesAcrossNearbyAreas()
+    {
+        // Mô phỏng cụm Đà Nẵng: Hòa Quý (15.988, 108.235) -> Hòa Cường (~5.1 km) và Mỹ An – Mỹ Khê (~7.1 km).
+        var third = NewUser("DEPOT_EMPLOYEE");
+        db.DepotStaffs.Add(new DepotStaff { User = third, Depot = depot, StaffType = third.Role });
+        var myAn = new EmployeeCollectionArea { DepotId = depot.Id, Name = "Mỹ An – Mỹ Khê", Latitude = 16.0506, Longitude = 108.2489 };
+        db.EmployeeCollectionAreas.Add(myAn);
+        db.EmployeeDispatchShifts.Add(Shift(third, myAn));
+        area.Latitude = 15.9874; area.Longitude = 108.2562;
+        nearby.Latitude = 16.0322; nearby.Longitude = 108.2213;
+        await db.SaveChangesAsync();
+
+        var unstartedIds = new List<Guid>();
+        for (var i = 0; i < 6; i++)
+        {
+            var pid = await Pickup("SCHEDULED", first.Id);
+            var p = await db.PickupRequests.FindAsync(pid);
+            p!.Latitude = 15.988m; p.Longitude = 108.235m;
+            unstartedIds.Add(pid);
+        }
+        var started = await Pickup("IN_PROGRESS", first.Id);
+        await db.SaveChangesAsync();
+
+        // Nếu FULL trước rồi STOPPED -> toàn bộ đơn từng giữ tạm vẫn được giải phóng & chia tải cho cả 2 vùng gần nhất.
+        await Service.ChangeAvailabilityAsync(first.Id, a.Id, new("FULL", "Tạm dừng chở hàng về kho"), default);
+        Assert.All(unstartedIds, id => Assert.Null(db.PickupRequests.AsNoTracking().Single(p => p.Id == id).AcceptedCollectorId));
+        await Service.ChangeAvailabilityAsync(first.Id, a.Id, new("STOPPED", "Ngừng ca vì việc đột xuất"), default);
+
+        Assert.Equal(first.Id, (await Read(started)).AcceptedCollectorId);
+        var secondCount = await db.PickupRequests.CountAsync(p => unstartedIds.Contains(p.Id) && p.AcceptedCollectorId == second.Id);
+        var thirdCount = await db.PickupRequests.CountAsync(p => unstartedIds.Contains(p.Id) && p.AcceptedCollectorId == third.Id);
+        Assert.Equal(6, secondCount + thirdCount);
+        Assert.True(secondCount > 0 && thirdCount > 0, $"Kỳ vọng chia tải cho cả 2 nhân viên lân cận nhưng nhận second={secondCount}, third={thirdCount}");
+    }
+
+    [Fact]
+    public async Task ShiftHandoverCreatesDraftReceiptAndOnlyAddsVerifiedWeightAfterOwnerPosts()
+    {
+        var pickup = new PickupRequest
+        {
+            SellerId = seller.Id,
+            TargetDepotId = depot.Id,
+            AcceptedCollectorId = first.Id,
+            Latitude = 16.05m,
+            Longitude = 108.22m,
+            Address = "Điểm thu gom thực tế",
+            Status = "DONE",
+            DispatchReviewReason = "SHIFT_INTAKE_PENDING",
+            GrossAmount = 100000m,
+            NetAmount = 100000m,
+            StockReceivedAt = TestNow,
+            Items = [new PickupRequestItem { MaterialType = "PET", WeightKg = 10m, PricePerKg = 10000m, SubTotal = 100000m }],
+        };
+        db.PickupRequests.Add(pickup);
+        await db.SaveChangesAsync();
+
+        var scope = new DepotService(new Retrack.API.Repositories.DepotOwnerRepository(db), new Retrack.API.Repositories.DepotPaymentReadRepository(db));
+        var stock = new DepotStockService(new Retrack.API.Repositories.DepotStockRepository(db), new Retrack.API.Repositories.DepotBatchRepository(db), new Retrack.API.Repositories.DepotUnitOfWork(db), scope);
+
+        // 1. Đơn DONE từ ca thu gom chưa tự cộng vào tồn kho trước khi nhân viên chở về & chủ kho kiểm đếm.
+        var autoStockCount = await db.PickupRequestItems
+            .CountAsync(i => i.PickupRequest.TargetDepotId == depot.Id && i.PickupRequest.Status == "DONE"
+                && (i.PickupRequest.DispatchReviewReason == null || !i.PickupRequest.DispatchReviewReason.StartsWith("SHIFT_INTAKE_")));
+        Assert.Equal(0, autoStockCount);
+        Assert.Empty(await db.DepotStockReceipts.Where(r => r.DepotId == depot.Id).ToListAsync());
+
+        // 2. Nhân viên bấm Báo đầy xe (FULL) -> tự tạo phiếu nhập nháp 10 kg PET cho chủ kho (DRAFT, chưa cộng tồn).
+        await Service.ChangeAvailabilityAsync(first.Id, a.Id, new("FULL", "Xe đầy, chở hàng về kho kiểm đếm"), default);
+        var draft = Assert.Single(await db.DepotStockReceipts.Include(r => r.Lines).Where(r => r.DepotId == depot.Id).ToListAsync());
+        Assert.Equal("DRAFT", draft.Status);
+        Assert.StartsWith("EMPLOYEE_SHIFT_HANDOVER:", draft.SourceRevision);
+        Assert.Equal(100000m, draft.PurchaseCost);
+        var draftLine = Assert.Single(draft.Lines);
+        Assert.Equal("PET", draftLine.MaterialType);
+        Assert.Equal(10m, draftLine.Quantity);
+        Assert.Contains("NV khai báo", draftLine.ConditionNote);
+        Assert.StartsWith("SHIFT_INTAKE_DRAFTED:", (await Read(pickup.Id)).DispatchReviewReason);
+        Assert.Contains(await db.Notifications.ToListAsync(), n => n.UserId == depot.OwnerId && n.Category == "STOCK" && n.TargetId == draft.Id);
+
+        // 3. Mở lại ca rồi ngừng ca lần 2 không tạo trùng phiếu nháp cho cùng đơn đã gom.
+        await Service.ChangeAvailabilityAsync(first.Id, a.Id, new("AVAILABLE", null), default);
+        await Service.ChangeAvailabilityAsync(first.Id, a.Id, new("STOPPED", "Ngừng ca kết thúc ngày"), default);
+        Assert.Single(await db.DepotStockReceipts.Where(r => r.DepotId == depot.Id).ToListAsync());
+
+        // 4. Chủ kho cân lại thực tế chỉ còn 5 kg -> sửa phiếu nháp 10 kg -> 5 kg và ghi sổ (POSTED).
+        var loaded = await stock.GetAsync(depot.OwnerId, depot.Id, draft.Id);
+        await stock.UpdateDraftAsync(depot.OwnerId, depot.Id, draft.Id, new()
+        {
+            ExpectedRevision = loaded.Revision,
+            Reference = loaded.Reference,
+            PurchaseCost = loaded.PurchaseCost,
+            CostsConfirmed = true,
+            Lines = [new() { Kind = "MATERIAL", MaterialType = "PET", Name = "Nhựa PET", Unit = "kg", Quantity = 5m, ReferencePrice = 10000m, DirectCost = 0 }],
+            Expenses = [],
+        });
+        var posted = await stock.ReviewAsync(depot.OwnerId, depot.Id, draft.Id, "POSTED");
+        Assert.Equal("POSTED", posted.Status);
+        Assert.Equal(5m, Assert.Single(posted.Lines).Quantity);
+
+        // 5. Tổng khối lượng ghi nhận vào kho chỉ tính đúng 5 kg từ phiếu đã duyệt (không cộng lặp đơn gốc).
+        var postedKg = (await db.DepotStockLines.AsNoTracking()
+            .Where(x => x.Receipt.DepotId == depot.Id && x.Receipt.Status == "POSTED" && x.Kind == "MATERIAL")
+            .Select(x => x.Quantity).ToListAsync()).Sum();
+        var pickupAutoKg = (await db.PickupRequestItems.AsNoTracking()
+            .Where(i => i.PickupRequest.TargetDepotId == depot.Id && i.PickupRequest.Status == "DONE"
+                && (i.PickupRequest.DispatchReviewReason == null || !i.PickupRequest.DispatchReviewReason.StartsWith("SHIFT_INTAKE_")))
+            .Select(i => i.WeightKg).ToListAsync()).Sum();
+        Assert.Equal(5m, postedKg + pickupAutoKg);
     }
 
 }

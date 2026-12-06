@@ -21,7 +21,9 @@ public sealed class DepotInventoryRepository(AppDbContext db) : IDepotInventoryR
     }
     public async Task<PagedResult<InventoryHistoryDto>> HistoryAsync(Guid depotId, InventoryHistoryQuery query)
     {
-        var pickups = db.PickupRequests.AsNoTracking().Where(x => x.TargetDepotId == depotId && x.Status == "DONE")
+        var pickups = db.PickupRequests.AsNoTracking()
+            .Where(x => x.TargetDepotId == depotId && x.Status == "DONE"
+                && (x.DispatchReviewReason == null || !x.DispatchReviewReason.StartsWith("SHIFT_INTAKE_")))
             .Select(x => new HistoryHeader { Id = x.Id, SourceType = "PICKUP", Title = "Thu gom từ " + x.Seller.FullName,
                 Status = x.Status, ReceivedAt = x.StockReceivedAt ?? x.UpdatedAt });
         var receipts = db.DepotStockReceipts.AsNoTracking().Where(x => x.DepotId == depotId)
@@ -52,7 +54,8 @@ public sealed class DepotInventoryRepository(AppDbContext db) : IDepotInventoryR
     public async Task<List<DepotReceivedWeight>> ReceivedAsync(Guid depotId)
     {
         var received = await db.PickupRequestItems.AsNoTracking()
-        .Where(i => i.PickupRequest.TargetDepotId == depotId && i.PickupRequest.Status == "DONE")
+        .Where(i => i.PickupRequest.TargetDepotId == depotId && i.PickupRequest.Status == "DONE"
+            && (i.PickupRequest.DispatchReviewReason == null || !i.PickupRequest.DispatchReviewReason.StartsWith("SHIFT_INTAKE_")))
         .GroupBy(i => i.MaterialType).Select(g => new DepotReceivedWeight(g.Key, g.Sum(i => i.WeightKg))).ToListAsync();
         received.AddRange(await db.DepotStockLines.AsNoTracking()
             .Where(x => x.Receipt.DepotId == depotId && x.Receipt.Status == "POSTED" && x.Kind == "MATERIAL")

@@ -62,7 +62,10 @@ public sealed class DepotBatchRepository(AppDbContext db) : IDepotBatchRepositor
 
     public async Task LockDepotAsync(Guid depotId)
     {
-        var depot = await db.Depots.FromSqlInterpolated($"SELECT * FROM depots WHERE id = {depotId} FOR UPDATE").SingleOrDefaultAsync();
+        var query = db.Database.IsNpgsql()
+            ? db.Depots.FromSqlInterpolated($"SELECT * FROM depots WHERE id = {depotId} FOR UPDATE")
+            : db.Depots.Where(d => d.Id == depotId);
+        var depot = await query.SingleOrDefaultAsync();
         if (depot != null) await db.Entry(depot).ReloadAsync();
     }
     public Task<InventoryBatch?> FindOperationAsync(Guid id) => db.InventoryBatches.AsNoTracking().Include(b => b.TargetFactory).Include(b => b.DirectOfferFactory).SingleOrDefaultAsync(b => b.Id == id);
