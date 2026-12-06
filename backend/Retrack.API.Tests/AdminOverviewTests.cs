@@ -18,6 +18,7 @@ using Retrack.API.Models;
 using Retrack.API.Repositories;
 using Retrack.API.Services;
 using Xunit;
+using Retrack.API.Services.Admin;
 
 namespace Retrack.API.Tests;
 

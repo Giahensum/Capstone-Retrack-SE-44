@@ -7,8 +7,9 @@ using Retrack.API.Models;
 using Retrack.API.Models.Enums;
 using Retrack.API.Repositories;
 using Retrack.API.Services.Interfaces;
+using Retrack.API.DTOs.Admin;
 
-namespace Retrack.API.Services
+namespace Retrack.API.Services.Admin
 {
     public interface IAdminService
     {

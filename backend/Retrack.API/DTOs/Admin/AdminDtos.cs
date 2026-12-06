@@ -1,4 +1,4 @@
-namespace Retrack.API.DTOs
+namespace Retrack.API.DTOs.Admin
 {
     // ===== USERS =====
     public class UserListItemDto

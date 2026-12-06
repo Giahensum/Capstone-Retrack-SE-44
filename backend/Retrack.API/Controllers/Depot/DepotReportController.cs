@@ -5,6 +5,7 @@ using Retrack.API.DTOs;
 using RevenueReportDto = Retrack.API.DTOs.Depot.RevenueReportDto;
 using Retrack.API.DTOs.Depot;
 using Retrack.API.Services.Interfaces;
+using Retrack.API.DTOs.Admin;
 namespace Retrack.API.Controllers.Depot;
 
 [ApiController, Route("api/depot/reports"), Authorize(Roles = "DEPOT_OWNER")]

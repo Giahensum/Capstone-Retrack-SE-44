@@ -4,6 +4,7 @@ using Retrack.API.Repositories.Interfaces;
 using Retrack.API.DTOs;
 using Retrack.API.DTOs.Depot;
 using Retrack.API.Services.Interfaces;
+using Retrack.API.DTOs.Admin;
 
 namespace Retrack.API.Services.Depot;
 

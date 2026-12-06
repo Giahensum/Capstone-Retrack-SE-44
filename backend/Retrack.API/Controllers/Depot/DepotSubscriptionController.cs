@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Retrack.API.DTOs;
 using Retrack.API.DTOs.Depot;
 using Retrack.API.Services.Interfaces;
+using Retrack.API.DTOs.Admin;
 
 namespace Retrack.API.Controllers.Depot;
 

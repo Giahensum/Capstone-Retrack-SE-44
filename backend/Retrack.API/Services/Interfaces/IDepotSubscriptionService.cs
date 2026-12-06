@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Retrack.API.DTOs;
 using Retrack.API.DTOs.Depot;
+using Retrack.API.DTOs.Admin;
 
 namespace Retrack.API.Services.Interfaces;
 

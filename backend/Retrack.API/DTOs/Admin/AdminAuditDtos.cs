@@ -1,4 +1,4 @@
-namespace Retrack.API.DTOs;
+namespace Retrack.API.DTOs.Admin;
 
 /// <summary>Bộ lọc nhật ký lấy từ query string. From/To là ngày theo giờ Việt Nam, tính cả hai đầu.</summary>
 public class AuditLogFilterDto

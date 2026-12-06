@@ -4,6 +4,7 @@ using Retrack.API.DTOs;
 using Retrack.API.DTOs.Depot;
 using Retrack.API.Models;
 using Retrack.API.Repositories.Interfaces;
+using Retrack.API.DTOs.Admin;
 namespace Retrack.API.Repositories;
 
 public sealed class DepotVerificationRepository(AppDbContext db) : IDepotVerificationRepository

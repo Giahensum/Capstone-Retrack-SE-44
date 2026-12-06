@@ -3,7 +3,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
-namespace Retrack.API.Services;
+namespace Retrack.API.Services.Admin;
 
 /// <summary>
 /// Che dữ liệu nhạy cảm trong old_data/new_data của nhật ký trước khi trả cho Admin (API, CSV và đối chiếu tìm kiếm).

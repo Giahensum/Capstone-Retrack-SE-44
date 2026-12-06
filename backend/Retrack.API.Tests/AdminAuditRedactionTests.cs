@@ -3,6 +3,8 @@ using System.Text.Json;
 using Retrack.API.DTOs;
 using Retrack.API.Services;
 using Xunit;
+using Retrack.API.Services.Admin;
+using Retrack.API.DTOs.Admin;
 
 namespace Retrack.API.Tests;
 

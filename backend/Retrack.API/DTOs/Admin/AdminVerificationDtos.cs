@@ -1,4 +1,4 @@
-namespace Retrack.API.DTOs;
+namespace Retrack.API.DTOs.Admin;
 
 /// <summary>Quy tắc dùng chung cho Trung tâm xác minh của Admin.</summary>
 public static class AdminVerificationRules
