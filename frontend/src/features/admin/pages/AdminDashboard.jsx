@@ -1,7 +1,7 @@
 import { lazy, Suspense } from 'react';
 import { Routes, Route, Navigate, Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { LayoutDashboard, Users, UserPlus, Truck, Package, Banknote, Wallet, TrendingUp, PieChart, ShieldCheck, Tags, ScrollText, ArrowRight, Warehouse, Factory, ArrowLeftRight, Flag, Gavel, RefreshCw } from 'lucide-react';
+import { LayoutDashboard, Users, UserPlus, Truck, Package, Banknote, Wallet, TrendingUp, PieChart, ShieldCheck, Tags, ScrollText, ArrowRight, Warehouse, Factory, Flag, Gavel, RefreshCw } from 'lucide-react';
 import AdminLayout from '@/components/layout/AdminLayout';
 import { adminApi, apiErrorMessage } from '../api';
 import { formatCurrency, ROLE_LABEL } from '@/lib/utils';
@@ -22,7 +22,6 @@ import LiquidationDisputes from './LiquidationDisputes';
 const VerificationCenter = lazy(() => import('./VerificationCenter'));
 const DepotDirectory = lazy(() => import('./DepotDirectory'));
 const FactoryDirectory = lazy(() => import('./FactoryDirectory'));
-const OrderOversight = lazy(() => import('./OrderOversight'));
 
 function sevenDaysAgoISO() {
   const d = new Date();
@@ -48,7 +47,6 @@ const SHORTCUTS = [
   { to: '/admin/verifications', icon: ShieldCheck, label: 'Xác minh hồ sơ', desc: 'Duyệt hồ sơ kho vựa và nhà máy', tone: 'bg-teal-50 text-teal-700' },
   { to: '/admin/depots', icon: Warehouse, label: 'Kho vựa', desc: 'Danh sách, gói dịch vụ, khóa hoặc mở', tone: 'bg-emerald-50 text-emerald-700' },
   { to: '/admin/factories', icon: Factory, label: 'Nhà máy', desc: 'Danh sách, đối tác và hợp đồng', tone: 'bg-emerald-50 text-emerald-700' },
-  { to: '/admin/orders', icon: ArrowLeftRight, label: 'Giao dịch và đơn hàng', desc: 'Theo dõi đơn, lô, vận chuyển, thanh lý', tone: 'bg-blue-50 text-blue-700' },
   { to: '/admin/liquidation-disputes', icon: Flag, label: 'Báo bỏ mua thanh lý', desc: 'Quyết định tiếp tục hoặc hủy', tone: 'bg-red-50 text-red-700' },
   { to: '/admin/market-prices', icon: Tags, label: 'Bảng giá thị trường', desc: 'Giá tham khảo theo vật liệu', tone: 'bg-amber-50 text-amber-700' },
   { to: '/admin/billing', icon: Banknote, label: 'Gói dịch vụ & Doanh thu', desc: 'Đối soát đơn gói và hoàn tiền', tone: 'bg-amber-50 text-amber-700' },
@@ -171,7 +169,6 @@ export default function AdminDashboard() {
         <Route path="factories" element={<FactoryDirectory />} />
         <Route path="verifications" element={<VerificationCenter />} />
         <Route path="liquidation-disputes" element={<LiquidationDisputes />} />
-        <Route path="orders" element={<OrderOversight />} />
         <Route path="market-prices" element={<MarketPrices />} />
         <Route path="billing" element={<SubscriptionBilling />} />
         <Route path="audit-logs" element={<AuditLogs />} />
