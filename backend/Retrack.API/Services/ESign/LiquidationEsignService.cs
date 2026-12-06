@@ -206,13 +206,8 @@ public sealed partial class LiquidationEsignService(
         return new EnvelopeSigner(seller ? "1" : "2", user.Email, user.FullName, id.ToString(), seller ? SellerAnchor : BuyerAnchor);
     }
 
-    private string ReturnUrl(string role, LiquidationAgreement a)
-    {
-        var frontend = (config["Frontend:Url"] ?? "http://localhost:5173").TrimEnd('/');
-        return role == "SELLER"
-            ? $"{frontend}/seller/liquidations/v2/{a.LotId}?esign=return&agreement={a.Id}"
-            : $"{frontend}/depot/liquidations?view=PURCHASES&campaignId={a.LotId}&esign=return&agreement={a.Id}";
-    }
+    private string ReturnUrl(string role, LiquidationAgreement a) =>
+        EsignReturnUrls.Liquidation(config["Frontend:Url"], role == "SELLER", a.LotId, a.Id, a.DepotId);
 
     /// <summary>Nội dung hợp đồng hiện tại: phiên chốt cân lấy số lượng/thành tiền từ bảng cân đã xác nhận, phiên cũ lấy lượng đã đăng.</summary>
     private async Task<LiquidationContract> ContractOfAsync(LiquidationAgreement a, CancellationToken ct)

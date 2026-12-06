@@ -36,12 +36,13 @@ export const isPartnershipEsignActive = (status) => !!status?.configured && !sta
 /**
  * Khi DocuSign đưa người dùng quay lại (?esign=return&partnership=<id>&event=...[&depotId=...]), đọc lại trạng thái ký, báo kết quả rồi chỉ xóa
  * các tham số ký khỏi địa chỉ (giữ lại tab...) bằng router để lịch sử trình duyệt không bị lệch.
- * `onDone(status, partnershipId)` chạy sau khi cập nhật xong; `onDepot(depotId)` (chỉ trang Chủ vựa) chọn lại đúng kho của hợp đồng.
+ * `onDone(status, partnershipId)` chạy sau khi cập nhật xong. Chọn lại đúng kho của hợp đồng do DepotProvider làm từ ?depotId= ngay lúc render
+ * (trang con mở đúng kho từ đầu); `depotId` truyền vào (chỉ trang Chủ vựa) là kho đang chọn, dùng khi địa chỉ quay lại cũ không kèm depotId.
  */
-export function usePartnershipEsignReturn(onDone, { onDepot } = {}) {
+export function usePartnershipEsignReturn(onDone, { depotId: currentDepotId } = {}) {
   const doneRef = useRef(onDone);
-  const depotRef = useRef(onDepot);
-  useEffect(() => { doneRef.current = onDone; depotRef.current = onDepot; }, [onDone, onDepot]);
+  const depotRef = useRef(currentDepotId);
+  useEffect(() => { doneRef.current = onDone; depotRef.current = currentDepotId; }, [onDone, currentDepotId]);
   const client = useQueryClient();
   const [params, setParams] = useSearchParams();
   const handled = useRef(null);
@@ -50,7 +51,7 @@ export function usePartnershipEsignReturn(onDone, { onDepot } = {}) {
     if (!isReturn) return;
     const id = params.get('partnership');
     const event = params.get('event');
-    const depotId = params.get('depotId') || undefined;
+    const depotId = params.get('depotId') || depotRef.current || undefined;
     const key = `${id}|${event}`;
     if (handled.current === key) return;
     handled.current = key;
@@ -58,7 +59,6 @@ export function usePartnershipEsignReturn(onDone, { onDepot } = {}) {
     ['esign', 'partnership', 'event', 'depotId'].forEach((name) => rest.delete(name));
     setParams(rest, { replace: true });
     if (!id) return;
-    if (depotId) depotRef.current?.(depotId);
     if (event && event !== 'signing_complete') toast('Bạn chưa hoàn tất việc ký hợp đồng.');
     refreshEsign(id, depotId)
       .then((status) => {
