@@ -12,7 +12,8 @@ public record SubscriptionApprovalDto(string Reference);
 public record SubscriptionRejectionDto(string Reason);
 public record SubscriptionPriceDto(decimal MonthlyPrice);
 /// <summary>Thông tin gói công khai cho trang giới thiệu; không chứa dữ liệu kho hay người dùng.</summary>
-public record PublicDepotPlanDto(bool SubscriptionOnly, decimal MonthlyPrice, int TrialDays);
+public record PublicDepotPlanDto(bool SubscriptionOnly, decimal MonthlyPrice, int TrialDays,
+    int MaxDepotsPerOwner = 5, int MaxActiveStaffPerDepot = 10);
 // PaidRevenue là tiền gói đã thu; NetRevenue trừ phần đã thực chuyển hoàn. Tiền hàng không bao giờ được cộng vào đây.
 public record SubscriptionAdminSummaryDto(decimal MonthlyPrice, decimal PaidRevenue, int PaidOrderCount, int PendingProofCount,
     decimal RefundedAmount = 0, decimal ApprovedAwaitingTransfer = 0, int OpenRefundCount = 0, decimal NetRevenue = 0,

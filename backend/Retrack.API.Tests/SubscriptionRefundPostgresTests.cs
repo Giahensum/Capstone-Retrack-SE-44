@@ -63,7 +63,8 @@ public sealed class SubscriptionRefundPostgresTests : IAsyncLifetime
     }
 
     private AppDbContext Open() => new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connection).Options);
-    private async Task<T> Run<T>(Func<DepotSubscriptionService, Task<T>> action) { await using var db = Open(); return await action(new(new DepotSubscriptionRepository(db), new NoPayOs(), clock)); }
+    private async Task<T> Run<T>(Func<DepotSubscriptionService, Task<T>> action, DepotCapacityOptions? capacity = null) { await using var db = Open(); return await action(new(new DepotSubscriptionRepository(db), new NoPayOs(), clock,
+        Microsoft.Extensions.Options.Options.Create(capacity ?? new DepotCapacityOptions()))); }
     private async Task Run(Func<DepotSubscriptionService, Task> action) { await using var db = Open(); await action(new(new DepotSubscriptionRepository(db), new NoPayOs(), clock)); }
 
     /// <summary>Mua một tháng bằng chuyển khoản + Admin đối soát; trả về đơn đã PAID.</summary>
@@ -86,6 +87,9 @@ public sealed class SubscriptionRefundPostgresTests : IAsyncLifetime
     {
         var plan = await Run(s => s.PublicPlanAsync());
         Assert.Equal(new PublicDepotPlanDto(true, 199000m, 14), plan);
+        var configured = await Run(s => s.PublicPlanAsync(), new() { MaxDepotsPerOwner = 3, MaxActiveStaffPerDepot = 8 });
+        Assert.Equal(3, configured.MaxDepotsPerOwner);
+        Assert.Equal(8, configured.MaxActiveStaffPerDepot);
         await Run(s => s.SetPriceAsync(adminUser, 249000m));
         Assert.Equal(249000m, (await Run(s => s.PublicPlanAsync())).MonthlyPrice);
         await using (var db = Open()) await db.Database.ExecuteSqlRawAsync("UPDATE system_configs SET config_value = 'PLATFORM_MONEY' WHERE config_key = 'BUSINESS_MODEL'");
