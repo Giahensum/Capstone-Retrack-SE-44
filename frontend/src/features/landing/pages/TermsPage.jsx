@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { usePublicPlan } from '../usePublicPlan';
 import { PublicShell, PublicSection } from '../components/PublicShell';
 
 // Điều khoản sử dụng và chính sách công khai của RETRACK (bản đồ án).
@@ -16,6 +17,7 @@ const TOC = [
 ];
 
 export default function TermsPage() {
+  const plan = usePublicPlan();
   return (
     <PublicShell>
       <div className="mb-8 max-w-3xl">
@@ -49,7 +51,7 @@ export default function TermsPage() {
 
           <PublicSection id="goi" title="2. Gói quản lý kho vựa">
             <ul>
-              <li>Một gói gồm toàn bộ tính năng của kho vựa; chưa chia cấp gói, chưa giới hạn số nhân viên, số phiếu hay số lô.</li>
+              <li>Một gói gồm toàn bộ tính năng của kho vựa, chưa chia cấp tính năng. Số kho và nhân sự theo giới hạn cấu hình hiện hành, được công bố tại trang Gói dịch vụ.</li>
               <li>Giá niêm yết tại trang <Link to="/goi-dich-vu" className="font-bold text-[#446900] hover:underline">Gói dịch vụ</Link>, tính theo kho và theo tháng lịch. Giá mới chỉ áp dụng cho đơn mua lập sau thời điểm đổi giá.</li>
               <li>Mỗi kho được dùng thử một lần; một mã số thuế chỉ được dùng thử một lần dù đăng ký nhiều kho.</li>
               <li>Gói được kích hoạt khi tiền thực nhận đã được đối soát (Admin duyệt chứng từ hoặc cổng thanh toán xác nhận đúng đơn, đúng số tiền). Gửi ảnh chứng từ chưa đồng nghĩa với đã kích hoạt.</li>
@@ -57,6 +59,7 @@ export default function TermsPage() {
             </ul>
           </PublicSection>
 
+          {plan.data?.maxDepotsPerOwner && plan.data?.maxActiveStaffPerDepot && <p className="rounded-2xl border border-[#dce5d5] bg-white p-5 text-sm text-[#52614d]">Giới hạn hiện hành: {plan.data.maxDepotsPerOwner} kho/chủ, {plan.data.maxActiveStaffPerDepot} nhân sự đang hoạt động/kho (nhân viên và tài xế).</p>}
           <PublicSection id="tien-hang" title="3. Tiền hàng và thanh toán giữa các bên">
             <ul>
               <li>Với giao dịch hàng hóa mới, RETRACK không thu hộ tiền hàng, không giữ tiền cọc và không thu hoa hồng.</li>
@@ -69,8 +72,8 @@ export default function TermsPage() {
           <PublicSection id="dau-gia" title="4. Đấu giá thanh lý của Seller">
             <ul>
               <li>Mỗi phiên có thể gồm nhiều hạng mục; mỗi hạng mục có số lượng, đơn vị, giá khởi điểm, bước giá và người thắng riêng.</li>
-              <li>Tiền mua = đơn giá trúng × số lượng Seller đã đăng. Số lượng và đơn vị hiển thị trước khi trả giá và không được sửa sau khi đã có người trả giá.</li>
-              <li>Kho vựa khảo sát trước khi trả giá và tự chịu hao hụt, tạp chất, chi phí phân loại sau khi mua. Lượng thực nhập kho chỉ dùng để tính giá vốn, không làm giảm tiền phải trả Seller.</li>
+              <li>Phiên mới: tiền mua = đơn giá trúng × lượng bàn giao được Depot và Seller cùng xác nhận. Phế liệu ghi kg; đồ tái sử dụng ghi cái/bộ theo hạng mục. Lượng Seller đăng là căn cứ mô tả ban đầu; phiên cũ giữ cách tính đã công bố của phiên đó.</li>
+              <li>Kho vựa khảo sát trước khi trả giá. Sau khi chốt lượng bàn giao, hao hụt và chi phí phân loại do kho tự chịu; lượng thực nhập kho dùng tính giá vốn và không tự giảm tiền mua đã chốt.</li>
               <li>Phiên đóng đúng giờ đã công bố; trả giá sát giờ không làm lùi giờ đóng.</li>
               <li>Hai bên có thể tự thỏa thuận tiền cọc ngoài RETRACK. Khi người thắng bỏ mua, hệ thống lưu lý do và lịch sử để Admin xử lý; RETRACK không tự phạt tiền, không tự tịch thu cọc và không tự chuyển quyền mua cho người trả giá thứ hai.</li>
             </ul>
@@ -86,7 +89,7 @@ export default function TermsPage() {
               <li><b>Lỗi dịch vụ đã được xác minh:</b> Admin xem xét hoàn toàn bộ hoặc một phần, tổng tiền hoàn không vượt số tiền của đơn.</li>
               <li><b>Tiền đến sau khi đơn đã đóng:</b> được đưa vào đối soát, không tự kích hoạt gói trùng.</li>
             </ul>
-            <p>Mỗi yêu cầu lưu số tiền, lý do, người duyệt, chứng từ, trạng thái và lịch sử. “Đã duyệt” chưa có nghĩa là tiền đã về tài khoản: yêu cầu chỉ chuyển sang “Đã chuyển tiền hoàn” khi Admin ghi nhận mã giao dịch chuyển trả.</p>
+            <p>Mỗi yêu cầu lưu số tiền, lý do, người duyệt, chứng từ, trạng thái và lịch sử. “Đã duyệt” chưa có nghĩa là tiền đã về tài khoản: yêu cầu chỉ hoàn tất khi có kết quả chuyển hoàn thành công từ cổng chi hoặc căn cứ chuyển trả do Admin ghi nhận.</p>
           </PublicSection>
 
           <PublicSection id="chung-tu" title="6. Chứng từ và thuế">

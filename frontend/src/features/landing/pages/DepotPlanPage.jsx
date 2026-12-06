@@ -1,7 +1,8 @@
-import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { CheckCircle2, Info, Loader2 } from 'lucide-react';
-import api from '@/lib/axios';
+import { useAuth } from '@/hooks/useAuth';
+import { workspacePath } from '../publicNavigation';
+import { usePublicPlan, planMoney } from '../usePublicPlan';
 import { PublicShell, PublicSection } from '../components/PublicShell';
 
 // Trang công khai giới thiệu gói quản lý Depot. Giá và số ngày dùng thử lấy từ server (Admin có thể đổi giá cho đơn mới).
@@ -18,14 +19,11 @@ const FREE_ROLES = [
   ['Factory (nhà máy)', 'Đặt mua, nhận hàng, quyết toán với kho.'],
   ['Nhân viên kho, tài xế', 'Dùng theo quyền kho cấp, không mua gói riêng.'],
 ];
-const money = (v) => `${Number(v).toLocaleString('vi-VN')}đ`;
+const money = planMoney;
 
 export default function DepotPlanPage() {
-  const plan = useQuery({
-    queryKey: ['public-depot-plan'],
-    staleTime: 60 * 1000,
-    queryFn: async () => (await api.get('/public/depot-plan')).data.data,
-  });
+  const plan = usePublicPlan();
+  const { user } = useAuth();
 
   return (
     <PublicShell>
@@ -60,15 +58,18 @@ export default function DepotPlanPage() {
                 <li className="flex gap-2"><CheckCircle2 className="mt-0.5 size-4 shrink-0 text-[#446900]" />Dùng thử miễn phí {plan.data.trialDays} ngày, một lần cho mỗi kho (mỗi mã số thuế chỉ được dùng thử một lần).</li>
                 <li className="flex gap-2"><CheckCircle2 className="mt-0.5 size-4 shrink-0 text-[#446900]" />Tính phí theo từng kho: chủ kho có nhiều kho thì mỗi kho có hạn dùng riêng.</li>
                 <li className="flex gap-2"><CheckCircle2 className="mt-0.5 size-4 shrink-0 text-[#446900]" />Mỗi lần mua là một tháng lịch, cộng nối tiếp sau hạn hiện tại. Không tự gia hạn, không tự trừ tiền.</li>
-                <li className="flex gap-2"><CheckCircle2 className="mt-0.5 size-4 shrink-0 text-[#446900]" />Chưa chia cấp gói, chưa giới hạn số nhân viên, số phiếu hay số lô.</li>
+                <li className="flex gap-2"><CheckCircle2 className="mt-0.5 size-4 shrink-0 text-[#446900]" />Một gói gồm toàn bộ tính năng Depot, không chia cấp tính năng.</li>
               </ul>
+              <p className="mt-4 text-sm leading-6 text-[#424936]">{plan.data.maxDepotsPerOwner && plan.data.maxActiveStaffPerDepot
+                ? `Giới hạn hiện hành: tối đa ${plan.data.maxDepotsPerOwner} kho/chủ và ${plan.data.maxActiveStaffPerDepot} nhân sự đang hoạt động/kho, gồm nhân viên và tài xế.`
+                : 'Số kho và nhân sự áp dụng theo giới hạn hệ thống, hiển thị khi quản lý kho.'}</p>
               {!plan.data.subscriptionOnly && (
                 <p className="mt-4 flex gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
                   <Info className="mt-0.5 size-4 shrink-0" /> Gói quản lý hiện chưa mở bán trên hệ thống. Thông tin trên để tham khảo.
                 </p>
               )}
-              <Link to="/register" className="mt-6 inline-flex w-full justify-center rounded-full bg-[#a3e635] px-5 py-3 text-sm font-bold text-[#0b1c30] hover:bg-[#bef264]">
-                Đăng ký tài khoản chủ kho
+              <Link to={user ? user.role === 'DEPOT_OWNER' ? '/depot/subscription' : workspacePath(user.role) : '/register'} className="mt-6 inline-flex w-full justify-center rounded-full bg-[#a3e635] px-5 py-3 text-sm font-bold text-[#0b1c30] hover:bg-[#bef264]">
+                {user ? user.role === 'DEPOT_OWNER' ? 'Quản lý gói của kho' : 'Vào khu vực của bạn' : 'Đăng ký tài khoản'}
               </Link>
               <p className="mt-2 text-center text-xs text-[#424936]">Kho cần được Admin duyệt hồ sơ; mua gói không thay việc duyệt hồ sơ.</p>
             </>

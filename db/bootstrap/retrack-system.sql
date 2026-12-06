@@ -2726,6 +2726,138 @@ BEGIN
         ON CONFLICT (depot_id, material_type) DO NOTHING;
     END IF;
 END $buying_prices_demo$;
+
+-- RETRACK_PET_FIFO_DEMO_BEGIN
+-- DB demo đang có dữ liệu: sao lưu, dừng app/worker, chọn CHỈ khối BEGIN/END marker này.
+-- Một DO là một giao dịch nguyên tử cho cả 4 kho. Không cần chạy lại bootstrap/seed khác.
+-- Chỉ đổi phần còn khả dụng của nguồn PET seed đã biết; không reset lô, tiền hoặc lịch sử.
+-- Nếu tồn đã thay đổi/nguồn đã có snapshot hoặc điều chỉnh: dừng, không tự ép lại 1 tấn.
+DO $pet_fifo_demo$
+DECLARE
+    d RECORD; s RECORD; n INTEGER; present INTEGER; active_quantity NUMERIC; free_quantity NUMERIC;
+    receipt UUID; line UUID; old_receipt UUID; old_lines UUID[]; receipt_ids UUID[]; line_ids UUID[];
+    prices NUMERIC[] := ARRAY[6000,7000,8000,9000,10000,11000,8500];
+    qty NUMERIC; price NUMERIC; first_date TIMESTAMPTZ;
+BEGIN
+    IF current_setting('retrack.seed_demo',true) = 'off' THEN RETURN; END IF;
+    IF (SELECT count(*) FROM depots WHERE id IN (
+        '00000000-0000-0000-0000-000000000010','00000000-0000-0000-0000-000000000011',
+        'fa100000-0000-4000-8000-000000000001','fa100000-0000-4000-8000-000000000002')) <> 4 THEN
+        RAISE EXCEPTION 'Seed FIFO PET cần đủ 4 kho demo gốc. Không thay đổi dữ liệu.';
+    END IF;
+    -- Cùng thứ tự khóa depot như nghiệp vụ giữ/xuất/hủy tồn; vẫn dừng app khi nâng DB.
+    PERFORM id FROM depots WHERE id IN (
+        '00000000-0000-0000-0000-000000000010','00000000-0000-0000-0000-000000000011',
+        'fa100000-0000-4000-8000-000000000001','fa100000-0000-4000-8000-000000000002') ORDER BY id FOR UPDATE;
+    FOR d IN SELECT *,row_number() OVER(ORDER BY id)::int AS pos FROM depots WHERE id IN (
+        '00000000-0000-0000-0000-000000000010','00000000-0000-0000-0000-000000000011',
+        'fa100000-0000-4000-8000-000000000001','fa100000-0000-4000-8000-000000000002') ORDER BY id LOOP
+        receipt_ids := ARRAY[]::UUID[]; line_ids := ARRAY[]::UUID[];
+        FOR n IN 1..7 LOOP
+            receipt_ids := array_append(receipt_ids,md5('retrack-pet-fifo-v1-receipt-'||d.id||'-'||n)::UUID);
+            line_ids := array_append(line_ids,md5('retrack-pet-fifo-v1-line-'||d.id||'-'||n)::UUID);
+        END LOOP;
+        SELECT count(*) INTO present FROM depot_stock_receipts WHERE id=ANY(receipt_ids);
+        IF present > 0 OR EXISTS(SELECT 1 FROM depot_stock_lines WHERE id=ANY(line_ids)) THEN
+            IF present <> 7 OR (SELECT count(*) FROM depot_stock_lines l JOIN depot_stock_receipts r ON r.id=l.receipt_id
+                WHERE l.id=ANY(line_ids) AND r.id=ANY(receipt_ids) AND r.depot_id=d.id
+                    AND r.reference LIKE '[DEMO FIFO PET V1]%' AND l.material_type='PET' AND l.kind='MATERIAL') <> 7 THEN
+                RAISE EXCEPTION 'Kho %: bộ FIFO PET tồn tại một phần/không khớp. Không ghi đè.',d.name;
+            END IF;
+            RAISE NOTICE 'Kho %: đã có 7 đợt FIFO PET; giữ nguyên hàng đã dùng, không bù lại tồn.',d.name;
+            CONTINUE;
+        END IF;
+        old_receipt := ('fc300000-0000-4000-8000-'||lpad(d.pos::text,12,'0'))::UUID;
+        old_lines := ARRAY[
+            ('fc400000-0000-4000-8000-'||lpad((d.pos*100+2)::text,12,'0'))::UUID,
+            ('fd500000-0000-4000-8000-'||lpad((d.pos*100+2)::text,12,'0'))::UUID];
+        IF d.pos=1 THEN
+            old_lines := old_lines || ARRAY['d8900000-0000-4000-8000-000000000001'::UUID,
+                'd8900000-0000-4000-8000-000000000002'::UUID];
+        END IF;
+        IF NOT EXISTS(SELECT 1 FROM depot_stock_receipts WHERE id=old_receipt AND depot_id=d.id
+            AND source_type='OPENING_BALANCE' AND status='POSTED' AND reference='Kiểm kê hàng phân loại đầu kỳ')
+            OR EXISTS(SELECT 1 FROM depot_batch_cost_sources WHERE source_type='RECEIPT' AND source_id=ANY(old_lines))
+            OR EXISTS(SELECT 1 FROM depot_stock_cost_adjustments WHERE line_id=ANY(old_lines))
+            OR EXISTS(SELECT 1 FROM depot_stock_expenses e JOIN depot_stock_lines l ON l.receipt_id=e.receipt_id WHERE l.id=ANY(old_lines)) THEN
+            RAISE EXCEPTION 'Kho %: nguồn PET gốc không còn nguyên trạng hoặc đã có snapshot/điều chỉnh/chi phí. Không sửa lịch sử.',d.name;
+        END IF;
+        SELECT coalesce(sum(b.declared_weight_kg),0) INTO active_quantity FROM inventory_batches b
+        WHERE b.depot_id=d.id AND b.material_type IN ('PET','Nhựa PET') AND b.status NOT IN ('CANCELLED','RETURNED')
+            AND (b.status<>'REJECTED' OR b.factory_received_at IS NOT NULL
+                OR EXISTS(SELECT 1 FROM batch_quality_checks q WHERE q.batch_id=b.id)
+                OR EXISTS(SELECT 1 FROM transport_jobs t WHERE t.batch_id=b.id AND t.status IN ('PICKED_UP','DELIVERED')));
+        SELECT coalesce(sum(x.quantity),0)-active_quantity INTO free_quantity FROM (
+            SELECT i.weight_kg quantity FROM pickup_request_items i JOIN pickup_requests p ON p.id=i.pickup_request_id
+                WHERE p.target_depot_id=d.id AND p.status='DONE' AND i.material_type IN ('PET','Nhựa PET')
+            UNION ALL SELECT l.quantity FROM depot_stock_lines l JOIN depot_stock_receipts r ON r.id=l.receipt_id
+                WHERE r.depot_id=d.id AND r.status='POSTED' AND l.kind='MATERIAL' AND l.material_type IN ('PET','Nhựa PET')
+        ) x;
+        IF free_quantity <> 1000 THEN
+            RAISE EXCEPTION 'Kho %: PET khả dụng là % kg, khác 1.000 kg của seed gốc. Không bơm thêm hay xóa hàng.',d.name,free_quantity;
+        END IF;
+        -- Chỉ thay nguồn demo chưa có snapshot. Lô cũ chưa truy nguồn vẫn chiếm đủ tổng lượng;
+        -- không sửa bất kỳ đơn Seller, lô xuất hay giá đã chốt nào.
+        IF EXISTS(SELECT 1 FROM inventory_batches b WHERE b.depot_id=d.id AND b.material_type IN ('PET','Nhựa PET')
+            AND b.id NOT IN ('00000000-0000-0000-0000-000000001101','00000000-0000-0000-0000-000000001111',
+                '00000000-0000-0000-0000-000000001114')
+            AND b.id::text NOT LIKE 'd6100000-0000-4000-8000-%'
+            AND b.id::text NOT LIKE 'd8500000-0000-4000-8000-%'
+            AND b.id <> ('fc600000-0000-4000-8000-'||lpad(d.pos::text,12,'0'))::UUID) THEN
+            RAISE EXCEPTION 'Kho %: có lô PET ngoài bộ demo. Cần đối soát, không tự đổi tồn.',d.name;
+        END IF;
+        FOR s IN SELECT l.*,r.depot_id,r.status receipt_status,r.source_type,r.request_hash
+            FROM depot_stock_lines l JOIN depot_stock_receipts r ON r.id=l.receipt_id WHERE l.id=ANY(old_lines)
+            ORDER BY array_position(old_lines,l.id)
+        LOOP
+            IF s.depot_id<>d.id OR s.receipt_status<>'POSTED' OR s.source_type<>'OPENING_BALANCE'
+                OR s.request_hash<>repeat('0',64) OR s.kind<>'MATERIAL' OR s.material_type<>'PET'
+                OR s.unit<>'kg' OR s.direct_cost<>0 OR s.agreement_item_id IS NOT NULL THEN
+                RAISE EXCEPTION 'Kho %: nguồn demo PET đã đổi nội dung. Không ghi đè.',d.name;
+            END IF;
+            IF (s.receipt_id=old_receipt AND (s.allocated_cost IS NULL OR
+                s.allocated_cost/s.quantity <> round(8000*(1+(d.pos-1)*0.03),0)
+                    + CASE WHEN array_position(old_lines,s.id)=2 THEN round(round(8000*(1+(d.pos-1)*0.03),0)*0.05,0) ELSE 0 END))
+                OR (s.receipt_id<>old_receipt AND (s.quantity<>450 OR s.allocated_cost IS NOT NULL OR s.reference_price<>0)) THEN
+                RAISE EXCEPTION 'Kho %: vốn hoặc nguồn Driver demo đã đổi. Không ghi đè.',d.name;
+            END IF;
+            qty := least(s.quantity,free_quantity);
+            IF qty<=0 THEN CONTINUE; END IF;
+            IF qty=s.quantity THEN
+                IF s.receipt_id<>old_receipt THEN
+                    RAISE EXCEPTION 'Kho %: nguồn Driver không còn lượng giữ cho lô demo. Cần đối soát.',d.name;
+                END IF;
+                DELETE FROM depot_stock_lines WHERE id=s.id;
+            ELSE
+                UPDATE depot_stock_lines SET allocated_cost=round(allocated_cost*(quantity-qty)/quantity,0),
+                    quantity=quantity-qty WHERE id=s.id;
+            END IF;
+            free_quantity := free_quantity-qty;
+        END LOOP;
+        IF free_quantity<>0 THEN
+            RAISE EXCEPTION 'Kho %: không đủ nguồn tồn đầu kỳ demo để tách PET, không sửa nguồn thực.',d.name;
+        END IF;
+        UPDATE depot_stock_receipts r SET purchase_cost=(SELECT coalesce(sum(l.allocated_cost),0) FROM depot_stock_lines l WHERE l.receipt_id=r.id)
+            WHERE r.id=old_receipt;
+        SELECT greatest(NOW(),coalesce(max(received_at),NOW())) INTO first_date FROM (
+            SELECT received_at FROM depot_stock_receipts WHERE depot_id=d.id AND status='POSTED'
+            UNION ALL SELECT coalesce(stock_received_at,updated_at) FROM pickup_requests WHERE target_depot_id=d.id AND status='DONE'
+        ) x;
+        FOR n IN 1..7 LOOP
+            receipt := receipt_ids[n]; line := line_ids[n]; qty := CASE WHEN n<=6 THEN 50 ELSE 700 END;
+            price := prices[n]+(d.pos-1)*200;
+            INSERT INTO depot_stock_receipts(id,depot_id,created_by,source_type,reference,status,received_at,
+                purchase_cost,costs_confirmed,request_hash,posted_at,posted_by)
+            VALUES(receipt,d.id,d.owner_id,'OPENING_BALANCE','[DEMO FIFO PET V1] Đợt '||lpad(n::text,2,'0'),
+                'POSTED',first_date+n*interval '1 second',qty*price,true,repeat('0',64),NOW(),d.owner_id);
+            INSERT INTO depot_stock_lines(id,receipt_id,kind,material_type,name,unit,quantity,reference_price,direct_cost,allocated_cost,condition_note,position)
+            VALUES(line,receipt,'MATERIAL','PET','Nhựa PET','kg',qty,price,0,qty*price,
+                'Nguồn demo FIFO; vốn nhập đã gồm chi phí trực tiếp. Không phải giá thu mua công bố.',0);
+        END LOOP;
+        RAISE NOTICE 'Kho %: PET khả dụng 1.000 kg = 6 đợt x 50 kg + 700 kg; vốn đợt đầu % đ/kg.',d.name,prices[1]+(d.pos-1)*200;
+    END LOOP;
+END $pet_fifo_demo$;
+-- RETRACK_PET_FIFO_DEMO_END
 -- RETRACK_SEED_END
 
 COMMIT;
