@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { useDepotQuery, money, number } from '../depotApi';
+import { useDepotQuery, money, number, amount as exactAmount } from '../depotApi';
 import { Cards, QueryState, GridTable, cellClass } from './DepotUI';
 import CostTransactions from './CostTransactions';
 import BatchDetailSection from './BatchDetailSection';
@@ -10,10 +10,10 @@ export default function CostReportPanel({ period }) {
   const d = query.data;
   return <QueryState query={query}>{d && <div className="space-y-5">
     <Cards items={[
-      { label: 'Tiền hàng, chưa VAT', value: amount(d.netRevenue), icon: 'payments', description: 'Tiền theo quyết toán trừ VAT đầu ra đã khai, cộng tiền bán đồ cũ ghi ngoài hệ thống.' },
-      { label: 'Giá vốn đã xác định', value: money(d.knownCostOfGoods), icon: 'inventory_2', description: d.incompleteCount ? 'Mới là phần xác định được; còn giao dịch thiếu nguồn vốn hoặc quyết toán.' : 'Nguồn FIFO của lô xuất và phần giá vốn đồ cũ đã bán.' },
-      { label: 'Chi phí bán đã ghi', value: money(d.sellingCosts), icon: 'receipt_long', description: 'Chi phí giao/bán gắn với giao dịch, gồm cả khoản bổ sung sau kỳ.' },
-      { label: d.incompleteCount ? 'Chênh lệch đã xác định' : 'Chênh lệch tiền hàng', value: amount(d.determinedDifference ?? d.pretaxDifference), icon: 'analytics', description: d.incompleteCount ? `Chỉ ${number(d.transactionCount - d.incompleteCount)} giao dịch đủ dữ liệu; còn ${number(d.incompleteCount)} chưa chốt.` : 'Tiền hàng, chưa VAT − giá vốn − chi phí bán. Chưa tính thuế thu nhập.' }
+      { label: 'Tiền hàng, chưa VAT', value: amount(exactAmount(d, 'netRevenue')), icon: 'payments', description: 'Tiền theo quyết toán trừ VAT đầu ra đã khai, cộng tiền bán đồ cũ ghi ngoài hệ thống.' },
+      { label: 'Giá vốn đã xác định', value: money(exactAmount(d, 'knownCostOfGoods')), icon: 'inventory_2', description: d.incompleteCount ? 'Mới là phần xác định được; còn giao dịch thiếu nguồn vốn hoặc quyết toán.' : 'Nguồn FIFO của lô xuất và phần giá vốn đồ cũ đã bán.' },
+      { label: 'Chi phí bán đã ghi', value: money(exactAmount(d, 'sellingCosts')), icon: 'receipt_long', description: 'Chi phí giao/bán gắn với giao dịch, gồm cả khoản bổ sung sau kỳ.' },
+      { label: d.incompleteCount ? 'Chênh lệch đã xác định' : 'Chênh lệch tiền hàng', value: amount(exactAmount(d, 'determinedDifference') ?? exactAmount(d, 'pretaxDifference')), icon: 'analytics', description: d.incompleteCount ? `Chỉ ${number(d.transactionCount - d.incompleteCount)} giao dịch đủ dữ liệu; còn ${number(d.incompleteCount)} chưa chốt.` : 'Tiền hàng, chưa VAT − giá vốn − chi phí bán. Chưa tính thuế thu nhập.' }
     ]} />
     <p className="rounded-xl bg-d-surface-accent p-4 text-sm"><strong>Chênh lệch = tiền hàng chưa VAT − giá vốn phần đã bán − chi phí giao/bán.</strong> Chưa gồm lương, tiền gói dịch vụ, thuế thu nhập và chi phí chung chưa nhập.</p>
     <section className="rounded-2xl border border-d-border-subtle bg-white p-4 sm:p-6 space-y-4" aria-labelledby="cost-report-title">
@@ -24,14 +24,14 @@ export default function CostReportPanel({ period }) {
     </section>
     <CostTransactions period={period} />
     <BatchDetailSection title="Tổng hợp theo kênh bán và cách tính">
-      <p className="rounded-xl bg-d-surface-accent p-3 text-sm">Tiền thanh toán theo quyết toán {amount(d.settlementAmount)} · VAT đầu ra đã khai {amount(d.outputVat)}. Chênh lệch tiền hàng bên dưới đã loại khoản VAT này. Giá vốn vẫn theo số chi phí kho đã ghi.</p>
+      <p className="rounded-xl bg-d-surface-accent p-3 text-sm">Tiền thanh toán theo quyết toán {amount(exactAmount(d, 'settlementAmount'))} · VAT đầu ra đã khai {amount(exactAmount(d, 'outputVat'))}. Chênh lệch tiền hàng bên dưới đã loại khoản VAT này. Giá vốn vẫn theo số chi phí kho đã ghi.</p>
       <GridTable headers={['Kênh bán', 'Giao dịch', 'Tiền hàng', 'Giá vốn đã xác định', 'Chi phí bán', 'Chênh lệch tiền hàng']}>
         {d.channels.map(x => <tr key={x.channel}>
           <td className={cellClass}>{x.channel === 'FACTORY' ? 'Lô xuất nhà máy' : 'Đồ tái sử dụng bán ngoài'}</td>
           <td className={cellClass}><p>{number(x.transactionCount)}</p>{x.incompleteCount > 0 && <p className="text-xs text-d-on-surface-variant mt-1">{number(x.incompleteCount)} chưa đủ dữ liệu</p>}</td>
-          <td className={cellClass}><p className="font-semibold">Doanh thu thuần, chưa VAT {amount(x.netRevenue)}</p><p className="text-xs text-d-on-surface-variant mt-1">Tiền hàng {amount(x.grossRevenue)}</p><p className="text-xs text-d-on-surface-variant mt-1">VAT {amount(x.outputVat)}</p><p className="text-xs text-d-on-surface-variant mt-1">Thanh toán theo quyết toán {amount(x.settlementAmount)}</p></td>
-          {[x.knownCostOfGoods, x.sellingCosts].map((value, i) => <td key={i} className={cellClass}>{amount(value)}</td>)}
-          <td className={cellClass}><p className="font-semibold">{amount(x.determinedDifference ?? x.pretaxDifference)}</p>{x.incompleteCount > 0 && <p className="mt-1 text-xs text-d-on-surface-variant">Phần đã xác định · {number(x.transactionCount - x.incompleteCount)} giao dịch đủ dữ liệu.<br />Còn {number(x.incompleteCount)} chưa chốt; tổng kênh chưa xác định.</p>}</td>
+          <td className={cellClass}><p className="font-semibold">Doanh thu thuần, chưa VAT {amount(exactAmount(x, 'netRevenue'))}</p><p className="text-xs text-d-on-surface-variant mt-1">Tiền hàng {amount(exactAmount(x, 'grossRevenue'))}</p><p className="text-xs text-d-on-surface-variant mt-1">VAT {amount(exactAmount(x, 'outputVat'))}</p><p className="text-xs text-d-on-surface-variant mt-1">Thanh toán theo quyết toán {amount(exactAmount(x, 'settlementAmount'))}</p></td>
+          {[exactAmount(x, 'knownCostOfGoods'), exactAmount(x, 'sellingCosts')].map((value, i) => <td key={i} className={cellClass}>{amount(value)}</td>)}
+          <td className={cellClass}><p className="font-semibold">{amount(exactAmount(x, 'determinedDifference') ?? exactAmount(x, 'pretaxDifference'))}</p>{x.incompleteCount > 0 && <p className="mt-1 text-xs text-d-on-surface-variant">Phần đã xác định · {number(x.transactionCount - x.incompleteCount)} giao dịch đủ dữ liệu.<br />Còn {number(x.incompleteCount)} chưa chốt; tổng kênh chưa xác định.</p>}</td>
         </tr>)}
       </GridTable>
       <p className="text-sm text-d-on-surface-variant leading-relaxed">{d.note}</p>

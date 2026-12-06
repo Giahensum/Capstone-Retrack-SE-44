@@ -11,6 +11,12 @@ namespace Retrack.API.Controllers.Depot;
 public class DepotStockController(IDepotStockService service) : ControllerBase
 {
     private Guid UserId => Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+    [Authorize(Roles = "DEPOT_OWNER"), HttpPost("batches/{id:guid}/price-estimate")]
+    public async Task<IActionResult> EstimatePrice(Guid depotId, Guid id, BatchPriceEstimateInput dto) =>
+        Ok(ApiResponse<BatchPriceEstimateDto>.Ok(await service.EstimateBatchPriceAsync(UserId,depotId,id,dto)));
+    [Authorize(Roles = "DEPOT_OWNER"), HttpPost("reusable/{id:guid}/sale-preview")]
+    public async Task<IActionResult> PreviewReuse(Guid depotId, Guid id, ReuseSalePreviewInput dto) =>
+        Ok(ApiResponse<ReuseSalePreviewDto>.Ok(await service.PreviewReuseSaleAsync(UserId,depotId,id,dto)));
     [Authorize(Roles = "DEPOT_OWNER"), HttpPost("sale-preview")]
     public async Task<IActionResult> PreviewSale(Guid depotId, BatchSalePreviewInput dto) =>
         Ok(ApiResponse<BatchSalePreviewDto>.Ok(await service.PreviewSaleAsync(UserId, depotId, dto)));

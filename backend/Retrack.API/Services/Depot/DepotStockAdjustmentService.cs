@@ -43,7 +43,18 @@ public sealed partial class DepotStockService
         repository.AddAdjustment(new() { Id = dto.OperationId, LineId = line.Id, Kind = dto.Kind, Amount = dto.Amount, Reason = dto.Reason.Trim(), CreatedBy = ownerId });
         await work.SaveAsync();
         var effective = await repository.CurrentLineCostAsync(line.Id);
-        await repository.ForwardCostAsync(line.Id, dto.OperationId, effective == null ? null : decimal.Round(effective.Value / line.Quantity, 9));
+        var unitCost = DepotMoney.UnitCost(effective,line.Quantity);
+        decimal usedQuantity = 0, usedCost = 0;
+        var reconciliations = new List<Retrack.API.Models.DepotCostReconciliation>();
+        foreach (var target in (await repository.CostTargetsAsync(line.Id)).OrderBy(x => x.CreatedAt).ThenBy(x => x.Id))
+        {
+            var amount = target.IsActive ? DepotMoney.TakeCost(effective,line.Quantity,usedQuantity,usedCost,target.Quantity)
+                : effective.HasValue ? DepotMoney.Round(effective.Value*target.Quantity/line.Quantity) : (decimal?)null;
+            if (target.IsActive) { usedQuantity += target.Quantity; usedCost += amount ?? 0; }
+            reconciliations.Add(new() { AdjustmentId=dto.OperationId, BatchSourceId=target.IsSale ? null : target.Id,
+                ReuseSaleId=target.IsSale ? target.Id : null, UnitCost=unitCost, CostAmount=amount });
+        }
+        repository.AddReconciliations(reconciliations);
         await work.SaveAsync(); await tx.CommitAsync();
     }
 }

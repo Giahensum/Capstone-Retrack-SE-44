@@ -2,6 +2,23 @@
 
 **File duy nhất: [`bootstrap/retrack-system.sql`](bootstrap/retrack-system.sql).** Gồm schema toàn hệ thống và seed chung cho Admin, Seller, Depot Owner, Employee, Driver, Factory. Không cần chạy thêm SQL theo role.
 
+## Giá vốn và làm tròn thống nhất — 06/12/2026
+
+Backend mới cần ba cột nullable `cost_amount` ở `depot_batch_cost_sources`,
+`depot_reuse_sales`, `depot_cost_reconciliations`. Đã gộp schema trong cùng SQL
+ở marker `RETRACK_DEPOT_COST_AMOUNT_V2_BEGIN/END`, trước `RETRACK_SCHEMA_END`.
+
+DB đang dùng: backup, dừng app, chọn chạy riêng khối giữa hai marker này trong
+transaction rồi bật backend mới. Không chạy seed để thêm cột, không reset DB.
+Nếu đang ở main cũ, vẫn cần nâng cột `inventory_batches.payment_account_json`
+ở mục bên dưới trước phát hành bản develop. Chờ TV5 xác nhận DB production;
+CI/CD không tự nâng schema của volume đã có dữ liệu.
+
+Ba cột lưu thành tiền vốn nguyên đồng sau phân bổ cộng dồn. Không backfill
+hoặc sửa snapshot tiền cũ. Lịch sử cũ dùng fallback đơn giá; dữ liệu mới dùng
+thành tiền đã chốt, không nhân ngược đơn giá hiển thị trên frontend.
+Công thức, ví dụ và giới hạn: [Giá vốn Depot](../docs/DEPOT_COSTING_AND_ROUNDING.md).
+
 ## Tài khoản nhận tiền theo lô — 05/12/2026
 
 Backend mới cần cột nullable `inventory_batches.payment_account_json`. Đã gộp vào file SQL duy nhất ở trên, trước marker `RETRACK_SCHEMA_END`.

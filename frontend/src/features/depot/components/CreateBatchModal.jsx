@@ -1,7 +1,7 @@
 import { Form, Input, Select, Textarea } from '@/components/forms/ValidatedForm';
 import { materialLabel } from '../materialLabels';
 import { useEffect, useId, useState } from 'react';
-import { useDepotQuery, useDepotMutation, number, money, date } from '../depotApi';
+import { useDepotQuery, useDepotMutation, number, unitMoney, date } from '../depotApi';
 import { Dialog, QueryState, MutationError, inputClass, buttonClass, secondaryButtonClass, Pager } from './DepotUI';
 import BatchSalePreview from './BatchSalePreview';
 import ShippingQuoteForm from './ShippingQuoteForm';
@@ -61,7 +61,7 @@ function CreateBatchForm({ onClose, onCreated, initialMaterial, initialFactoryId
       photos.forEach((file) => data.append('images', file));
       save.mutate({ body: data }, afterCreate);
     }}>
-      {initialDemand && <section className="sm:col-span-2 rounded-2xl border border-d-border-subtle bg-white p-4 space-y-2" aria-label="Nhu cầu thu mua đang chọn"><p className="font-semibold">Theo nhu cầu của {initialDemand.factoryName}</p><p className="text-sm">{materialLabel(initialDemand.materialType)} · tối đa {number(initialDemand.requiredWeightKg)} kg/lô · hạn {date(initialDemand.deadline)}</p><p className="text-sm">Giá tham khảo: {initialDemand.minPricePerKg == null ? 'Thỏa thuận' : money(initialDemand.minPricePerKg)} — {initialDemand.maxPricePerKg == null ? 'Thỏa thuận' : money(initialDemand.maxPricePerKg)} / kg. Giá cuối cùng cần hai bên đồng ý sau KCS.</p><p className="text-xs text-d-on-surface-variant">Đây là đề nghị theo nhu cầu, chưa phải nhà máy đã nhận mua. Đóng popup để tạo lô vật liệu hoặc nhà máy khác.</p></section>}
+      {initialDemand && <section className="sm:col-span-2 rounded-2xl border border-d-border-subtle bg-white p-4 space-y-2" aria-label="Nhu cầu thu mua đang chọn"><p className="font-semibold">Theo nhu cầu của {initialDemand.factoryName}</p><p className="text-sm">{materialLabel(initialDemand.materialType)} · tối đa {number(initialDemand.requiredWeightKg)} kg/lô · hạn {date(initialDemand.deadline)}</p><p className="text-sm">Giá tham khảo: {initialDemand.minPricePerKg == null ? 'Thỏa thuận' : unitMoney(initialDemand.minPricePerKg)} — {initialDemand.maxPricePerKg == null ? 'Thỏa thuận' : unitMoney(initialDemand.maxPricePerKg)} / kg. Giá cuối cùng cần hai bên đồng ý sau KCS.</p><p className="text-xs text-d-on-surface-variant">Đây là đề nghị theo nhu cầu, chưa phải nhà máy đã nhận mua. Đóng popup để tạo lô vật liệu hoặc nhà máy khác.</p></section>}
       <div><QueryState query={stock}><label className="block">Loại phế liệu<Select required disabled={!!initialDemand} className={inputClass} value={form.materialType} onChange={(e) => { setForm({ ...form, materialType: e.target.value, targetFactoryId: form.targetFactoryId || initialFactoryId || '' }); setPage(1); }}>
         <option value="">Chọn loại phế liệu</option>
         {form.materialType && !stock.data?.some((i) => i.materialType === form.materialType && i.availableKg > 0) &&
@@ -72,7 +72,7 @@ function CreateBatchForm({ onClose, onCreated, initialMaterial, initialFactoryId
       <label className="block">Khối lượng (kg)<Input required type="number" step="0.001" min="0.001" max={maximumWeight} value={form.weightKg} onChange={(e) => field('weightKg', e.target.value)} className={inputClass} /></label>
       <label className="block">Hình thức bán<Select disabled={!!initialDemand} value={strategy} onChange={(e) => setStrategy(e.target.value)} className={inputClass}><option value="public">Đăng công khai</option><option value="direct">Chỉ định nhà máy</option></Select></label>
       {strategy === 'direct' && <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4">{!initialDemand && <label className="block">Tìm nhà máy<Input className={inputClass} value={factorySearch} onChange={(e) => { setFactorySearch(e.target.value); setPage(1); }} /></label>}
-        <div><QueryState query={factories}><label className="block">Nhà máy<Select required disabled={!!initialDemand} value={form.targetFactoryId} onChange={(e) => field('targetFactoryId', e.target.value)} className={inputClass}>
+        <div><QueryState query={factories}><label className="block">Nhà máy<Select aria-label="Nhà máy" required disabled={!!initialDemand} value={form.targetFactoryId} onChange={(e) => field('targetFactoryId', e.target.value)} className={inputClass}>
           <option value="">Chọn nhà máy</option>
           {selectedFactory && !listedFactory && <option value={selectedFactory.id} disabled={selectedFactory.partnershipStatus === 'BLOCKED'}>{selectedFactory.name}{selectedFactory.partnershipStatus === 'BLOCKED' ? ' — Đã chặn' : ''}</option>}
           {form.targetFactoryId && !selectedFactory && <option value={form.targetFactoryId} disabled>{needsSelectedLookup && selectedLookup.isPending ? 'Đang kiểm tra nhà máy đã chọn…' : 'Nhà máy đã chọn không nhận vật liệu này hoặc không còn khả dụng'}</option>}

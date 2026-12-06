@@ -1,7 +1,7 @@
 import { Form, Input, Textarea } from '@/components/forms/ValidatedForm';
 import { settlementProblems } from './depotFormRules';
 import { useState } from 'react';
-import { useDepotMutation, useDepotQuery, money } from '../depotApi';
+import { useDepotMutation, useDepotQuery, money, unitMoney } from '../depotApi';
 import { buttonClass, inputClass, MutationError, QueryState, Pager } from './DepotUI';
 import BatchDetailSection from './BatchDetailSection';
 import { BatchPaymentAccountFields, BatchPaymentAccountSummary, defaultPaymentAccount, paymentAccountProblems } from './BatchPaymentAccount';
@@ -37,7 +37,7 @@ export default function BatchSettlementPanel({ detail, id }) {
     <BatchDetailSection title={<span role="heading" aria-level="4">Lịch sử xác nhận của hai bên</span>}>
     <QueryState query={history}><ol className="space-y-3">{history.data?.items.map(event => <li key={event.id} className="rounded-xl bg-d-surface-accent p-3 text-sm">
       <p className="font-semibold">{actions[event.action] ?? event.action}{event.revision ? ` · Phiên bản ${event.revision}` : ''}</p>
-      {event.netAmount != null && <p>Đơn giá: {money(event.pricePerKg)}/kg · Tiền cho kho: {money(event.netAmount)}</p>}
+      {event.netAmount != null && <p>Đơn giá: {unitMoney(event.pricePerKg)}/kg · Tiền cho kho: {money(event.netAmount)}</p>}
       <p className="text-d-on-surface-variant">{new Date(event.createdAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</p>
       {event.note && <p className="whitespace-pre-wrap">{event.note}</p>}
     </li>)}</ol>{!history.data?.totalCount && <p className="text-sm text-d-on-surface-variant">Chưa có xác nhận giá hoặc tiền.</p>}{history.data?.totalCount > 20 && <Pager page={page} setPage={setPage} total={history.data.totalCount} />}</QueryState>
