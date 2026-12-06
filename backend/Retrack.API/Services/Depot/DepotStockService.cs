@@ -188,7 +188,7 @@ public sealed partial class DepotStockService(IDepotStockRepository repository, 
         await scope.RequireOwnerAsync(userId, depotId);
         if (dto.OperationId == Guid.Empty || dto.Quantity <= 0 || dto.Quantity > 1_000_000_000 || decimal.Truncate(dto.Quantity) != dto.Quantity ||
             string.IsNullOrWhiteSpace(dto.Note) || dto.Note.Length > 1000) throw new ArgumentException("Cần lượng bán nguyên dương và ghi chú giao hàng thực tế.");
-        Money(dto.UnitPrice); Money(dto.SellingCost);
+        Money(dto.UnitPrice); Money(dto.SellingCost); Money(dto.UnitPrice*dto.Quantity);
         await using var tx = await work.BeginAsync(); await batches.LockDepotAsync(depotId);
         var old = await repository.FindSaleAsync(dto.OperationId);
         if (old != null)
@@ -204,7 +204,10 @@ public sealed partial class DepotStockService(IDepotStockRepository repository, 
             throw new DepotConflictException("Đồ chưa nhập hoặc số lượng bán vượt lượng còn lại.");
         var sale = new DepotReuseSale { Id = dto.OperationId, Line = line, LineId = line.Id, Quantity = dto.Quantity,
             UnitPrice = dto.UnitPrice, SellingCost = dto.SellingCost, Note = dto.Note.Trim(), CreatedBy = userId };
-        sale.UnitCost = await repository.CurrentLineCostAsync(lineId) / line.Quantity;
+        var totalCost = await repository.CurrentLineCostAsync(lineId);
+        var usage = await repository.ReuseCostUsageAsync(lineId);
+        sale.UnitCost = DepotMoney.UnitCost(totalCost, line.Quantity);
+        sale.CostAmount = DepotMoney.TakeCost(totalCost, line.Quantity, usage.Quantity, usage.Cost, dto.Quantity);
         repository.AddSale(sale); await work.SaveAsync(); await tx.CommitAsync(); return Sale(sale);
     }
     public async Task<PagedResult<ReuseSaleDto>> SalesAsync(Guid userId, Guid depotId, DepotQuery query)
@@ -219,7 +222,8 @@ public sealed partial class DepotStockService(IDepotStockRepository repository, 
         var layersById = layers.ToDictionary(x => x.Id);
         repository.AddAllocations(take.Select(x => { var source = layersById[x.Id]; return new DepotBatchCostSource {
             BatchId = batchId, SourceId = x.Id, SourceType = source.SourceType, SourceLabel = source.Label,
-            Quantity = x.Quantity, UnitCost = x.UnitCost == null ? null : decimal.Round(x.UnitCost.Value, 9) }; }));
+            Quantity = x.Quantity, UnitCost = DepotMoney.UnitCost(source.TotalCost, source.TotalQuantity),
+            CostAmount = DepotMoney.TakeCost(source.TotalCost, source.TotalQuantity, source.UsedQuantity, source.UsedCost, x.Quantity) }; }));
     }
     public async Task<BatchCostDto> BatchCostsAsync(Guid ownerId, Guid depotId, Guid batchId, int? sourcePage = null, int? expensePage = null)
     {
@@ -233,8 +237,8 @@ public sealed partial class DepotStockService(IDepotStockRepository repository, 
         var quantityMatches = totals.SourceCount > 0 && totals.Quantity == batch.DeclaredWeightKg;
         var originalComplete = quantityMatches && totals.MissingOriginal == 0;
         var complete = quantityMatches && totals.MissingEffective == 0;
-        decimal? cost = originalComplete ? decimal.Round(totals.OriginalCost, 0) : null;
-        decimal? adjustedCost = complete ? decimal.Round(totals.EffectiveCost, 0) : null;
+        decimal? cost = originalComplete ? DepotMoney.Round(totals.OriginalCost) : null;
+        decimal? adjustedCost = complete ? DepotMoney.Round(totals.EffectiveCost) : null;
         var selling = totals.SellingCosts;
         var settled = batch.SettledAt != null;
         var outputVat = batch.VatAmount ?? 0;
@@ -244,7 +248,8 @@ public sealed partial class DepotStockService(IDepotStockRepository repository, 
             settled && !late ? batch.NetAmount - outputVat - adjustedCost - selling : null, settled,
             "FIFO theo nguồn nhận; nguồn pickup cũ thiếu nhật ký dùng mốc ước tính. Snapshot ban đầu giữ nguyên. Vốn sau đối soát cộng các bút toán bổ sung theo tỷ lệ lượng hàng từ nguồn; không thay đổi tiền mua/bán đã thỏa thuận. Chưa gồm thuế thu nhập/hàng trả/chi phí chưa ghi.", late, adjustedCost,
             totals.SourceCount, totals.ExpenseCount, totals.HasReconciliation,
-            settled ? batch.VatAmount : null, settled ? batch.NetAmount : null, freight);
+            settled ? batch.VatAmount : null, settled ? batch.NetAmount : null, freight,
+            complete && !late ? DepotMoney.Round((adjustedCost!.Value + selling) / batch.DeclaredWeightKg, 2) : null);
     }
     public async Task AddBatchExpenseAsync(Guid ownerId, Guid depotId, Guid batchId, CreateBatchExpenseDto dto)
     {
@@ -314,7 +319,7 @@ public sealed partial class DepotStockService(IDepotStockRepository repository, 
         includeCost ? x.Expenses.Select(e => new StockExpenseInput(e.Category, e.Description, e.Amount)).ToList() : [], x.BulkAgreementId, Revision(x), x.SourceRevision);
     private static ReuseSaleDto Sale(DepotReuseSale x)
     {
-        var cost = x.UnitCost * x.Quantity;
+        var cost = x.CostAmount ?? x.UnitCost * x.Quantity;
         return new(x.Id, x.LineId, x.Line.Name, x.Quantity, x.Quantity * x.UnitPrice, x.SellingCost, cost,
             x.Quantity * x.UnitPrice - x.SellingCost - cost, x.Note, x.CreatedAt);
     }

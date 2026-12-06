@@ -10,10 +10,13 @@ public sealed partial class DepotReportRepository
     // Dùng chung nguồn dữ liệu cho tổng hợp và bảng chi tiết, tránh lệch công thức giá vốn.
     private static FormattableString CostRows(Guid depotId, DateTime start, DateTime end) => $"""
             WITH sources AS (
-                SELECT s.batch_id, SUM(s.quantity) AS quantity, COUNT(*) FILTER (WHERE COALESCE(rc.unit_cost, s.unit_cost) IS NULL) AS missing,
-                       SUM(s.quantity * COALESCE(rc.unit_cost, s.unit_cost)) AS cost
+                SELECT s.batch_id, SUM(s.quantity) AS quantity,
+                       COUNT(*) FILTER (WHERE (CASE WHEN rc.found THEN COALESCE(rc.cost_amount,s.quantity*rc.unit_cost)
+                           ELSE COALESCE(s.cost_amount,s.quantity*s.unit_cost) END) IS NULL) AS missing,
+                       SUM(CASE WHEN rc.found THEN COALESCE(rc.cost_amount,s.quantity*rc.unit_cost)
+                           ELSE COALESCE(s.cost_amount,s.quantity*s.unit_cost) END) AS cost
                 FROM depot_batch_cost_sources s JOIN inventory_batches b ON b.id = s.batch_id
-                LEFT JOIN LATERAL (SELECT r.unit_cost FROM depot_cost_reconciliations r WHERE r.batch_source_id = s.id ORDER BY r.sequence_no DESC LIMIT 1) rc ON TRUE
+                LEFT JOIN LATERAL (SELECT r.unit_cost,r.cost_amount,TRUE AS found FROM depot_cost_reconciliations r WHERE r.batch_source_id = s.id ORDER BY r.sequence_no DESC LIMIT 1) rc ON TRUE
                 WHERE b.depot_id = {depotId} GROUP BY s.batch_id
             ), expenses AS (
                 SELECT e.batch_id, SUM(e.amount) AS amount FROM (
@@ -43,11 +46,12 @@ public sealed partial class DepotReportRepository
                     AND COALESCE(b.settled_at, q.created_at) >= {start} AND COALESCE(b.settled_at, q.created_at) < {end}
                 UNION ALL
                 SELECT 'REUSABLE', x.id, l.name, x.created_at, x.quantity, l.unit, NULL::uuid, r.id, x.quantity * x.unit_price, x.quantity * x.unit_price, 0,
-                       COALESCE(rc.unit_cost, x.unit_cost) * x.quantity, x.selling_cost,
+                       CASE WHEN rc.found THEN COALESCE(rc.cost_amount,rc.unit_cost*x.quantity)
+                            ELSE COALESCE(x.cost_amount,x.unit_cost*x.quantity) END, x.selling_cost,
                        EXISTS(SELECT 1 FROM depot_stock_cost_adjustments a WHERE a.line_id = x.line_id AND a.created_at > x.created_at
                               AND NOT EXISTS(SELECT 1 FROM depot_cost_reconciliations r WHERE r.adjustment_id = a.id AND r.reuse_sale_id = x.id))
                 FROM depot_reuse_sales x JOIN depot_stock_lines l ON l.id = x.line_id
-                LEFT JOIN LATERAL (SELECT r.unit_cost FROM depot_cost_reconciliations r WHERE r.reuse_sale_id = x.id ORDER BY r.sequence_no DESC LIMIT 1) rc ON TRUE
+                LEFT JOIN LATERAL (SELECT r.unit_cost,r.cost_amount,TRUE AS found FROM depot_cost_reconciliations r WHERE r.reuse_sale_id = x.id ORDER BY r.sequence_no DESC LIMIT 1) rc ON TRUE
                 JOIN depot_stock_receipts r ON r.id = l.receipt_id
                 WHERE r.depot_id = {depotId} AND x.created_at >= {start} AND x.created_at < {end}
             )

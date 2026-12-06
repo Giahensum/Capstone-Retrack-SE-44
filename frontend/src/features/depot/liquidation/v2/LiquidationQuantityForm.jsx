@@ -4,7 +4,7 @@ import { Scale } from 'lucide-react';
 import { Form, Input, Textarea } from '@/components/forms/ValidatedForm';
 import { Modal, Notice } from '@/components/liquidation/LiquidationUI';
 import { MutationError, inputClass, buttonClass as primaryButton, secondaryButtonClass as secondaryButton } from '@/features/depot/components/DepotUI';
-import { money } from '@/features/depot/depotApi';
+import { money, unitMoney } from '@/features/depot/depotApi';
 import { newOperationId, quantity, unitLabel, useV2Mutation } from './liquidationV2Api';
 
 export default function LiquidationQuantityForm({ agreement: a, onClose }) {
@@ -21,7 +21,7 @@ export default function LiquidationQuantityForm({ agreement: a, onClose }) {
     <Form id="handover-quantity" className="space-y-4" onSubmit={e => { e.preventDefault(); if (confirmed && valid) save.mutate({ operationId, expectedRevision, lines: lines.map(x => ({ ...x, quantity: Number(x.quantity) })), note: note.trim() || null }); }}>
       <Notice tone="blue">Nhập số cân hoặc số cái/bộ thực tế tại nơi bàn giao. Đơn giá trúng giữ nguyên; chỉ thanh toán sau khi Seller xác nhận.</Notice>
       {a.items.map((x, i) => <div key={x.id} className="rounded-2xl border border-d-border-subtle bg-white p-4">
-        <h3 className="font-bold">{x.name}</h3><p className="mb-3 text-sm text-d-on-surface-variant">Seller đăng {quantity(x.quantity, x.unit)} · Đơn giá {money(x.unitPrice)}/{unitLabel(x.unit)}</p>
+        <h3 className="font-bold">{x.name}</h3><p className="mb-3 text-sm text-d-on-surface-variant">Seller đăng {quantity(x.quantity, x.unit)} · Đơn giá {unitMoney(x.unitPrice)}/{unitLabel(x.unit)}</p>
         <label className="block text-sm font-semibold">Lượng bàn giao ({unitLabel(x.unit)})<Input required disabled={save.isPending} type="number" min={x.unit === 'kg' ? '0.001' : '1'} max={x.unit === 'kg' ? '1000000' : '100000'} step={x.unit === 'kg' ? '0.001' : '1'} value={lines[i].quantity} className={inputClass} onChange={e => setLines(lines.map((v, j) => j === i ? { ...v, quantity: e.target.value } : v))} /></label>
         <p className="mt-2 text-right text-sm font-bold">{money(handoverAmount(lines[i].quantity, x.unitPrice))}</p>
       </div>)}

@@ -1637,6 +1637,12 @@ ON CONFLICT (config_key) DO NOTHING;
 -- Tài khoản nhận tiền hàng được chốt riêng theo lô, không thay hồ sơ hoàn tiền gói.
 ALTER TABLE inventory_batches ADD COLUMN IF NOT EXISTS payment_account_json JSONB;
 
+-- RETRACK_DEPOT_COST_AMOUNT_V2_BEGIN
+-- Nâng DB cũ trước khi chạy backend mới. Không backfill/sửa snapshot tiền của giao dịch cũ.
+ALTER TABLE depot_batch_cost_sources ADD COLUMN IF NOT EXISTS cost_amount NUMERIC(18,0) CHECK (cost_amount >= 0);
+ALTER TABLE depot_reuse_sales ADD COLUMN IF NOT EXISTS cost_amount NUMERIC(18,0) CHECK (cost_amount >= 0);
+ALTER TABLE depot_cost_reconciliations ADD COLUMN IF NOT EXISTS cost_amount NUMERIC(18,0) CHECK (cost_amount >= 0);
+-- RETRACK_DEPOT_COST_AMOUNT_V2_END
 -- RETRACK_SCHEMA_END
 
 -- RETRACK_SEED_BEGIN

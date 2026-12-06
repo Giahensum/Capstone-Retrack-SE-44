@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import { Form, Input } from '@/components/forms/ValidatedForm';
 import { QueryState, MutationError, Pager, inputClass } from '@/features/depot/components/DepotUI';
-import { money } from '@/features/depot/depotApi';
+import { money, unitMoney } from '@/features/depot/depotApi';
 import { Modal, Section, Tile, Notice, Steps, Badge, PHASE_TONE, useCountdown, formatRemaining } from '@/components/liquidation/LiquidationUI';
 import { liquidationLabels, localTime } from '../liquidationApi';
 import { useV2Query, useV2Mutation, useV2Scope, unitLabel, quantity, newOperationId } from './liquidationV2Api';
@@ -190,7 +190,7 @@ function MyBids({ id, item }) {
   const [page, setPage] = useState(1);
   const query = useV2Query(`/${id}/items/${item.id}/bids`, { page });
   return <div className="mt-2 rounded-xl bg-d-surface-container-low p-3"><QueryState query={query}>
-    <ul className="space-y-1 text-sm">{query.data?.items.map((x) => <li key={x.id} className="flex justify-between gap-2"><span className="text-d-on-surface-variant">{localTime(x.createdAt)}</span><strong>{money(x.unitPrice)}/{unitLabel(item.unit)}</strong></li>)}</ul>
+    <ul className="space-y-1 text-sm">{query.data?.items.map((x) => <li key={x.id} className="flex justify-between gap-2"><span className="text-d-on-surface-variant">{localTime(x.createdAt)}</span><strong>{unitMoney(x.unitPrice)}/{unitLabel(item.unit)}</strong></li>)}</ul>
     <Pager page={page} setPage={setPage} total={query.data?.totalCount} />
   </QueryState></div>;
 }

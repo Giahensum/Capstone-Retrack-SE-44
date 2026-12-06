@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Calculator, Info } from 'lucide-react';
 import api from '@/lib/axios';
 import { useDepot, depotError } from '../DepotContext';
-import { money, number } from '../depotApi';
+import { money, unitMoney, amount, number } from '../depotApi';
 import { needsReferencePrice } from './stockIntake';
 import { Section } from '@/components/liquidation/LiquidationUI';
 
@@ -47,12 +47,12 @@ export default function CostAllocationPanel({ purchaseCost, lines, expenses, ena
       : query.isError ? <p role="alert" className="text-d-error">{depotError(query.error)}</p>
       : !d || debounced !== body ? <p role="status">Đang tính giá vốn…</p>
       : <div className="space-y-2">
-        <p>Tổng vốn: <strong>{money(d.totalCost)}</strong></p>
-        {d.lines.map((x, i) => <p key={i}>{x.name}: <strong>{money(x.unitCost)} / {x.unit}</strong></p>)}
+        <p>Tổng vốn: <strong>{money(amount(d, 'totalCost'))}</strong></p>
+        {d.lines.map((x, i) => <p key={i}>{x.name}: <strong>{unitMoney(amount(x, 'unitCost'))} / {x.unit}</strong></p>)}
         <details><summary className="min-h-11 cursor-pointer inline-flex items-center gap-2 font-semibold text-d-primary"><Info size={17} aria-hidden="true" />Cách tính</summary>
           <div className="space-y-2 pt-2">
-            <p>{money(d.purchaseCost)} tiền mua + {money(d.commonCost)} chi phí chung + {money(d.directCost)} chi phí riêng = {money(d.totalCost)} tổng vốn.</p>
-            {d.lines.map((x, i) => <p key={i}>{x.name}: {!byItem && lines.length > 1 && <>{number(x.sharePercent)}% phần vốn chung, </>}{money(x.allocatedCost)} ÷ {number(x.quantity)} {x.unit} = {money(x.unitCost)} / {x.unit}.</p>)}
+            <p>{money(amount(d, 'purchaseCost'))} tiền mua + {money(amount(d, 'commonCost'))} chi phí chung + {money(amount(d, 'directCost'))} chi phí riêng = {money(amount(d, 'totalCost'))} tổng vốn.</p>
+            {d.lines.map((x, i) => <p key={i}>{x.name}: {!byItem && lines.length > 1 && <>{number(x.sharePercent)}% phần vốn chung, </>}{money(amount(x, 'allocatedCost'))} ÷ {number(x.quantity)} {x.unit} = {unitMoney(amount(x, 'unitCost'))} / {x.unit}.</p>)}
             {byItem ? <p>Tiền mua giữ riêng từng hạng mục; chi phí chung chia theo tiền mua. Chỉ phần tách nhiều đầu ra trong cùng hạng mục mới chia theo giá trị ước tính.</p> : lines.length > 1 && <p>Tỷ trọng theo số lượng × giá trị ước tính, không chia đều kg với số cái.</p>}
             <p>Chưa gồm chi phí giao bán cho nhà máy. Xem trước chưa tăng tồn; máy chủ kiểm tra và tính lại khi lưu.</p>
           </div>
@@ -66,14 +66,14 @@ export default function CostAllocationPanel({ purchaseCost, lines, expenses, ena
       : query.isError ? <p role="alert" className="text-sm text-d-error">{depotError(query.error)}</p>
       : !d || debounced !== body ? <p role="status" className="text-sm">Đang tính phân bổ…</p>
       : <div className="space-y-4 text-sm">
-        <p><strong>{money(d.purchaseCost)}</strong> giá mua + <strong>{money(d.commonCost)}</strong> chi phí chung = <strong>{money(d.purchaseCost + d.commonCost)}</strong> cần chia. Chi phí riêng: {money(d.directCost)}. Tổng vốn: <strong>{money(d.totalCost)}</strong>.</p>
+        <p><strong>{money(amount(d, 'purchaseCost'))}</strong> giá mua + <strong>{money(amount(d, 'commonCost'))}</strong> chi phí chung = <strong>{money(d.purchaseCost + d.commonCost)}</strong> cần chia. Chi phí riêng: {money(amount(d, 'directCost'))}. Tổng vốn: <strong>{money(amount(d, 'totalCost'))}</strong>.</p>
         {!byItem && lines.length > 1 && <p>Tổng giá trị tham khảo: <strong>{money(d.referenceTotal)}</strong>. Đây là mẫu số để chia vốn, không phải số tiền đã mua hoặc doanh thu thực nhận.</p>}
         {d.lines.map((x, i) => <div key={i} className="space-y-2 rounded-xl border border-d-border-subtle bg-d-surface p-3">
           <p className="font-bold">{x.name} · {number(x.quantity)} {x.unit}</p>
-          {needsReferencePrice(lines, lines[i] ?? {}) && <><p>Giá trị ước tính đã nhập: <strong>{money(x.referencePrice)} / {x.unit}</strong>.</p>
-          <p>Giá trị đầu ra: {number(x.quantity)} × {money(x.referencePrice)} = {money(x.referenceValue)}.</p></>}
-          <p>Vốn phân bổ: {money(x.sharedCost)} + {money(x.directCost)} chi phí riêng = <strong>{money(x.allocatedCost)}</strong>.</p>
-          <p className="font-semibold text-d-primary">Giá vốn / {x.unit}: {money(x.allocatedCost)} ÷ {number(x.quantity)} = {money(x.unitCost)}.</p>
+          {needsReferencePrice(lines, lines[i] ?? {}) && <><p>Giá trị ước tính đã nhập: <strong>{unitMoney(x.referencePrice)} / {x.unit}</strong>.</p>
+          <p>Giá trị đầu ra: {number(x.quantity)} × {unitMoney(x.referencePrice)} = {money(amount(x, 'referenceValue'))}.</p></>}
+          <p>Vốn phân bổ: {money(amount(x, 'sharedCost'))} + {money(amount(x, 'directCost'))} chi phí riêng = <strong>{money(amount(x, 'allocatedCost'))}</strong>.</p>
+          <p className="font-semibold text-d-primary">Giá vốn / {x.unit}: {money(amount(x, 'allocatedCost'))} ÷ {number(x.quantity)} = {unitMoney(amount(x, 'unitCost'))}.</p>
           {snapshot && lines[i]?.allocatedCost != null && Number(lines[i].allocatedCost) !== x.allocatedCost &&
             <p className="text-d-error">Snapshot đã lưu khác kết quả giải thích hiện tại. Vốn gốc vẫn là {money(lines[i].allocatedCost)}; cần đối soát, không tự thay đổi lịch sử.</p>}
         </div>)}

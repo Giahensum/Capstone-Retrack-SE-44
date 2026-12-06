@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import api from '@/lib/axios';
 import { useDepot, depotError } from '../DepotContext';
-import { money, number } from '../depotApi';
+import { money, unitMoney, amount, number } from '../depotApi';
 import { inputClass } from './DepotUI';
 
 export default function BatchSalePreview({ materialType, weightKg, demand, shippingCost = 0 }) {
@@ -25,16 +25,16 @@ export default function BatchSalePreview({ materialType, weightKg, demand, shipp
     <summary className="cursor-pointer min-h-11 p-4 font-semibold text-d-primary">Ước tính lãi trước khi bán (tùy chọn)</summary>
     <div className="space-y-3 border-t border-d-border-subtle p-4">
       <p className="text-sm">Giá vốn lấy từ nguồn hàng khả dụng theo thứ tự nhập trước, xuất trước. Giá dưới đây chỉ để cân nhắc, không gửi thành giá thỏa thuận cho nhà máy.</p>
-      {demand && <p className="rounded-xl bg-d-surface-accent p-3 text-sm">Khoảng Factory đang tham khảo: {demand.minPricePerKg == null ? 'Chưa có giá tối thiểu' : money(demand.minPricePerKg)} – {demand.maxPricePerKg == null ? 'Chưa có giá tối đa' : money(demand.maxPricePerKg)} / kg. Có thể thay giá để so sánh từng phương án.</p>}
+      {demand && <p className="rounded-xl bg-d-surface-accent p-3 text-sm">Khoảng Factory đang tham khảo: {demand.minPricePerKg == null ? 'Chưa có giá tối thiểu' : unitMoney(demand.minPricePerKg)} – {demand.maxPricePerKg == null ? 'Chưa có giá tối đa' : unitMoney(demand.maxPricePerKg)} / kg. Có thể thay giá để so sánh từng phương án.</p>}
       <div className="grid sm:grid-cols-2 gap-3"><label className="block text-sm">Giá bán dự kiến / kg (đ)<Input data-validation-skip type="number" min="0" max="1000000000" step="0.01" className={inputClass} value={price} onChange={e => setPrice(e.target.value)} /></label>
         <label className="block text-sm">Chi phí giao/bán khác (đ)<Input data-validation-skip type="number" min="0" max="1000000000000" step="1" className={inputClass} value={sellingCost} onChange={e => setSellingCost(e.target.value)} placeholder="Bốc dỡ và khoản khác chưa có trong giá vốn/báo giá vận chuyển" /></label></div>
       {shippingCost > 0 && <p className="text-sm">Đã cộng chi phí vận chuyển tham khảo {money(shippingCost)} vào dự kiến. Không nhập lại khoản này ở chi phí khác.</p>}
-      {!valid ? <p role="status" className="text-sm">{!priceValid ? 'Giá bán dự kiến từ 0 đến 1 tỷ đồng/kg, tối đa 2 số lẻ.' : !costValid ? 'Chi phí giao/bán phải là số nguyên đồng từ 0 đến 1.000 tỷ đồng.' : 'Chọn vật liệu và nhập khối lượng hợp lệ để xem dự kiến.'}</p> : q.isError ? <p role="alert" className="text-sm text-d-error">{depotError(q.error)}</p> : !d ? <p role="status" className="text-sm">Đang tính dự kiến…</p> : <>
+      {!valid ? <p role="status" className="text-sm">{!priceValid ? 'Giá bán dự kiến từ 0 đến 1 tỷ đồng/kg, tối đa 2 số lẻ.' : !costValid ? 'Chi phí giao/bán phải là số nguyên đồng từ 0 đến 1.000 tỷ đồng.' : 'Chọn vật liệu và nhập khối lượng hợp lệ để xem dự kiến.'}</p> : q.isError ? <p role="alert" className="text-sm text-d-error">{depotError(q.error)}</p> : !d || debounced !== body || q.isFetching ? <p role="status" className="text-sm">Đang tính dự kiến…</p> : <>
         <dl aria-live="polite" className="grid sm:grid-cols-2 gap-3 rounded-xl bg-d-surface-accent p-3 text-sm">
-          <div><dt>Giá vốn {number(d.weightKg)} kg chuẩn bị xuất</dt><dd className="font-bold">{d.costOfGoods == null ? 'Chưa đủ dữ liệu' : money(d.costOfGoods)}</dd></div>
-          <div><dt>Giá hòa vốn tham khảo / kg</dt><dd className="font-bold">{d.breakEvenPricePerKg == null ? 'Chưa xác định' : money(d.breakEvenPricePerKg)}</dd></div>
-          <div><dt>Tiền bán dự kiến</dt><dd>{d.revenue == null ? 'Nhập giá bán để tính' : money(d.revenue)}</dd></div>
-          <div><dt>{d.estimatedDifference < 0 ? 'Lỗ dự kiến' : 'Lãi dự kiến trước thuế thu nhập'}</dt><dd className="font-bold">{d.estimatedDifference == null ? 'Chưa đủ dữ liệu để kết luận' : money(d.estimatedDifference)}</dd></div>
+          <div><dt>Giá vốn {number(d.weightKg)} kg chuẩn bị xuất</dt><dd className="font-bold">{d.costOfGoods == null ? 'Chưa đủ dữ liệu' : money(amount(d, 'costOfGoods'))}</dd></div>
+          <div><dt>Giá hòa vốn tham khảo / kg</dt><dd className="font-bold">{d.breakEvenPricePerKg == null ? 'Chưa xác định' : unitMoney(amount(d, 'breakEvenPricePerKg'))}</dd></div>
+          <div><dt>Tiền bán dự kiến</dt><dd>{d.revenue == null ? 'Nhập giá bán để tính' : money(amount(d, 'revenue'))}</dd></div>
+          <div><dt>{d.estimatedDifference < 0 ? 'Lỗ dự kiến' : 'Lãi dự kiến trước thuế thu nhập'}</dt><dd className="font-bold">{d.estimatedDifference == null ? 'Chưa đủ dữ liệu để kết luận' : money(amount(d, 'estimatedDifference'))}</dd></div>
         </dl>
         {!d.hasCompleteCost && <p role="status" className="text-sm">Có nguồn nhập chưa xác định giá vốn. Hệ thống không lấy giá vốn thiếu bằng 0 để báo lãi.</p>}
       </>}
