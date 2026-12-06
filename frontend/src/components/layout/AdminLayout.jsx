@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { LayoutDashboard, Users, Tags, Banknote, ScrollText, ShieldCheck, Flag, Warehouse, Factory, ArrowLeftRight } from 'lucide-react';
+import { LayoutDashboard, Users, Tags, Banknote, ScrollText, ShieldCheck, Flag, Warehouse, Factory } from 'lucide-react';
 import AppShell from '@/components/layout/AppShell';
 import { useAuth } from '@/hooks/useAuth';
 import { useAdminPending } from '@/features/admin/dashboard/useAdminPending';
@@ -19,7 +19,6 @@ const NAV = [
       { icon: Flag, label: 'Báo bỏ mua thanh lý', to: '/admin/liquidation-disputes', badgeKey: 'disputes' },
     ],
   },
-  { title: 'Giám sát', items: [{ icon: ArrowLeftRight, label: 'Giao dịch và đơn hàng', to: '/admin/orders' }] },
   {
     title: 'Tài chính',
     items: [
