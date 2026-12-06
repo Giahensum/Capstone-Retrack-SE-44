@@ -113,6 +113,30 @@ public sealed class DemandLocationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task FactoryCreateUpdateAndDepotReadKeepTheSameVietnamDeadlineAfterReload()
+    {
+        var factory = new FactoryDemandService(db);
+        var input = new DemandRequest { MaterialType = MaterialType.IRON, QuantityKg = 100,
+            Deadline = new DateTime(2030, 12, 6, 23, 59, 59, DateTimeKind.Utc) };
+        var created = (await factory.CreateAsync(near.OwnerId, input, default)).Data!;
+        var expected = new DateTime(2030, 12, 6, 16, 59, 59, DateTimeKind.Utc);
+        Assert.Equal(expected, created.Deadline);
+        db.ChangeTracker.Clear();
+        Assert.Equal(expected, (await db.FactoryDemands.AsNoTracking().SingleAsync(x => x.Id == created.Id)).Deadline);
+        Assert.Equal(expected, (await Service.GetDemandsAsync(owner.Id, depot.Id, new() { Search = marker })).Items.Single(x => x.Id == created.Id).Deadline);
+        Assert.Equal(expected, (await factory.ListAsync(near.OwnerId, new(), default)).Data!.Items.Single(x => x.Id == created.Id).Deadline);
+
+        // Form mới đã gửi đúng UTC: lưu lại không được trừ thêm 7 giờ.
+        input.Deadline = expected;
+        Assert.Equal(expected, (await factory.UpdateAsync(near.OwnerId, created.Id, input, default)).Data!.Deadline);
+        input.Deadline = new DateTime(2030, 12, 31, 23, 59, 59, DateTimeKind.Utc);
+        Assert.Equal(new DateTime(2030, 12, 31, 16, 59, 59, DateTimeKind.Utc),
+            (await factory.UpdateAsync(near.OwnerId, created.Id, input, default)).Data!.Deadline);
+        input.Deadline = expected.AddHours(-2);
+        Assert.Equal(input.Deadline, (await factory.UpdateAsync(near.OwnerId, created.Id, input, default)).Data!.Deadline);
+    }
+
+    [Fact]
     public async Task FactoryProvincePersistsAndLegacyAddressChangesDoNotKeepStaleProvince()
     {
         var service = new FactoryProfileService(db);

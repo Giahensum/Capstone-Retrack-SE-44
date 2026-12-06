@@ -2,6 +2,18 @@
 
 **File duy nhất: [`bootstrap/retrack-system.sql`](bootstrap/retrack-system.sql).** Gồm schema toàn hệ thống và seed chung cho Admin, Seller, Depot Owner, Employee, Driver, Factory. Không cần chạy thêm SQL theo role.
 
+## Hạn nhu cầu Factory và Depot — 06/12/2026
+
+Hạn ngày `06/12/2026` là `23:59:59` giờ Việt Nam, lưu UTC
+`2026-12-06T16:59:59Z`. Factory và Depot cùng hiển thị ngày Việt Nam,
+không phụ thuộc múi giờ máy người xem. Backend tương thích form cũ gửi cuối ngày UTC.
+
+DB cũ: backup rồi chọn chạy riêng khối `RETRACK_FACTORY_DEMAND_DEADLINE_V1_BEGIN/END`
+trong SQL duy nhất. Chỉ sửa hạn đúng `23:59:59 UTC` do form cũ tạo, trừ 7 giờ;
+hạn khác giữ nguyên. Mốc hết hạn của những bản ghi lỗi được đưa về đúng cuối ngày
+đã chọn (sớm hơn mốc sai 7 giờ), không đổi trạng thái/tiền/lô liên kết/updated_at.
+Không chạy toàn bộ seed. Khối có thể chạy lại, không thay đổi schema.
+
 ## Nội dung seed trên giao diện — 06/12/2026
 
 Tên, mã lô, mô tả, thông báo và tham chiếu nhập kho dùng cách viết thông thường

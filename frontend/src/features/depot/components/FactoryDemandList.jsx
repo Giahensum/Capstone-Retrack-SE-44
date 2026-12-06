@@ -1,6 +1,7 @@
+import { demandDeadlineLabel } from '@/lib/demandDeadline';
 import { useState } from 'react';
 import ProvinceSelect from '@/components/ui/ProvinceSelect';
-import { useDepotQuery, number, unitMoney, date } from '../depotApi';
+import { useDepotQuery, number, unitMoney } from '../depotApi';
 import { materialLabel } from '../materialLabels';
 import { QueryState, Pager, inputClass, buttonClass } from './DepotUI';
 import { MaterialIcon } from './DepotIcon';
@@ -29,7 +30,7 @@ export default function FactoryDemandList({ profile, onCreate }) {
         <div><h3 className="text-lg font-semibold text-d-on-surface">{d.factoryName}</h3><p className="mt-1 text-sm text-d-on-surface-variant break-words">{d.factoryAddress || 'Chưa cập nhật địa chỉ'}</p>
           <div className="mt-2 flex flex-wrap gap-2 text-xs"><span className="rounded-full bg-d-surface-container px-3 py-1">{d.provinceName || 'Chưa cập nhật tỉnh/thành'}</span><span className="rounded-full bg-d-surface-accent px-3 py-1">{d.distanceKm == null ? 'Chưa có khoảng cách' : `Khoảng ${number(Math.round(d.distanceKm * 10) / 10)} km`}</span></div></div>
         <p className="font-semibold text-d-primary">Thu mua {number(d.requiredWeightKg)} kg {materialLabel(d.materialType)}</p>
-        <dl className="space-y-2 rounded-xl bg-d-surface-container-low p-3 text-sm"><div className="flex flex-wrap justify-between gap-2"><dt>Đơn giá đề xuất</dt><dd className="font-semibold">{d.minPricePerKg != null ? unitMoney(d.minPricePerKg) : 'Thỏa thuận'} — {d.maxPricePerKg != null ? unitMoney(d.maxPricePerKg) : 'Thỏa thuận'} / kg</dd></div><div className="flex justify-between gap-2"><dt>Hạn chót</dt><dd>{date(d.deadline)}</dd></div></dl>
+        <dl className="space-y-2 rounded-xl bg-d-surface-container-low p-3 text-sm"><div className="flex flex-wrap justify-between gap-2"><dt>Đơn giá đề xuất</dt><dd className="font-semibold">{d.minPricePerKg != null ? unitMoney(d.minPricePerKg) : 'Thỏa thuận'} — {d.maxPricePerKg != null ? unitMoney(d.maxPricePerKg) : 'Thỏa thuận'} / kg</dd></div><div className="flex justify-between gap-2"><dt>Hạn chót</dt><dd>{demandDeadlineLabel(d.deadline)}</dd></div></dl>
         {d.isBlocked && <p role="status" className="text-sm text-d-error">Quan hệ đang bị chặn; chưa thể tạo lô.</p>}
         <button type="button" disabled={d.isBlocked} className={`${buttonClass} mt-auto w-full`} onClick={() => onCreate(d)}>Tạo lô bán ngay<MaterialIcon name="arrow_forward" /></button>
       </article>)}</div>
