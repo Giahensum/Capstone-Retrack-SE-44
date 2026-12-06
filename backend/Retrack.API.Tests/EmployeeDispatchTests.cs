@@ -339,6 +339,11 @@ public sealed class EmployeeDispatchTests : IAsyncLifetime
         Assert.Single(await db.DepotStockReceipts.Where(r => r.DepotId == depot.Id).ToListAsync());
 
         // 4. Chủ kho cân lại thực tế chỉ còn 5 kg -> sửa phiếu nháp 10 kg -> 5 kg và ghi sổ (POSTED).
+        // Đồng hồ giả lập của ca là 12:00 hôm nay (giờ VN) nên mốc nhận của phiếu nháp có thể còn ở tương lai so với giờ thật khi test chạy
+        // trước 12:00 (CI lúc 00:00–12:00 giờ VN), trong khi DepotStockService từ chối nhận hàng ở tương lai. Chủ kho kiểm đếm sau khi hàng về,
+        // nên lùi mốc nhận về quá khứ để test không phụ thuộc giờ chạy.
+        draft.ReceivedAt = DateTime.UtcNow.AddMinutes(-1);
+        await db.SaveChangesAsync();
         var loaded = await stock.GetAsync(depot.OwnerId, depot.Id, draft.Id);
         await stock.UpdateDraftAsync(depot.OwnerId, depot.Id, draft.Id, new()
         {
