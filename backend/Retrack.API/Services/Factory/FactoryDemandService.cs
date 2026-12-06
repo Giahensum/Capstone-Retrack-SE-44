@@ -39,7 +39,7 @@ public class FactoryDemandService(AppDbContext db, IFactoryDemandRepository? rea
         {
             FactoryId = factory.Id, MaterialType = request.MaterialType.ToString(),
             RequiredWeightKg = request.QuantityKg, MinPricePerKg = request.MinPricePerKg,
-            MaxPricePerKg = request.MaxPricePerKg, Deadline = request.Deadline ?? DateTime.UtcNow.AddDays(7),
+            MaxPricePerKg = request.MaxPricePerKg, Deadline = DemandDeadline(request.Deadline),
             IsActive = request.IsActive, Note = request.Note?.Trim(), UpdatedAt = DateTime.UtcNow
         };
         demandReads.Add(demand);
@@ -56,7 +56,7 @@ public class FactoryDemandService(AppDbContext db, IFactoryDemandRepository? rea
         if (demand is null) return ServiceResult<DemandResponse>.NotFound("Không tìm thấy nhu cầu.");
         demand.MaterialType = request.MaterialType.ToString(); demand.RequiredWeightKg = request.QuantityKg;
         demand.MinPricePerKg = request.MinPricePerKg; demand.MaxPricePerKg = request.MaxPricePerKg;
-        demand.Deadline = request.Deadline ?? DateTime.UtcNow.AddDays(7); demand.IsActive = request.IsActive;
+        demand.Deadline = DemandDeadline(request.Deadline); demand.IsActive = request.IsActive;
         demand.Note = request.Note?.Trim();
         demand.UpdatedAt = DateTime.UtcNow;
         await Work.SaveAsync(ct);
@@ -91,6 +91,15 @@ public class FactoryDemandService(AppDbContext db, IFactoryDemandRepository? rea
             return ServiceResult.Conflict("Nhu cầu vừa có lô gửi tới; hãy ngừng nhận thay vì xóa.");
         }
         return ServiceResult.Success(message: "Đã xóa nhu cầu.");
+    }
+
+    private static DateTime DemandDeadline(DateTime? requested)
+    {
+        var value = requested ?? DateTime.UtcNow.AddDays(7);
+        // Frontend cũ gửi cuối ngày UTC thay vì cuối ngày Việt Nam. Giữ tương thích
+        // khi client cũ chưa tải lại; không sửa những mốc giờ UTC khác.
+        return value.Kind == DateTimeKind.Utc && value.TimeOfDay == new TimeSpan(23, 59, 59)
+            ? value.AddHours(-7) : value;
     }
 
     private static DemandResponse DemandView(FactoryDemand x) => new DemandResponse

@@ -56,6 +56,8 @@ services:
       Jwt__Audience: ${JWT_AUDIENCE:-ReTrackUsers}
       Frontend__Url: ${FRONTEND_URL:-http://localhost:5173}
       Database__Initialize: "false"
+      # CHỈ demo/kiểm thử: cho Seller bấm "bỏ qua thời gian chờ" ở phiên thanh lý. Mặc định false; không bật khi chạy cho người dùng thật.
+      Liquidation__AllowTimeSkip: ${LIQUIDATION_ALLOW_TIME_SKIP:-false}
       Shipping__Mode: ${SHIPPING_MODE:-Disabled}
       Shipping__InternalFactor: ${SHIPPING_INTERNAL_FACTOR:-0.90}
       Shipping__MaxWeightKg: ${SHIPPING_MAX_WEIGHT_KG:-2500}

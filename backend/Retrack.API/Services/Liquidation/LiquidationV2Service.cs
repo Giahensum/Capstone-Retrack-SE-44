@@ -15,10 +15,12 @@ namespace Retrack.API.Services.Liquidation;
 /// Đóng phiên chỉ khóa phiên. Tiền mua = đơn giá trúng × số lượng đã đăng; RETRACK không thu hộ, không cọc.
 /// </summary>
 public sealed partial class LiquidationV2Service(ILiquidationV2Repository repository, IDepotService scope, IDepotUnitOfWork work,
-    IDepotBatchRepository depots, TimeProvider clock, IDocuSignClient? docusign = null) : ILiquidationV2Service, ISellerLiquidationV2Service, IAdminLiquidationService
+    IDepotBatchRepository depots, TimeProvider clock, IDocuSignClient? docusign = null, IConfiguration? config = null) : ILiquidationV2Service, ISellerLiquidationV2Service, IAdminLiquidationService
 {
     // Ký hợp đồng DocuSign chỉ bắt buộc khi máy chủ đã cấu hình; không có client (test cũ, chưa cấu hình) thì luồng giữ nguyên.
     private bool EsignOn => docusign?.IsConfigured == true;
+    // Bỏ qua thời gian chờ chỉ để demo/kiểm thử: mặc định TẮT, bật bằng Liquidation:AllowTimeSkip=true (biến môi trường Liquidation__AllowTimeSkip).
+    private bool TimeSkipOn => string.Equals(config?["Liquidation:AllowTimeSkip"], "true", StringComparison.OrdinalIgnoreCase);
     private const int MaxOpenLots = 20;
     private static readonly TimeSpan MinBiddingWindow = TimeSpan.FromMinutes(1), MaxBiddingWindow = TimeSpan.FromDays(30);
     // PostgreSQL lưu microsecond; phản hồi đầu và retry dùng cùng độ chính xác.
@@ -157,6 +159,29 @@ public sealed partial class LiquidationV2Service(ILiquidationV2Repository reposi
         await work.SaveAsync(); await tx.CommitAsync();
     }
 
+    /// <summary>
+    /// Demo/kiểm thử: dời mốc kế tiếp (bắt đầu/kết thúc khảo sát, mở/đóng trả giá) về hiện tại để không phải chờ.
+    /// Chỉ Seller chủ phiên, chỉ khi máy chủ bật cờ. Không đụng giá, lượt trả giá hay hạn thu gom; đóng phiên vẫn do worker chốt (nhịp 5 giây).
+    /// </summary>
+    public async Task<SellerLiquidationV2DetailDto> SkipWaitAsync(Guid sellerId, Guid lotId)
+    {
+        if (!TimeSkipOn) throw new DepotForbiddenException("Máy chủ chưa bật chế độ bỏ qua thời gian chờ (Liquidation:AllowTimeSkip).");
+        await OwnedLotAsync(sellerId, lotId);
+        await using var tx = await work.BeginAsync();
+        var lot = await repository.LockLotAsync(lotId);
+        if (lot == null || lot.SellerId != sellerId) throw new KeyNotFoundException("Không tìm thấy phiên thanh lý.");
+        if (!await repository.IsActiveSellerAsync(sellerId)) throw new DepotForbiddenException("Tài khoản Seller không còn hoạt động.");
+        var now = Now;
+        var step = LiquidationRules.NextSkipStep(lot.Status, now, lot.SurveyStart, lot.SurveyEnd, lot.BiddingStart, lot.BiddingEnd);
+        if (lot.FormatVersion != 2 || step == null) throw new DepotConflictException("Phiên không còn thời gian chờ để bỏ qua (đã đóng, đã hủy hoặc đang chờ chốt kết quả).");
+        var next = LiquidationRules.SkipSchedule(step, now, lot.SurveyStart, lot.SurveyEnd, lot.BiddingStart, lot.BiddingEnd);
+        lot.SurveyStart = next.SurveyStart; lot.SurveyEnd = next.SurveyEnd; lot.BiddingStart = next.BiddingStart;
+        // DB bắt buộc original_end <= bidding_end: dời giờ đóng thì phải dời cả hai cùng lúc.
+        lot.OriginalEnd = next.Closing; lot.BiddingEnd = next.Closing;
+        await work.SaveAsync(); await tx.CommitAsync();
+        return await SellerDetailAsync(lot, now);
+    }
+
     public async Task<LiquidationV2AgreementDto> SellerActionAsync(Guid sellerId, Guid agreementId, string action, string? text = null)
     {
         var initial = await repository.FindAgreementAsync(agreementId);
@@ -214,7 +239,8 @@ public sealed partial class LiquidationV2Service(ILiquidationV2Repository reposi
             items.Select(x => new SellerLiquidationV2ItemDto(x.Id, x.Position, x.Kind, x.MaterialCode, x.Name, x.Description, x.Unit, x.Quantity,
                 x.StartingUnitPrice, x.BidIncrement, x.HighestUnitPrice, x.BidCount, counts.GetValueOrDefault(x.Id), x.Status,
                 winners.TryGetValue(x.Id, out var w) ? names.GetValueOrDefault(w.DepotId) : null, winners.TryGetValue(x.Id, out var w2) ? w2.Amount : null)).ToList(),
-            dtos);
+            dtos,
+            TimeSkipOn ? LiquidationRules.NextSkipStep(lot.Status, now, lot.SurveyStart, lot.SurveyEnd, lot.BiddingStart, lot.BiddingEnd) : null);
     }
 
     // ───────────────────────── Chủ kho ─────────────────────────

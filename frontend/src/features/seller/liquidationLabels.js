@@ -9,6 +9,14 @@ export const LIQUIDATION_PHASE_LABEL = {
   CANCELLED: 'Đã hủy',
 };
 
+// Nút "bỏ qua thời gian chờ" (chế độ demo). Khóa là bước kế tiếp do API trả về (timeSkipStep).
+export const LIQUIDATION_SKIP_LABEL = {
+  START_SURVEY: 'Bắt đầu khảo sát ngay',
+  END_SURVEY: 'Kết thúc khảo sát ngay',
+  START_BIDDING: 'Mở trả giá ngay',
+  END_BIDDING: 'Đóng phiên ngay',
+};
+
 export const LIQUIDATION_PHASE_STYLE = {
   UPCOMING: 'bg-d-surface-container text-d-on-surface-variant border-d-border-subtle',
   SURVEY: 'bg-blue-50 text-blue-700 border-blue-200',

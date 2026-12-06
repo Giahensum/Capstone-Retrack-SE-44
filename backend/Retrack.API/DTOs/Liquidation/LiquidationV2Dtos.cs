@@ -83,7 +83,8 @@ public record SellerLiquidationV2ItemDto(Guid Id, int Position, string Kind, str
 public record SellerLiquidationV2SummaryDto(LiquidationV2SummaryDto Campaign, int ParticipantCount);
 public record SellerLiquidationV2DetailDto(LiquidationV2SummaryDto Campaign, int ParticipantCount, string Description,
     string CollectionTerms, string Address, string ContactPhone, string? CancelReason, bool CanCancel,
-    List<SellerLiquidationV2ItemDto> Items, List<LiquidationV2AgreementDto> Agreements);
+    List<SellerLiquidationV2ItemDto> Items, List<LiquidationV2AgreementDto> Agreements,
+    string? TimeSkipStep = null);  // Bước chờ có thể bỏ qua (demo); null khi máy chủ không bật hoặc không còn bước nào.
 public record SellerLiquidationV2BidDto(int Rank, string DepotName, decimal UnitPrice, DateTime CreatedAt, bool Leading);
 
 // ── Admin xử lý báo bỏ mua ──
