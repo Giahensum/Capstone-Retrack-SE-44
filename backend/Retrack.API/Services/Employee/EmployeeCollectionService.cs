@@ -14,6 +14,7 @@ public interface IEmployeeCollectionService
     Task<EmployeeCollectionDto> SaveAsync(Guid userId, Guid pickupId, SaveClassificationRequest input, CancellationToken ct);
     Task<IReadOnlyList<MaterialReferenceDto>> MaterialsAsync(Guid userId, CancellationToken ct, Guid? pickupId = null);
     Task<EmployeeCollectionDto> TransitionAsync(Guid userId, Guid pickupId, string action, int revision, CancellationToken ct);
+    Task<EmployeeCollectionDto> QuickCompleteAsync(Guid userId, Guid pickupId, CancellationToken ct) => throw new NotSupportedException();
 }
 
 public sealed partial class EmployeeCollectionService(IEmployeeCollectionRepository repository, IStaffUnitOfWork work, ICloudinaryService images) : IEmployeeCollectionService

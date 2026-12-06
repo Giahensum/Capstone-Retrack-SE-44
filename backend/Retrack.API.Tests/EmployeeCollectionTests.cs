@@ -217,6 +217,87 @@ public sealed partial class EmployeeCollectionTests : IAsyncLifetime
         Assert.Equal(1, images.UploadCount);
     }
 
+    [Fact]
+    public async Task QuickCompletePicksDepotMaterialsAndPricesMarksShiftIntakeAndIsIdempotent()
+    {
+        var now = DateTime.UtcNow;
+        var prices = new Dictionary<string, decimal>
+        {
+            ["PET"] = 9500m,
+            ["IRON"] = 7200m,
+            ["PAPER"] = 3600m,
+            ["ALUMINUM"] = 33500m,
+        };
+        foreach (var (mat, price) in prices)
+        {
+            db.DepotBuyingPrices.Add(new DepotBuyingPrice
+            {
+                DepotId = depot.Id,
+                MaterialType = mat,
+                PricePerKg = price,
+                UpdatedAt = now,
+            });
+        }
+        var area = new EmployeeCollectionArea
+        {
+            DepotId = depot.Id,
+            Name = "Khu vực test",
+            Latitude = 16.05,
+            Longitude = 108.2,
+            RadiusMeters = 5000,
+        };
+        db.EmployeeCollectionAreas.Add(area);
+        db.EmployeeDispatchShifts.Add(new EmployeeDispatchShift
+        {
+            AreaId = area.Id,
+            EmployeeId = employee.Id,
+            StartsAt = now.AddHours(-1),
+            EndsAt = now.AddHours(4),
+            Availability = "AVAILABLE",
+            IsAutomatic = true,
+        });
+        await db.SaveChangesAsync();
+
+        var result = await Service.QuickCompleteAsync(employee.Id, pickup.Id, default);
+        Assert.Equal("DONE", result.Status);
+        Assert.InRange(result.Items.Count, 2, 3);
+        Assert.Equal(result.Items.Count, result.Items.Select(i => i.MaterialType).Distinct().Count());
+        foreach (var item in result.Items)
+        {
+            Assert.True(prices.TryGetValue(item.MaterialType, out var expectedPrice));
+            Assert.Equal(expectedPrice, item.PricePerKg);
+            Assert.Equal(item.WeightKg * expectedPrice, item.SubTotal);
+        }
+        var expectedGross = result.Items.Sum(i => i.SubTotal);
+        Assert.Equal(expectedGross, result.GrossAmount);
+        Assert.Equal(expectedGross, result.NetAmount);
+
+        var persisted = await db.PickupRequests.AsNoTracking().SingleAsync(p => p.Id == pickup.Id);
+        Assert.Equal("DONE", persisted.Status);
+        Assert.Equal("SHIFT_INTAKE_PENDING", persisted.DispatchReviewReason);
+        Assert.NotNull(persisted.StockReceivedAt);
+
+        // Retry idempotent
+        var retry = await Service.QuickCompleteAsync(employee.Id, pickup.Id, default);
+        Assert.Equal("DONE", retry.Status);
+        Assert.Equal(result.Items.Count, retry.Items.Count);
+        Assert.Equal(expectedGross, retry.GrossAmount);
+        Assert.Equal(2, await db.EmployeeCollectionEvents.CountAsync(e => e.PickupRequestId == pickup.Id));
+    }
+
+    [Fact]
+    public async Task QuickCompleteRejectsFutureScheduledOrder()
+    {
+        var today = PickupSchedule.Today(DateTime.UtcNow);
+        pickup.CollectionDate = today.AddDays(1);
+        pickup.PreferredDatetime = PickupSchedule.At(today.AddDays(1), 8);
+        pickup.PreferredEndDatetime = PickupSchedule.At(today.AddDays(1), 11);
+        await db.SaveChangesAsync();
+
+        await Assert.ThrowsAsync<DepotConflictException>(() => Service.QuickCompleteAsync(employee.Id, pickup.Id, default));
+        Assert.Equal("SCHEDULED", (await db.PickupRequests.AsNoTracking().SingleAsync(p => p.Id == pickup.Id)).Status);
+    }
+
     internal sealed class TestImages : ICloudinaryService
     {
         public int UploadCount; public bool Fail;

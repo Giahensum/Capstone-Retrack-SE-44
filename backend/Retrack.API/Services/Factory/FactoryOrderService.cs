@@ -194,6 +194,9 @@ public class FactoryOrderService(AppDbContext db, FactoryAttachmentService? atta
             return ServiceResult<OrderResponse>.Conflict("Chỉ bổ sung chứng từ cho lô đã quyết toán và đang chờ vựa xác nhận.");
         if (!string.IsNullOrWhiteSpace(batch.QualityCheck.PaymentProofUrl) || batch.Status == "COMPLETED" && batch.PaymentMethod is "CASH" or "OTHER")
             return ServiceResult<OrderResponse>.Conflict("Lô đã có chứng từ; liên hệ vựa để đối chiếu trước khi thay đổi.");
+        var account = Retrack.API.Services.Depot.BatchPaymentAccounts.Read(batch.PaymentAccountJson);
+        if (account != null && (request.PaymentAccountRevision != account.Revision || request.PaymentMethod == "BANK_TRANSFER" && account.Mode == "DIRECT"))
+            return ServiceResult<OrderResponse>.Conflict("Thông tin nhận tiền đã thay đổi hoặc chưa chốt tài khoản chuyển khoản. Mở lại lô và đối chiếu với kho trước khi xác nhận.");
         var previousStatus = batch.Status;
         batch.PaymentReference = request.PaymentReference.Trim();
         batch.QualityCheck.PaymentProofUrl = proofUrl;

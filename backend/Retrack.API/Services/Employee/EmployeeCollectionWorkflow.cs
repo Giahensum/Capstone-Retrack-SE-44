@@ -57,6 +57,12 @@ public sealed partial class EmployeeCollectionService
                 throw new DepotConflictException("Kết quả cân không còn khớp bản đã gửi. Liên hệ chủ kho để kiểm tra.");
             pickup.Status = "AWAITING_PAYMENT";
             pickup.StockReceivedAt ??= DateTime.UtcNow;
+            // Nếu nhân viên đang chạy ca thu gom, hàng chỉ lưu tạm chờ đưa về kho kiểm đếm khi báo đầy xe / ngừng ca.
+            if (pickup.TargetDepotId.HasValue
+                && await repository.HasShiftTodayAsync(userId, pickup.TargetDepotId.Value, DateTime.UtcNow, ct))
+            {
+                pickup.DispatchReviewReason = "SHIFT_INTAKE_PENDING";
+            }
             var ownerId = await repository.OwnerIdAsync(pickup.TargetDepotId, ct);
             Notify(ownerId, "Đơn thu gom chờ thanh toán", $"Đơn #{code}: người bán đã đồng ý kết quả cân. Nhân viên đã bàn giao, vui lòng kiểm tra và thanh toán.", pickup.Id);
             Notify(pickup.SellerId, "Đang chờ chủ kho thanh toán", $"Đơn #{code} đã được bàn giao cho chủ kho để thực hiện thanh toán.", pickup.Id);
@@ -88,6 +94,157 @@ public sealed partial class EmployeeCollectionService
 
     private void Notify(Guid userId, string title, string message, Guid pickupId) =>
         repository.AddNotification(Notification.ForPickup(userId, pickupId, title, message));
+
+    private static readonly string[] SupportedQuickMaterials =
+        ["PET", "HDPE", "PVC", "PAPER", "CARDBOARD", "ALUMINUM", "IRON", "STEEL", "COPPER", "ELECTRONIC_WASTE"];
+
+    private static readonly decimal[] QuickSampleWeights = [5m, 6m, 8m, 9m, 10m, 12m, 14m, 15m, 16m, 18m, 20m, 22m, 25m];
+
+    // Hoàn tất nhanh đơn trong khung giờ (phục vụ demo thu gom nhiều đơn rồi gom 1 lần về kho khi báo đầy xe / ngừng ca).
+    public async Task<EmployeeCollectionDto> QuickCompleteAsync(Guid userId, Guid pickupId, CancellationToken ct)
+    {
+        await using var transaction = await work.BeginAsync(ct);
+        var pickup = await OwnAsync(userId, pickupId, true, ct);
+        if (pickup.Status == "DONE")
+        {
+            var alreadyDone = await Snapshot(pickup, ct);
+            await transaction.CommitAsync(ct);
+            return alreadyDone;
+        }
+        if (pickup.Status is not ("SCHEDULED" or "IN_PROGRESS" or "WEIGHED" or "SELLER_CONFIRMED"))
+            throw new DepotConflictException("Đơn không ở trạng thái cho phép hoàn tất nhanh.");
+
+        var now = DateTime.UtcNow;
+        if (pickup.Status == "SCHEDULED")
+        {
+            PickupSchedule.RequireCheckIn(pickup, now);
+            if (pickup.CollectionDate.HasValue
+                && !await repository.CanStartShiftAsync(userId, pickup.TargetDepotId!.Value, now, ct))
+                throw new DepotConflictException("Ca chưa sẵn sàng hoặc đã đầy/ngừng. Hãy cập nhật ca trước khi hoàn tất đơn.");
+        }
+        if (!await repository.ActiveSellerAsync(pickup.SellerId, ct))
+            throw new DepotConflictException("Tài khoản người bán không còn hoạt động. Liên hệ chủ kho để xử lý.");
+
+        var from = pickup.Status;
+        var checkIn = await repository.FindCheckInAsync(pickupId, ct);
+        if (checkIn == null)
+        {
+            var img = !string.IsNullOrWhiteSpace(pickup.RequestImageUrl) ? pickup.RequestImageUrl : "/demo/collection-checkin.svg";
+            checkIn = new PickupCheckIn
+            {
+                PickupRequestId = pickupId,
+                EmployeeId = userId,
+                ImageUrl = img,
+                PhotoTakenAt = now,
+                CheckedInAt = now,
+                Revision = 1,
+            };
+            repository.AddCheckIn(checkIn);
+            pickup.CheckinImageUrl = img;
+        }
+        else if (checkIn.EmployeeId != userId)
+        {
+            throw new DepotConflictException("Bằng chứng check-in không thuộc nhân viên đang xử lý.");
+        }
+
+        var existingItems = await repository.ItemsAsync(pickupId, ct);
+        List<PickupRequestItem> finalItems;
+        if (existingItems.Count > 0)
+        {
+            finalItems = existingItems;
+        }
+        else
+        {
+            var depotPrices = await repository.DepotBuyingPricesAsync(pickup.TargetDepotId!.Value, ct);
+            var available = SupportedQuickMaterials
+                .Where(code => depotPrices.TryGetValue(code, out var bp) && bp.PricePerKg > 0)
+                .Select(code => (Code: code, Price: decimal.Truncate(depotPrices[code].PricePerKg)))
+                .ToList();
+            if (available.Count == 0)
+            {
+                available = [("PET", 10000m), ("IRON", 7500m), ("CARDBOARD", 4000m)];
+            }
+
+            var pickCount = Math.Min(available.Count, Random.Shared.Next(2, 4)); // Ngẫu nhiên 2 hoặc 3 loại phế liệu
+            var shuffled = available.OrderBy(_ => Random.Shared.Next()).Take(pickCount).ToList();
+            var generated = new List<PickupRequestItem>(shuffled.Count);
+            foreach (var chosen in shuffled)
+            {
+                var weightKg = QuickSampleWeights[Random.Shared.Next(QuickSampleWeights.Length)];
+                generated.Add(new PickupRequestItem
+                {
+                    PickupRequestId = pickupId,
+                    MaterialType = chosen.Code,
+                    WeightKg = weightKg,
+                    PricePerKg = chosen.Price,
+                    SubTotal = CollectionValidation.SubTotal(weightKg, chosen.Price),
+                });
+            }
+            repository.ReplaceItems(existingItems, generated);
+            finalItems = generated;
+        }
+
+        var gross = finalItems.Sum(i => i.SubTotal);
+        var code = pickup.Id.ToString("N")[..8].ToUpperInvariant();
+        pickup.CheckinImageUrl ??= checkIn.ImageUrl;
+        pickup.GrossAmount = gross;
+        pickup.NetAmount = gross;
+        pickup.Status = "DONE";
+        pickup.StockReceivedAt ??= now;
+        pickup.PaymentMethod ??= "CASH";
+        pickup.PaymentReference ??= $"QUICK-{code}";
+        pickup.UpdatedAt = now;
+        if (pickup.TargetDepotId.HasValue
+            && await repository.HasShiftTodayAsync(userId, pickup.TargetDepotId.Value, now, ct))
+        {
+            pickup.DispatchReviewReason = "SHIFT_INTAKE_PENDING";
+        }
+
+        var snapshotItems = finalItems
+            .OrderBy(i => i.MaterialType, StringComparer.Ordinal)
+            .Select(i => new ClassificationItemDto(i.Id, i.MaterialType, i.WeightKg, i.PricePerKg, i.SubTotal))
+            .ToList();
+        var snapshotJson = JsonSerializer.Serialize(new CollectionSubmissionSnapshot(snapshotItems, gross, gross));
+        var revision = Math.Max(1, checkIn.Revision);
+        checkIn.Revision = revision;
+
+        if (!await repository.HasEventAsync(pickupId, "SUBMITTED", revision, ct))
+        {
+            repository.AddEvent(new EmployeeCollectionEvent
+            {
+                PickupRequestId = pickupId,
+                EmployeeId = userId,
+                Kind = "SUBMITTED",
+                Revision = revision,
+                FromStatus = from,
+                ToStatus = "WEIGHED",
+                SnapshotJson = snapshotJson,
+                CreatedAt = now,
+            });
+        }
+        if (!await repository.HasEventAsync(pickupId, "HANDED_OVER", revision, ct))
+        {
+            repository.AddEvent(new EmployeeCollectionEvent
+            {
+                PickupRequestId = pickupId,
+                EmployeeId = userId,
+                Kind = "HANDED_OVER",
+                Revision = revision,
+                FromStatus = "SELLER_CONFIRMED",
+                ToStatus = "DONE",
+                SnapshotJson = snapshotJson,
+                CreatedAt = now,
+            });
+        }
+
+        Notify(pickup.SellerId, "Đơn thu gom đã hoàn tất", $"Đơn #{code} đã hoàn tất thu gom ({finalItems.Sum(i => i.WeightKg):0.##} kg · {gross:N0} đ).", pickup.Id);
+        Notify(userId, "Đã hoàn tất đơn thu gom", $"Đơn #{code} đã hoàn tất ({finalItems.Sum(i => i.WeightKg):0.##} kg). Hàng được lưu tạm chờ báo đầy xe / ngừng ca để nhập kho.", pickup.Id);
+
+        await work.SaveAsync(ct);
+        var result = await Snapshot(pickup, ct);
+        await transaction.CommitAsync(ct);
+        return result;
+    }
 }
 
 public sealed record CollectionSubmissionSnapshot(IReadOnlyList<ClassificationItemDto> Items,

@@ -186,7 +186,9 @@ public sealed class SchemaScriptTests
             Assert.Equal(0L,reader.GetInt64(0));Assert.Equal(0L,reader.GetInt64(1));
             Assert.Equal("CANCELLED",reader.GetString(2));Assert.Equal("CANCELLED",reader.GetString(3));
             Assert.Equal("fixture-custom-hash",reader.GetString(4));Assert.Equal(2L,reader.GetInt64(5));
-            Assert.Equal(900m,reader.GetDecimal(6));Assert.Equal("APPROVED",reader.GetString(7));
+            // Nguồn Driver còn 860 kg sau tách PET; các nguồn cũ khác vẫn bù đủ
+            // lượng giữ của lô demo chưa truy nguồn. Tổng khả dụng kiểm tra bên dưới.
+            Assert.Equal(860m,reader.GetDecimal(6));Assert.Equal("APPROVED",reader.GetString(7));
         }
 
         await using (var stockDemo = new NpgsqlCommand("""
@@ -206,12 +208,20 @@ public sealed class SchemaScriptTests
                 (SELECT count(*) FROM depot_buying_prices WHERE is_active),
                 (SELECT count(DISTINCT allocated_cost/quantity) FROM depot_stock_lines WHERE receipt_id::text LIKE 'fc300000%' AND material_type='IRON'),
                 (SELECT count(*) FROM depots d WHERE d.rating=(SELECT round(avg(r.rating),2) FROM seller_depot_reviews r WHERE r.depot_id=d.id)),
-                (SELECT count(*) FROM seller_depot_reviews r JOIN pickup_requests p ON p.id=r.pickup_request_id WHERE p.status<>'DONE' OR p.target_depot_id<>r.depot_id)
+                (SELECT count(*) FROM seller_depot_reviews r JOIN pickup_requests p ON p.id=r.pickup_request_id WHERE p.status<>'DONE' OR p.target_depot_id<>r.depot_id),
+                (SELECT count(*) FROM (
+                    SELECT r.depot_id FROM depot_stock_receipts r JOIN depot_stock_lines l ON l.receipt_id=r.id
+                    WHERE r.reference LIKE '[DEMO FIFO PET V1]%' AND r.status='POSTED' AND l.material_type='PET'
+                    GROUP BY r.depot_id HAVING count(*)=7 AND sum(l.quantity)=1000
+                        AND count(*) FILTER(WHERE l.quantity=50)=6 AND count(*) FILTER(WHERE l.quantity=700)=1
+                        AND count(DISTINCT l.allocated_cost/l.quantity)=7
+                ) pet)
             """, db, tx))
         {
             await using var reader=await stockDemo.ExecuteReaderAsync();Assert.True(await reader.ReadAsync());
             Assert.Equal(40L,reader.GetInt64(0)); Assert.Equal(40L,reader.GetInt64(1));
             Assert.Equal(8L,reader.GetInt64(2)); Assert.Equal(4L,reader.GetInt64(3)); Assert.Equal(0L,reader.GetInt64(4));
+            Assert.Equal(4L,reader.GetInt64(5));
         }
 
         await tx.RollbackAsync();

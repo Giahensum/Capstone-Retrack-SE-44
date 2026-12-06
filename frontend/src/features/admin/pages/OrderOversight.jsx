@@ -9,6 +9,7 @@ import { UnderlineTabs } from '@/components/ui/kit';
 import OrderDrawer from '../orders/OrderDrawer';
 import { ordersApi } from '../orders/ordersApi';
 import { STATUS, tabFrom, statusInfo, splitCounts, rangeInvalid, listParams, shortCode, money, weight, dateTime, dateOnly } from '../orders/orderLabels';
+import { materialLabel } from '@/features/depot/materialLabels';
 
 const PAGE_SIZE = 20;
 const two = (main, sub) => <><p className="font-semibold">{main}</p>{sub && <p className="text-xs text-d-on-surface-variant">{sub}</p>}</>;
@@ -28,7 +29,7 @@ const KINDS = {
     label: 'Lô xuất kho', icon: Package, search: 'Tìm mã lô, vật liệu, kho, nhà máy',
     columns: [
       ['Lô', (r) => two(r.code ?? shortCode(r.id), dateTime(r.createdAt))],
-      ['Vật liệu', (r) => two(r.materialType, weight(r.declaredWeightKg))],
+      ['Vật liệu', (r) => two(materialLabel(r.materialType), weight(r.declaredWeightKg))],
       ['Kho vựa', (r) => r.depotName],
       ['Nhà máy', (r) => r.factoryName ?? 'Chưa có'],
       ['Tiền hàng', (r) => money(r.grossAmount)],
@@ -38,7 +39,7 @@ const KINDS = {
     label: 'Vận chuyển', icon: Activity, search: 'Tìm mã lô, kho, nhà máy, tài xế, SĐT',
     columns: [
       ['Chuyến', (r) => two(r.batchCode ?? shortCode(r.batchId), dateTime(r.createdAt))],
-      ['Hàng', (r) => two(r.materialType, weight(r.declaredWeightKg))],
+      ['Hàng', (r) => two(materialLabel(r.materialType), weight(r.declaredWeightKg))],
       ['Tuyến', (r) => two(r.depotName, `đến ${r.factoryName ?? 'chưa có nhà máy'}`)],
       ['Tài xế', (r) => two(r.shippingMethod === 'EXTERNAL' ? 'Xe thuê ngoài' : r.driverName ?? 'Chưa có', r.carrierStatus)],
       ['Trạng thái lô', (r) => statusInfo('batches', r.batchStatus).label],

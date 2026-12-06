@@ -9,6 +9,7 @@ import usePickupResource from "../../hooks/usePickupResource";
 import { driverApi } from "../../api/driverApi";
 import { errorMessage } from "../../api/client";
 import { jobStatus } from "../../helpers/driverJobs";
+import { materialLabel } from "../../helpers/collection";
 import { colors, styles as s } from "../../theme";
 
 const DRIVER_STEPS = ["Nhận", "Lấy hàng", "Đang giao", "Đã giao"];
@@ -61,7 +62,7 @@ export default function JobDetailScreen({ route, navigation }) {
                 <Text style={[s.title, { fontSize: 19 }]}>{data.batchCode || "Chi tiết chuyến"}</Text>
                 <View style={[s.row, { gap: 6 }]}>
                   <Feather name="package" size={14} color={colors.primary} />
-                  <Text style={s.label}>{data.materialType} · {data.weightKg} kg</Text>
+                  <Text style={s.label}>{materialLabel(data.materialType)} · {data.weightKg} kg</Text>
                 </View>
               </View>
               <StatusBadge

@@ -6,7 +6,7 @@ using Retrack.API.Services.Interfaces;
 
 namespace Retrack.API.Services.Depot;
 
-public sealed class BatchSettlementService(IDepotBatchRepository repository, IDepotUnitOfWork work, IDepotService scope)
+public sealed partial class BatchSettlementService(IDepotBatchRepository repository, IDepotUnitOfWork work, IDepotService scope)
 {
     public async Task<Retrack.API.DTOs.PagedResult<BatchWorkflowEventDto>> HistoryAsync(Guid owner, Guid depot, Guid id, DepotQuery query)
     {
@@ -30,6 +30,13 @@ public sealed class BatchSettlementService(IDepotBatchRepository repository, IDe
         if (dto.Accept && batch.VatTreatment is not ("NOT_APPLICABLE" or "NOT_CALCULATED") && string.IsNullOrWhiteSpace(batch.QualityCheck?.InvoiceFileUrl))
             throw new DepotConflictException("Đề xuất có VAT cần tệp hóa đơn để kho đối chiếu trước khi đồng ý.");
         var from = batch.Status;
+        if (dto.Accept)
+        {
+            var profile = await repository.PaymentOwnerAsync(owner, true);
+            var input = dto.PaymentAccount ?? new() { Mode = BatchPaymentAccounts.Verified(profile) != null ? "VERIFIED_PROFILE" : "DIRECT" };
+            var revision = (BatchPaymentAccounts.Read(batch.PaymentAccountJson)?.Revision ?? 0) + 1;
+            batch.PaymentAccountJson = BatchPaymentAccounts.Write(BatchPaymentAccounts.Create(input, profile, revision));
+        }
         batch.Status = dto.Accept ? "SETTLEMENT_ACCEPTED" : "SETTLEMENT_DISPUTED";
         batch.SettlementApprovedAt = dto.Accept ? DateTime.UtcNow : null;
         batch.SettlementApprovedBy = dto.Accept ? owner : null;
@@ -80,6 +87,7 @@ public sealed class BatchSettlementService(IDepotBatchRepository repository, IDe
         {
             batch.AgreedPricePerKg, batch.ActualWeightKg, batch.GrossAmount, batch.VatTreatment, batch.VatPercentage,
             batch.VatAmount, batch.NetAmount, batch.PaymentReference,
+            PaymentAccount = BatchPaymentAccounts.Read(batch.PaymentAccountJson),
             InvoiceNumber = batch.QualityCheck?.InvoiceNumber, InvoiceDate = batch.QualityCheck?.InvoiceDate,
             SellerTaxCode = batch.QualityCheck?.SellerTaxCode, VatLegalBasis = batch.QualityCheck?.VatLegalBasis
             , Quality = batch.QualityCheck == null ? null : new { batch.QualityCheck.IsAccepted, batch.QualityCheck.Grade,

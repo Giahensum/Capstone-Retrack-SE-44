@@ -2,6 +2,70 @@
 
 **File duy nhất: [`bootstrap/retrack-system.sql`](bootstrap/retrack-system.sql).** Gồm schema toàn hệ thống và seed chung cho Admin, Seller, Depot Owner, Employee, Driver, Factory. Không cần chạy thêm SQL theo role.
 
+## Tài khoản nhận tiền theo lô — 05/12/2026
+
+Backend mới cần cột nullable `inventory_batches.payment_account_json`. Đã gộp vào file SQL duy nhất ở trên, trước marker `RETRACK_SCHEMA_END`.
+
+Nếu DB đã có đủ các cập nhật trước đó: sao lưu, mở Query Tool của đúng DB và chạy riêng đoạn sau trước khi khởi động/deploy backend mới. Không chạy lại seed:
+
+```sql
+ALTER TABLE inventory_batches ADD COLUMN IF NOT EXISTS payment_account_json JSONB;
+```
+
+Cột này lưu bản chụp tài khoản nhận tiền hàng của từng lô và phiên bản đối chiếu. Không sửa ngân hàng trong `users`, không tự duyệt tài khoản hoàn tiền gói, không backfill thông tin nhận tiền cho lô lịch sử. Máy mới vẫn chỉ chạy một file bootstrap.
+
+## PET nhiều đợt vốn để thử FIFO — 06/12/2026
+
+Đã gộp trong **cùng file `bootstrap/retrack-system.sql`**, giữa hai marker
+`-- RETRACK_PET_FIFO_DEMO_BEGIN` và `-- RETRACK_PET_FIFO_DEMO_END`.
+Không thêm bảng/cột, không có file seed thứ hai. Máy mới chạy toàn bộ bootstrap như hướng dẫn bên dưới.
+
+Mỗi kho demo có 7 phiếu `[DEMO FIFO PET V1] Đợt 01` … `07`, mốc nhận tăng dần:
+
+| Đợt | Lượng (kg) | An Phú (đ/kg) | Hòa Bình (đ/kg) | Thành Đạt (đ/kg) | Minh Phát (đ/kg) |
+|---|---:|---:|---:|---:|---:|
+| 01 | 50 | 6.000 | 6.200 | 6.400 | 6.600 |
+| 02 | 50 | 7.000 | 7.200 | 7.400 | 7.600 |
+| 03 | 50 | 8.000 | 8.200 | 8.400 | 8.600 |
+| 04 | 50 | 9.000 | 9.200 | 9.400 | 9.600 |
+| 05 | 50 | 10.000 | 10.200 | 10.400 | 10.600 |
+| 06 | 50 | 11.000 | 11.200 | 11.400 | 11.600 |
+| 07 | 700 | 8.500 | 8.700 | 8.900 | 9.100 |
+
+Đây là **giá vốn demo**, độc lập với giá thu mua kho công bố cho Seller.
+Tổng 1.000 kg là phần khả dụng lúc khởi tạo; nguồn giữ cho lô cũ vẫn được giữ trong tổng tồn.
+
+### TV5 cập nhật riêng trên DB demo production đã có seed 4 kho
+
+1. Pull bản develop có cập nhật này, sao lưu DB và xác minh đúng database. Dừng app/worker trong lúc chạy.
+2. Mở file SQL bằng pgAdmin Query Tool. Chọn **chỉ khối PET từ marker BEGIN đến marker END ở trên**, gồm nguyên câu `DO $pet_fifo_demo$ ... END $pet_fifo_demo$;`.
+3. Nhấn F5. Khối DO là một giao dịch cho cả 4 kho: một kho không đạt điều kiện thì toàn khối hoàn tác. Nếu Query Tool đang ở transaction lỗi, Rollback trước khi chạy lại.
+4. Đọc Messages: lần đầu báo 1.000 kg/kho; lần sau báo đã có 7 đợt và giữ nguyên tồn hiện tại. Bật lại app, tải lại trang Quản lý kho và chọn lần lượt 4 kho.
+
+**Không chạy lại toàn bộ bootstrap/seed để nâng production.** Khối này chỉ thay nguồn tồn đầu kỳ PET demo có UUID cố định, không sửa đơn Seller, lô xuất, giá đã chốt, review, giá thu mua hay vật liệu khác. Kho An Phú còn nguồn PET Driver cũ nên khối giữ đủ tổng lượng cho các lô demo cũ chưa truy nguồn; không cộng chồng thêm 1 tấn lên tồn cũ.
+
+Khối dừng nếu thiếu kho/seed gốc, tồn khả dụng khác 1.000 kg, có lô PET ngoài bộ demo, nguồn gốc đã có snapshot phân bổ/điều chỉnh/chi phí hoặc vốn gốc đã đổi. **Không bỏ guard, không xóa lô hay snapshot để ép chạy**; cần đối soát riêng DB đó. Đã có bộ 7 phiếu thì chạy lại không reset hàng đã giữ/xuất, không đổi giá vốn lịch sử. `retrack.seed_demo='off'` bỏ qua khối này.
+
+Kiểm tra bộ phiếu sau khi chạy (số này là lượng nhập của fixture, không phải tồn khả dụng sau các lần xuất tiếp theo):
+
+```sql
+SELECT d.name, count(*) AS so_dot, sum(l.quantity) AS tong_kg
+FROM depot_stock_receipts r
+JOIN depots d ON d.id=r.depot_id
+JOIN depot_stock_lines l ON l.receipt_id=r.id
+WHERE r.reference LIKE '[DEMO FIFO PET V1]%' AND l.material_type='PET'
+GROUP BY d.id,d.name ORDER BY d.id;
+```
+
+Kết quả lần đầu: 4 dòng, mỗi dòng 7 đợt và 1.000 kg. Thử An Phú tạo lô 60 kg: vốn 370.000 đ (50 × 6.000 + 10 × 7.000). Tạo tiếp lô 60 kg khi lô đầu còn chờ duyệt: vốn 440.000 đ (40 × 7.000 + 20 × 8.000), còn 880 kg khả dụng. Hủy lô đầu trả lại 60 kg giữ; vốn lô thứ hai đã chụp không tự đổi.
+
+### Giữ tồn và nhu cầu nhà máy
+
+- Lô chỉ định chưa hợp tác: `PENDING_APPROVAL`; đã hợp tác và được gửi thẳng: `TRANSPORT_READY`. Cả hai giữ tồn ngay khi tạo thành công, không chờ nhà máy duyệt mới giữ.
+- Nếu còn 50 kg, tạo lô 15 kg thì còn 35 kg khả dụng. Lô 15 kg tiếp lấy từ 35 kg đó theo FIFO; không lấy lại nguồn đã giữ cho lô đầu. Đây là giữ trên hệ thống, chưa phải hàng đã rời kho.
+- Nhu cầu 100 kg hiện kiểm tra **0 < lượng lô ≤ 100 kg** và không vượt tồn khả dụng. Không bắt buộc đúng 100 kg, không cho vượt 100 kg trong lô dựa trên nhu cầu đó. Hợp lý khi nhiều kho có thể đáp ứng từng phần.
+- Giới hạn hiện là **từng lô**; chưa trừ tổng nhiều lô đã gửi/đã nhận khỏi nhu cầu. TV4 và TV2 cần thống nhất lượng còn cần mua, thời điểm giữ hạn mức và hoàn hạn mức khi từ chối/hủy nếu muốn chặn tổng đáp ứng vượt nhu cầu. Khối seed này không thay đổi contract đó.
+
 ## Nhu cầu Factory theo vị trí — 01/12/2026
 
 - Bản này thêm `factories.province_code` (nullable) và index `ix_factories_province_code`. **Nâng schema trước khi chạy backend mới**, kể cả khi chỉ dùng role khác vì các truy vấn Factory đọc trường này.
@@ -17,7 +81,7 @@
 File `bootstrap/retrack-system.sql` trên nhánh này giữ 4 kho demo và bổ sung:
 
 - Mỗi kho có **1.000 kg khả dụng cho từng mã trong 11 vật liệu** (tổng 11 tấn khả dụng/kho). Tổng nhập cao hơn phần khả dụng nếu có lô đang giữ hoặc đã xuất.
-- Mỗi vật liệu có hai dòng vốn khác nhau; mức vốn giữa các kho cũng khác để kiểm tra FIFO. Ví dụ sắt An Phú: 6.000 và 6.300 đ/kg; Hòa Bình: 6.180 và 6.489 đ/kg. Tiền mua phiếu bằng tổng vốn các dòng.
+- Các vật liệu ngoài PET có hai dòng vốn khác nhau; PET dùng 7 đợt theo cập nhật 06/12 ở trên. Mức vốn giữa các kho cũng khác để kiểm tra FIFO. Ví dụ sắt An Phú: 6.000 và 6.300 đ/kg; Hòa Bình: 6.180 và 6.489 đ/kg. Tiền mua phiếu bằng tổng vốn các dòng.
 - **44 giá thu mua** công bố cho Seller, mỗi kho có giá riêng. Đây là giá demo, không phải giá Factory cam kết hoặc giá thị trường đã xác minh.
 - Hai kho đầu giữ các review cũ. Hai kho còn lại có review gắn với đơn demo DONE đã cân và trả tiền; cột sao được đồng bộ theo trung bình review.
 

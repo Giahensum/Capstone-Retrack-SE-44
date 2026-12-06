@@ -2,9 +2,10 @@ import { useState } from 'react';
 import { MaterialIcon } from './components/DepotIcon';
 import CreateBatchModal from './components/CreateBatchModal';
 import { materialLabel } from './materialLabels';
-import { useDepotQuery, number } from './depotApi';
+import { useDepotQuery, money, number } from './depotApi';
 import { QueryState } from './components/DepotUI';
 import StockHistory from './StockHistory';
+import StockReceiptForm from './components/StockReceiptForm';
 import ReusableInventory from './ReusableInventory';
 import { useDepot } from './DepotContext';
 import { useSearchParams } from 'react-router-dom';
@@ -16,10 +17,13 @@ const Inventory = () => {
   const activeTab = ['receipts', 'reusable', 'history'].includes(searchParams.get('tab')) ? searchParams.get('tab') : 'current';
   const setActiveTab = tab => setSearchParams(previous => { previous.set('tab', tab); previous.delete('receiptId'); previous.delete('newReceipt'); return previous; });
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [handoverDraft, setHandoverDraft] = useState(null);
 
   const [batchMaterial, setBatchMaterial] = useState('');
 
   const stock = useDepotQuery('inventory');
+  const draftReceipts = useDepotQuery('stock/receipts', { status: 'DRAFT', page: 1, pageSize: 20 });
+  const shiftHandoverDrafts = (draftReceipts.data?.items ?? []).filter(r => r.sourceRevision?.startsWith('EMPLOYEE_SHIFT_HANDOVER:'));
 
 
   const sum = (key) => stock.data?.reduce((n, i) => n + i[key], 0) ?? 0;
@@ -27,10 +31,46 @@ const Inventory = () => {
   return (
     <div className="flex flex-col p-4 md:p-6 w-full max-w-7xl mx-auto min-h-0 gap-4 md:gap-6 bg-d-surface">
       <CreateBatchModal isOpen={isCreateModalOpen} onClose={() => setIsCreateModalOpen(false)} initialMaterial={batchMaterial} />
+      {handoverDraft && <StockReceiptForm key={`${handoverDraft.id}-${handoverDraft.revision}`} receipt={handoverDraft} onClose={() => setHandoverDraft(null)} />}
       <PageHeader title="Quản lý tồn kho" description="Theo dõi lượng hàng đã ghi nhận trên RETRACK, nguồn nhập và lượng còn có thể xuất.">
         <button type="button" className={kitButton({ variant: 'secondary' })} onClick={() => setSearchParams({ tab: 'history', newReceipt: '1' })}>Nhập hàng</button>
         <button type="button" className={kitButton()} onClick={() => { setBatchMaterial(''); setIsCreateModalOpen(true); }}><MaterialIcon name="add" className="text-[18px]" />Tạo lô xuất hàng</button>
       </PageHeader>
+
+      {shiftHandoverDrafts.length > 0 && (
+        <div className="rounded-xl border border-amber-300 bg-amber-50/90 p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="font-semibold text-amber-950 text-sm">
+                Hàng nhân viên vừa chở về kho — chờ kiểm đếm nhập kho ({shiftHandoverDrafts.length} phiếu nháp)
+              </h2>
+              <p className="text-xs text-amber-900">
+                Các đơn thu gom đã hoàn tất trong ca chưa tự cộng vào tồn kho. Vui lòng cân kiểm tra thực tế và xác nhận nhập kho.
+              </p>
+            </div>
+          </div>
+          <div className="space-y-2">
+            {shiftHandoverDrafts.map(draft => (
+              <div key={draft.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-white px-4 py-3">
+                <div className="space-y-1 min-w-0">
+                  <p className="font-semibold text-sm text-d-on-surface">{draft.reference}</p>
+                  <p className="text-xs text-d-on-surface-variant">
+                    {draft.lines.map(l => `${l.materialType ? materialLabel(l.materialType) : l.name}: ${number(l.quantity)} ${l.unit}`).join(' · ')}
+                    {' · '}Tiền mua: <strong>{money(draft.purchaseCost)}</strong>
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className={kitButton()}
+                  onClick={() => setHandoverDraft(draft)}
+                >
+                  Kiểm đếm &amp; nhập kho
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Tabs */}
       <div className="flex overflow-x-auto border-b border-d-border-subtle shrink-0 [&>button]:whitespace-nowrap [&>button]:min-h-11">

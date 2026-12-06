@@ -103,8 +103,9 @@ public sealed class ShippingService(IShippingRepository repository, IDepotServic
         var q=b.ShippingQuoteId.HasValue ? await repository.ReadQuoteAsync(b.ShippingQuoteId.Value,ct) : null;
         var shipment=await repository.ReadLatestAsync(id,ct);
         var events=shipment==null ? new List<ShippingEventDto>() : await repository.EventsAsync(shipment.Id,ct);
+        var contactDefaults = await repository.ContactDefaultsAsync(depot, b.TargetFactoryId ?? b.DirectOfferFactoryId, ct);
         return new { method=b.ShippingMethod, receivedAt=b.FactoryReceivedAt, enabled=options.Value.Mode!="Disabled", quote=q==null ? null : QuoteDto(q),
-            shipment=shipment==null ? null : new {shipment.Id,shipment.OperationId,shipment.ProviderOrderId,shipment.Status,shipment.ShareLink,shipment.Amount,shipment.Currency,shipment.LastError,shipment.LastCheckedAt,shipment.CreatedAt,shipment.UpdatedAt}, events };
+            shipment=shipment==null ? null : new {shipment.Id,shipment.OperationId,shipment.ProviderOrderId,shipment.Status,shipment.ShareLink,shipment.Amount,shipment.Currency,shipment.LastError,shipment.LastCheckedAt,shipment.CreatedAt,shipment.UpdatedAt}, events, contactDefaults };
     }
     public static object QuoteDto(ShippingQuote q)=>new {q.Id,q.Amount,q.Factor,q.EstimatedCost,q.Currency,q.DistanceKm,q.ExpiresAt,q.ServiceType};
 

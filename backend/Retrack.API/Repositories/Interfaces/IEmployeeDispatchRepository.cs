@@ -23,4 +23,9 @@ public interface IEmployeeDispatchRepository
     void AddEvent(EmployeeDispatchEvent entry);
     void AddQueue(EmployeeDispatchQueue entry);
     void AddNotification(Notification entry);
+    Task<string> EmployeeNameAsync(Guid userId, CancellationToken ct) => Task.FromResult("Nhân viên thu gom");
+    Task<List<PickupRequest>> PendingShiftIntakePickupsAsync(Guid depotId, Guid userId, CancellationToken ct) => Task.FromResult(new List<PickupRequest>());
+    void AddStockReceipt(DepotStockReceipt receipt) { }
+    Task<List<Guid>> HeldByEmployeeAsync(Guid depotId, Guid userId, CancellationToken ct) => Task.FromResult(new List<Guid>());
+    Task<bool> HasActiveFullShiftAsync(Guid userId, Guid depotId, DateTime now, CancellationToken ct) => Task.FromResult(false);
 }
