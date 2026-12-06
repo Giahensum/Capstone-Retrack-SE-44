@@ -1,6 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 
-namespace Retrack.API.DTOs;
+namespace Retrack.API.DTOs.Admin;
 
 // ===== ADMIN: DANH BẠ KHO VỰA VÀ NHÀ MÁY =====
 // DTO tối thiểu: không trả entity, không trả băm mật khẩu, token, tài khoản ngân hàng hay đường dẫn giấy tờ.

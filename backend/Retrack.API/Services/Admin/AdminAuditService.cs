@@ -6,8 +6,9 @@ using Microsoft.EntityFrameworkCore;
 using Retrack.API.Data;
 using Retrack.API.DTOs;
 using Retrack.API.Models;
+using Retrack.API.DTOs.Admin;
 
-namespace Retrack.API.Services;
+namespace Retrack.API.Services.Admin;
 
 public interface IAdminAuditService
 {

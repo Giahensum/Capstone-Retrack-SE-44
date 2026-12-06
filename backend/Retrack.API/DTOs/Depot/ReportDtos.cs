@@ -1,3 +1,4 @@
+using Retrack.API.DTOs.Admin;
 namespace Retrack.API.DTOs.Depot;
 
 public sealed class PeriodQuery

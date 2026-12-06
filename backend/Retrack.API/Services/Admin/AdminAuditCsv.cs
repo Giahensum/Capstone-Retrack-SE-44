@@ -1,8 +1,9 @@
 using System.Globalization;
 using System.Text;
 using Retrack.API.DTOs;
+using Retrack.API.DTOs.Admin;
 
-namespace Retrack.API.Services;
+namespace Retrack.API.Services.Admin;
 
 /// <summary>Dựng CSV nhật ký (UTF-8 có BOM để Excel đọc đúng tiếng Việt), chống chèn công thức.</summary>
 public static class AdminAuditCsv

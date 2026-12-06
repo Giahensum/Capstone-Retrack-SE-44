@@ -1,4 +1,4 @@
-namespace Retrack.API.DTOs
+namespace Retrack.API.DTOs.Admin
 {
     // ===== DASHBOARD ADMIN: hàng đợi "Cần xử lý ngay" và KPI =====
 

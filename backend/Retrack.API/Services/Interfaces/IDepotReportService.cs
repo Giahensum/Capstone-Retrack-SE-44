@@ -1,6 +1,7 @@
 using Retrack.API.DTOs;
 using RevenueReportDto = Retrack.API.DTOs.Depot.RevenueReportDto;
 using Retrack.API.DTOs.Depot;
+using Retrack.API.DTOs.Admin;
 namespace Retrack.API.Services.Interfaces;
 public interface IDepotReportService
 {

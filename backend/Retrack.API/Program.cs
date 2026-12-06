@@ -11,6 +11,7 @@ using Retrack.API.Middleware;
 using Retrack.API.Repositories;
 using Retrack.API.Services;
 using Retrack.API.Helpers;
+using Retrack.API.Services.Admin;
 
 var builder = WebApplication.CreateBuilder(args);
 

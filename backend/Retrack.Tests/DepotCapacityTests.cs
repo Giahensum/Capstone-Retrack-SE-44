@@ -8,6 +8,7 @@ using Retrack.API.Services;
 using Retrack.API.Services.Depot;
 using Retrack.API.Services.Shared;
 using Xunit;
+using Retrack.API.Services.Admin;
 namespace Retrack.Tests;
 
 public sealed class DepotCapacityTests : IAsyncLifetime

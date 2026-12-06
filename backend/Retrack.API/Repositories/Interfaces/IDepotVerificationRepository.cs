@@ -1,6 +1,7 @@
 using Retrack.API.DTOs;
 using Retrack.API.DTOs.Depot;
 using Retrack.API.Models;
+using Retrack.API.DTOs.Admin;
 namespace Retrack.API.Repositories.Interfaces;
 
 public interface IDepotVerificationRepository
