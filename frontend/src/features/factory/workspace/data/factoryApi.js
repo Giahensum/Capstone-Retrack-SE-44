@@ -1,4 +1,5 @@
 import api from "@/lib/axios";
+import { demandDeadlineDay, demandDeadlineIso } from "@/lib/demandDeadline";
 
 export async function request(path, { method = "GET", body } = {}) {
   try {
@@ -100,7 +101,7 @@ export function mapDemand(demand) {
     kg: demand.quantityKg,
     minPrice: demand.minPricePerKg ?? 0,
     maxPrice: demand.maxPricePerKg ?? 0,
-    deadline: dateOnly(demand.deadline),
+    deadline: demandDeadlineDay(demand.deadline),
     note: demand.note || "",
     active: demand.isActive,
   };
@@ -253,7 +254,7 @@ export async function performFactoryAction(type, payload) {
           quantityKg: Number(payload.kg),
           minPricePerKg: Number(payload.minPrice),
           maxPricePerKg: Number(payload.maxPrice),
-          deadline: payload.deadline ? new Date(`${payload.deadline}T23:59:59Z`).toISOString() : null,
+          deadline: payload.deadline ? demandDeadlineIso(payload.deadline) : null,
           isActive: payload.active,
           note: payload.note,
         },

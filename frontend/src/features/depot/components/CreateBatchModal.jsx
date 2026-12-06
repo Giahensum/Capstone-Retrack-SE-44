@@ -1,7 +1,8 @@
+import { demandDeadlineLabel } from '@/lib/demandDeadline';
 import { Form, Input, Select, Textarea } from '@/components/forms/ValidatedForm';
 import { materialLabel } from '../materialLabels';
 import { useEffect, useId, useState } from 'react';
-import { useDepotQuery, useDepotMutation, number, unitMoney, date } from '../depotApi';
+import { useDepotQuery, useDepotMutation, number, unitMoney } from '../depotApi';
 import { Dialog, QueryState, MutationError, inputClass, buttonClass, secondaryButtonClass, Pager } from './DepotUI';
 import BatchSalePreview from './BatchSalePreview';
 import ShippingQuoteForm from './ShippingQuoteForm';
@@ -61,7 +62,7 @@ function CreateBatchForm({ onClose, onCreated, initialMaterial, initialFactoryId
       photos.forEach((file) => data.append('images', file));
       save.mutate({ body: data }, afterCreate);
     }}>
-      {initialDemand && <section className="sm:col-span-2 rounded-2xl border border-d-border-subtle bg-white p-4 space-y-2" aria-label="Nhu cầu thu mua đang chọn"><p className="font-semibold">Theo nhu cầu của {initialDemand.factoryName}</p><p className="text-sm">{materialLabel(initialDemand.materialType)} · tối đa {number(initialDemand.requiredWeightKg)} kg/lô · hạn {date(initialDemand.deadline)}</p><p className="text-sm">Giá tham khảo: {initialDemand.minPricePerKg == null ? 'Thỏa thuận' : unitMoney(initialDemand.minPricePerKg)} — {initialDemand.maxPricePerKg == null ? 'Thỏa thuận' : unitMoney(initialDemand.maxPricePerKg)} / kg. Giá cuối cùng cần hai bên đồng ý sau KCS.</p><p className="text-xs text-d-on-surface-variant">Đây là đề nghị theo nhu cầu, chưa phải nhà máy đã nhận mua. Đóng popup để tạo lô vật liệu hoặc nhà máy khác.</p></section>}
+      {initialDemand && <section className="sm:col-span-2 rounded-2xl border border-d-border-subtle bg-white p-4 space-y-2" aria-label="Nhu cầu thu mua đang chọn"><p className="font-semibold">Theo nhu cầu của {initialDemand.factoryName}</p><p className="text-sm">{materialLabel(initialDemand.materialType)} · tối đa {number(initialDemand.requiredWeightKg)} kg/lô · hạn {demandDeadlineLabel(initialDemand.deadline)}</p><p className="text-sm">Giá tham khảo: {initialDemand.minPricePerKg == null ? 'Thỏa thuận' : unitMoney(initialDemand.minPricePerKg)} — {initialDemand.maxPricePerKg == null ? 'Thỏa thuận' : unitMoney(initialDemand.maxPricePerKg)} / kg. Giá cuối cùng cần hai bên đồng ý sau KCS.</p><p className="text-xs text-d-on-surface-variant">Đây là đề nghị theo nhu cầu, chưa phải nhà máy đã nhận mua. Đóng popup để tạo lô vật liệu hoặc nhà máy khác.</p></section>}
       <div><QueryState query={stock}><label className="block">Loại phế liệu<Select required disabled={!!initialDemand} className={inputClass} value={form.materialType} onChange={(e) => { setForm({ ...form, materialType: e.target.value, targetFactoryId: form.targetFactoryId || initialFactoryId || '' }); setPage(1); }}>
         <option value="">Chọn loại phế liệu</option>
         {form.materialType && !stock.data?.some((i) => i.materialType === form.materialType && i.availableKg > 0) &&

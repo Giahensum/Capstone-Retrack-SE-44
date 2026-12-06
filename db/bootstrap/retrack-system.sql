@@ -1643,6 +1643,12 @@ ALTER TABLE depot_batch_cost_sources ADD COLUMN IF NOT EXISTS cost_amount NUMERI
 ALTER TABLE depot_reuse_sales ADD COLUMN IF NOT EXISTS cost_amount NUMERIC(18,0) CHECK (cost_amount >= 0);
 ALTER TABLE depot_cost_reconciliations ADD COLUMN IF NOT EXISTS cost_amount NUMERIC(18,0) CHECK (cost_amount >= 0);
 -- RETRACK_DEPOT_COST_AMOUNT_V2_END
+-- RETRACK_FACTORY_DEMAND_DEADLINE_V1_BEGIN
+-- Sửa đúng dấu thời gian do form Factory cũ gửi: cuối ngày UTC -> cuối ngày Việt Nam.
+-- Không đổi ngày Factory đã chọn, tiền, trạng thái hay updated_at. Chạy lại không dịch tiếp.
+UPDATE factory_demands SET deadline = deadline - INTERVAL '7 hours'
+WHERE (deadline AT TIME ZONE 'UTC')::time = TIME '23:59:59';
+-- RETRACK_FACTORY_DEMAND_DEADLINE_V1_END
 -- RETRACK_SCHEMA_END
 
 -- RETRACK_SEED_BEGIN

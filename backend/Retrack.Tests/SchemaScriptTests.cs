@@ -283,6 +283,37 @@ public sealed class SchemaScriptTests
         }
     }
 
+    [Fact]
+    public async Task DemandDeadlineRepairOnlyChangesLegacyUtcEndOfDayAndIsIdempotent()
+    {
+        var cs = Environment.GetEnvironmentVariable("RETRACK_TEST_CONNECTION")!;
+        Assert.Equal("Retrack_TV2_test", new NpgsqlConnectionStringBuilder(cs).Database);
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory != null && !File.Exists(Path.Combine(directory.FullName, "db", "bootstrap", "retrack-system.sql"))) directory = directory.Parent;
+        var sql = await File.ReadAllTextAsync(Path.Combine(directory!.FullName, "db", "bootstrap", "retrack-system.sql"));
+        var block = sql[sql.IndexOf("-- RETRACK_FACTORY_DEMAND_DEADLINE_V1_BEGIN", StringComparison.Ordinal)..sql.IndexOf("-- RETRACK_FACTORY_DEMAND_DEADLINE_V1_END", StringComparison.Ordinal)];
+        await using var db = new NpgsqlConnection(cs); await db.OpenAsync();
+        await using var tx = await db.BeginTransactionAsync();
+        async Task Run(string text) { await using var cmd = new NpgsqlCommand(text, db, tx); await cmd.ExecuteNonQueryAsync(); }
+        async Task<string> Snapshot() { await using var cmd = new NpgsqlCommand("SELECT jsonb_agg(to_jsonb(d) ORDER BY id)::text FROM factory_demands d", db, tx); return (string)(await cmd.ExecuteScalarAsync())!; }
+        var schema = "demand_date_" + Guid.NewGuid().ToString("N");
+        await Run($"CREATE SCHEMA {schema}; SET LOCAL search_path TO {schema},public; SET LOCAL TIME ZONE 'Asia/Tokyo';");
+        await Run("""
+            CREATE TABLE factory_demands(id int, deadline timestamptz, updated_at timestamptz, price numeric, is_active bool);
+            INSERT INTO factory_demands VALUES
+            (1,'2026-12-06T23:59:59Z','2026-12-01T00:00:00Z',12345,true),
+            (2,'2026-12-06T16:59:59Z','2026-12-01T00:00:00Z',23456,false),
+            (3,'2026-12-06T10:00:00Z','2026-12-01T00:00:00Z',34567,true);
+            CREATE TEMP TABLE expected AS SELECT * FROM factory_demands;
+            UPDATE expected SET deadline='2026-12-06T16:59:59Z' WHERE id=1;
+            """);
+        await Run(block);
+        await using (var verify = new NpgsqlCommand("SELECT NOT EXISTS((TABLE factory_demands EXCEPT TABLE expected) UNION ALL (TABLE expected EXCEPT TABLE factory_demands))", db, tx))
+            Assert.True((bool)(await verify.ExecuteScalarAsync())!);
+        var once = await Snapshot(); await Run(block); Assert.Equal(once, await Snapshot());
+        await tx.RollbackAsync();
+    }
+
     private static async Task AssertColumnsAsync(NpgsqlConnection db, NpgsqlTransaction tx, string schema)
     {
         await using var columns = new NpgsqlCommand("""
