@@ -1646,6 +1646,107 @@ ALTER TABLE depot_cost_reconciliations ADD COLUMN IF NOT EXISTS cost_amount NUME
 -- RETRACK_SCHEMA_END
 
 -- RETRACK_SEED_BEGIN
+-- RETRACK_SEED_LABELS_BEGIN
+-- Chỉ đổi nội dung hiển thị của UUID seed có nhãn cũ khớp chính xác.
+-- Không đổi tài khoản, ảnh minh chứng, tham chiếu thanh toán, tiền, lượng hoặc trạng thái.
+DO $seed_labels$
+DECLARE target RECORD; trigger_name TEXT; trigger_names TEXT[]; labels JSONB := '{
+  "Nhu cầu demo PET.": "Thu mua chai PET đã phân loại, sạch và khô; ưu tiên hàng đóng kiện.",
+  "Nhu cầu demo nhôm.": "Thu mua nhôm phế liệu đã phân loại, không lẫn sắt và nhựa.",
+  "Nhu cầu demo bìa carton.": "Thu mua bìa carton khô, đã ép kiện; không nhận hàng ẩm mốc.",
+  "Nhu cầu demo nhựa HDPE.": "Thu mua can và chai HDPE đã làm sạch, phân riêng theo màu.",
+  "Nhu cầu demo đồng.": "Thu mua đồng dây và đồng phế liệu đã tách vỏ, hạn chế tạp chất.",
+  "Nhu cầu demo giấy.": "Thu mua giấy văn phòng, giấy báo đã phân loại và giữ khô.",
+  "Yêu cầu mới để thử Seller → Employee.": "Thu gom chai nhựa và giấy đã phân loại tại nhà, vui lòng gọi trước khi đến.",
+  "Yêu cầu đã nhận để thử hồ sơ Employee.": "Thu gom bao chai PET và giấy cũ, hàng để sẵn trước cửa nhà.",
+  "Yêu cầu hoàn tất để tạo tồn kho PET mẫu; không phải giao dịch thật.": "Chai PET đã phân loại và đóng bao, đã cân và bàn giao đủ.",
+  "Hoàn tất thu gom bìa carton để tạo tồn kho mẫu.": "Bìa carton khô đã được thu gom, cân và bàn giao cho kho.",
+  "Hoàn tất thu gom nhôm để tạo tồn kho mẫu.": "Nhôm phế liệu đã phân loại, hoàn tất cân và bàn giao cho kho.",
+  "Yêu cầu đã nhận để kiểm tra lịch Employee.": "Thu gom phế liệu theo lịch đã hẹn, vui lòng liên hệ trước khi đến.",
+  "Yêu cầu mới để kiểm tra danh sách có phân trang.": "Thu gom đồ gia dụng hỏng và phế liệu tại nhà, đã gom riêng từng loại.",
+  "Bìa carton sạch, lô công khai để thử lọc vật liệu và nhu cầu Factory.": "Bìa carton khô, sạch, đã bó gọn và sẵn sàng giao nhà máy.",
+  "Nhôm phân loại, lô công khai để thử Factory nhận mua.": "Nhôm phế liệu đã phân loại, không lẫn sắt, sẵn sàng bàn giao.",
+  "Chuyến xe demo sẵn sàng": "Có lô hàng chờ vận chuyển",
+  "Lô LO-DEMO-AL-02 tại điểm thu gom Hải Châu đang chờ tài xế nhận.": "Lô LX-NHOM-0002 tại điểm thu gom Hải Châu đang chờ tài xế nhận.",
+  "Chuyến vận chuyển demo mới": "Có chuyến giao hàng mới",
+  "Chuyến demo tại chỗ Đà Nẵng": "Lịch giao hàng tại Ngũ Hành Sơn",
+  "[DEMO-DRIVER-LOCAL] Nhà máy test Đà Nẵng": "Nguyễn Thanh Hải",
+  "[DEMO-DRIVER-LOCAL] Kho test tại chỗ Đà Nẵng": "Kho Thu Mua Hòa Hải",
+  "[DEMO-DRIVER-LOCAL] Nhà máy test tại chỗ Đà Nẵng": "Nhà máy Tái chế Hòa Hải",
+  "Nguồn PET thử vận chuyển, chưa khai vốn": "Chai PET chờ giao - nguồn nhập bổ sung",
+  "[DEMO-DRIVER-LOCAL] Nguồn PET tại chỗ, chưa khai vốn": "Chai PET tại khu tiếp nhận Ngũ Hành Sơn",
+  "Đơn demo đã cân, bàn giao và nhận đủ tiền; dùng đối chiếu đánh giá kho.": "Đã thu gom, cân, bàn giao và thanh toán đầy đủ theo thỏa thuận.",
+  "Khu vực đường Châu Thị Vĩnh Tế, Đà Nẵng (địa chỉ demo)": "Khu vực đường Châu Thị Vĩnh Tế, Ngũ Hành Sơn, Đà Nẵng",
+  "Nguồn demo FIFO; vốn nhập đã gồm chi phí trực tiếp. Không phải giá thu mua công bố.": "Chai PET đã phân loại, đóng bao; giá vốn gồm tiền mua và chi phí trực tiếp đã ghi.",
+  "LO-DEMO-FACTORY-01": "LX-PET-0001",
+  "LO-DEMO-CARD-01": "LX-CARTON-0001",
+  "LO-DEMO-AL-01": "LX-NHOM-0001",
+  "LO-DEMO-AL-02": "LX-NHOM-0002",
+  "LO-DEMO-CARD-02": "LX-CARTON-0002",
+  "LO-DEMO-PET-QC": "LX-PET-0002",
+  "LO-DEMO-AL-KCS": "LX-NHOM-0003",
+  "LO-DEMO-CARD-VER": "LX-CARTON-0003",
+  "LO-DEMO-PET-PAID": "LX-PET-0003",
+  "LO-DEMO-AL-REJ": "LX-NHOM-0004",
+  "DRV-DEMO-01": "VC-PET-01",
+  "DRV-DN-LOCAL-01": "VC-NHS-01",
+  "Lô DRV-DEMO-01 đang chờ nhận. Chỉ dùng kiểm thử.": "Lô VC-PET-01 đã sẵn sàng, vui lòng xác nhận lịch nhận hàng.",
+  "DRV-DN-LOCAL-01: thử nhận chuyến, camera/GPS lấy hàng, khởi hành và giao hàng tại chỗ.": "VC-NHS-01: hàng đã đóng bao, vui lòng xác nhận nhận chuyến và thời gian giao.",
+  "DRV-DEMO-02": "VC-PET-02",
+  "DRV-DN-LOCAL-02": "VC-NHS-02",
+  "Lô DRV-DEMO-02 đang chờ nhận. Chỉ dùng kiểm thử.": "Lô VC-PET-02 đã sẵn sàng, vui lòng xác nhận lịch nhận hàng.",
+  "DRV-DN-LOCAL-02: thử nhận chuyến, camera/GPS lấy hàng, khởi hành và giao hàng tại chỗ.": "VC-NHS-02: hàng đã đóng bao, vui lòng xác nhận nhận chuyến và thời gian giao.",
+  "DRV-DEMO-03": "VC-PET-03",
+  "DRV-DN-LOCAL-03": "VC-NHS-03",
+  "Lô DRV-DEMO-03 đang chờ nhận. Chỉ dùng kiểm thử.": "Lô VC-PET-03 đã sẵn sàng, vui lòng xác nhận lịch nhận hàng.",
+  "DRV-DN-LOCAL-03: thử nhận chuyến, camera/GPS lấy hàng, khởi hành và giao hàng tại chỗ.": "VC-NHS-03: hàng đã đóng bao, vui lòng xác nhận nhận chuyến và thời gian giao.",
+  "[DEMO FIFO PET V1] Đợt 01": "Nhập chai PET - Đợt 01",
+  "[DEMO FIFO PET V1] Đợt 02": "Nhập chai PET - Đợt 02",
+  "[DEMO FIFO PET V1] Đợt 03": "Nhập chai PET - Đợt 03",
+  "[DEMO FIFO PET V1] Đợt 04": "Nhập chai PET - Đợt 04",
+  "[DEMO FIFO PET V1] Đợt 05": "Nhập chai PET - Đợt 05",
+  "[DEMO FIFO PET V1] Đợt 06": "Nhập chai PET - Đợt 06",
+  "[DEMO FIFO PET V1] Đợt 07": "Nhập chai PET - Đợt 07",
+  "Khu vực X7P4+XF9, phường Ngũ Hành Sơn, Đà Nẵng (địa điểm demo)": "Khu vực X7P4+XF9, phường Ngũ Hành Sơn, Đà Nẵng",
+  "Khu đô thị FPT, phường Ngũ Hành Sơn, Đà Nẵng (địa điểm demo)": "Khu đô thị FPT, phường Ngũ Hành Sơn, Đà Nẵng"
+}'::JSONB;
+BEGIN
+    IF current_setting('retrack.seed_demo',true)='off' THEN RETURN; END IF;
+    FOR target IN SELECT * FROM (VALUES
+        ('factory_demands','note',ARRAY['00000000-0000-0000-0000-000000000040','00000000-0000-0000-0000-000000000041','00000000-0000-0000-0000-000000000042','00000000-0000-0000-0000-000000000043','00000000-0000-0000-0000-000000000044','00000000-0000-0000-0000-000000000045']::UUID[]),
+        ('pickup_requests','description',ARRAY['00000000-0000-0000-0000-000000001001','00000000-0000-0000-0000-000000001002','00000000-0000-0000-0000-000000001003','00000000-0000-0000-0000-000000001004','00000000-0000-0000-0000-000000001005','00000000-0000-0000-0000-000000001006','00000000-0000-0000-0000-000000001007','00000000-0000-0000-0000-000000001008','00000000-0000-0000-0000-000000001009','00000000-0000-0000-0000-000000001021','00000000-0000-0000-0000-000000001022','00000000-0000-0000-0000-000000001023','00000000-0000-0000-0000-000000001024','00000000-0000-0000-0000-000000001025','00000000-0000-0000-0000-000000001026','00000000-0000-0000-0000-000000001027','fd100000-0000-4000-8000-000000000031','fd100000-0000-4000-8000-000000000032','fd100000-0000-4000-8000-000000000041','fd100000-0000-4000-8000-000000000042']::UUID[]),
+        ('inventory_batches','code',ARRAY['00000000-0000-0000-0000-000000001101','00000000-0000-0000-0000-000000001102','00000000-0000-0000-0000-000000001103','00000000-0000-0000-0000-000000001104','00000000-0000-0000-0000-000000001105','00000000-0000-0000-0000-000000001111','00000000-0000-0000-0000-000000001112','00000000-0000-0000-0000-000000001113','00000000-0000-0000-0000-000000001114','00000000-0000-0000-0000-000000001115','d6100000-0000-4000-8000-000000000001','d6100000-0000-4000-8000-000000000002','d6100000-0000-4000-8000-000000000003','d8500000-0000-4000-8000-000000000001','d8500000-0000-4000-8000-000000000002','d8500000-0000-4000-8000-000000000003']::UUID[]),
+        ('inventory_batches','description',ARRAY['00000000-0000-0000-0000-000000001101','00000000-0000-0000-0000-000000001102','00000000-0000-0000-0000-000000001103','00000000-0000-0000-0000-000000001104','00000000-0000-0000-0000-000000001105','00000000-0000-0000-0000-000000001111','00000000-0000-0000-0000-000000001112','00000000-0000-0000-0000-000000001113','00000000-0000-0000-0000-000000001114','00000000-0000-0000-0000-000000001115','d6100000-0000-4000-8000-000000000001','d6100000-0000-4000-8000-000000000002','d6100000-0000-4000-8000-000000000003','d8500000-0000-4000-8000-000000000001','d8500000-0000-4000-8000-000000000002','d8500000-0000-4000-8000-000000000003']::UUID[]),
+        ('users','full_name',ARRAY['d8300000-0000-4000-8000-000000000001']::UUID[]),
+        ('depots','address',ARRAY['00000000-0000-0000-0000-000000000010']::UUID[]),
+        ('factories','address',ARRAY['00000000-0000-0000-0000-000000000020']::UUID[]),
+        ('depots','name',ARRAY['00000000-0000-0000-0000-000000000010']::UUID[]),
+        ('factories','name',ARRAY['d8200000-0000-4000-8000-000000000001']::UUID[]),
+        ('depot_stock_receipts','reference',ARRAY['d8800000-0000-4000-8000-000000000001','d8800000-0000-4000-8000-000000000002','259cbb14-921b-895d-74bc-b5595c4ecb0e','f357c841-61c4-1346-bbc6-8764ff467b41','49092ef9-f5fa-ba23-08b4-9bb8e54997c1','2ccfcc54-b862-6f89-3f32-b34755a8d77a','04ffbd3f-e5a8-a4e2-d46e-4fb4b846b49a','d2a1104a-d22c-8b6d-46c6-cdd691f05743','1eabfb40-f045-3b58-18b4-6cda3c1dc4ea','9dbc64db-d210-01ba-9b1a-e4b53c8cbfbd','0bec43ba-6594-2302-b1bb-720b360767ae','5b04ff4f-928e-d759-cd89-70bae6e63ee6','bd93de10-bd16-d9d6-832e-dc62bb14ed75','ac4f891a-a080-0fe9-4a26-d4f98089bddb','e2755a1d-f568-63aa-6be1-fd34e8fca074','61eb0a79-83ba-aaa6-eed1-a1d8b92a3c16','4db7b274-8385-04b9-967b-cf652465c1dd','23d0399c-5aba-f37d-aa66-4409a0dc5064','eb4c8f07-645f-377b-436e-bcf9f195c475','974ca161-4171-1718-ff11-5438b5245a2a','2aae48de-ffb2-0a02-133c-d253b1683707','f70dc919-bced-2d25-f932-d71016347dee','24e68224-2626-f85c-f7db-86b2aadd78f0','67959c11-8286-448c-72b1-82aeaadb84ed','08934c64-c58f-c882-170f-0d26a82c077c','63b3fa73-a982-c9f4-3fc5-5e5f99b4e818','d342eb65-bdbe-b329-c3fb-b2f9f4d7ce7f','66cc0ce1-ac0e-842c-36f5-f7137e8909a2','a4485225-6716-866f-9357-dcba1e3901dd','691b1452-b18d-13d5-edf4-f643d18c0edf']::UUID[]),
+        ('depot_stock_lines','condition_note',ARRAY['8b523265-7d50-5489-722e-fb5a2791e0b6','4274486f-b9c0-e083-1276-c3e77c248576','2ea953d4-819b-37c5-afe0-5fbc8c20d3c5','687e58a6-e987-0661-38d4-df1d969a4c21','a3f5a4af-ce30-f244-558c-2e7d8d71839b','f7a1a5d5-0f31-1a1f-2710-53ed65124925','8401f3e7-b0c8-66c4-89c4-e42e2759c5be','595c51aa-b036-0da2-84f7-c1d281c136bc','db400983-d69c-bcd5-7581-45ffa2c536bb','e07f7e25-9157-e801-a049-fdf7b6be10bf','c4b2763c-71f7-e5dd-8992-8e7825fe4903','85fcb9d7-8531-f286-a866-5add68193914','b69627d3-0380-435b-0292-ed95ddfebae7','7021ffdd-2411-366c-9785-f8fa9047a3b3','a37b7ad7-5e7c-3f48-6701-b045674ae94a','8b7cc778-22a2-58fe-52d2-584d5e449369','b9cb3ff6-fda7-1402-873a-32f980d24426','e03cd95b-f458-3c16-2b48-a25bd469dd5a','183a3dca-dfc5-88bf-9395-de5bb834aa4b','f2f3e047-4d63-b405-1b0e-62341cd11c94','a3d4e52e-c4d5-95fe-384c-f5e62525122d','ba6c17f7-229d-b5f2-7a8d-23d687d25ca6','b921f630-37c1-957b-ab3e-b5dda445ca68','1ae52833-0f9e-1d56-0285-6161f9d4b565','894d67bd-3cd3-68f2-e22a-11d765b7d771','3ba60c72-165e-c4be-07a5-5ec0c0ddec0c','d57b25bb-1e0c-b8eb-f317-12dc7817c3d3','728602a5-6c26-20da-8a43-736903f6932d']::UUID[]),
+        ('liquidation_lots','address',ARRAY['00000000-0000-0000-0000-000000001801','00000000-0000-0000-0000-000000001802']::UUID[]),
+        ('notifications','title',ARRAY['00000000-0000-0000-0000-000000001301','d6500000-0000-4000-8000-000000000001','d6500000-0000-4000-8000-000000000002','d6500000-0000-4000-8000-000000000003','d8700000-0000-4000-8000-000000000001','d8700000-0000-4000-8000-000000000002','d8700000-0000-4000-8000-000000000003']::UUID[]),
+        ('notifications','message',ARRAY['00000000-0000-0000-0000-000000001301','d6500000-0000-4000-8000-000000000001','d6500000-0000-4000-8000-000000000002','d6500000-0000-4000-8000-000000000003','d8700000-0000-4000-8000-000000000001','d8700000-0000-4000-8000-000000000002','d8700000-0000-4000-8000-000000000003']::UUID[])
+    ) s(table_name,column_name,ids) LOOP
+        -- Đổi nhãn không được làm updated_at đổi mốc FIFO/thời điểm báo cáo.
+        SELECT coalesce(array_agg(t.tgname::text),ARRAY[]::TEXT[]) INTO trigger_names
+        FROM pg_trigger t JOIN pg_proc p ON p.oid=t.tgfoid
+        WHERE t.tgrelid=to_regclass(target.table_name) AND NOT t.tgisinternal
+            AND t.tgenabled='O' AND p.proname='set_updated_at';
+        FOREACH trigger_name IN ARRAY trigger_names LOOP
+            EXECUTE format('ALTER TABLE %I DISABLE TRIGGER %I',target.table_name,trigger_name);
+        END LOOP;
+        EXECUTE format('UPDATE %I t SET %I=m.value FROM jsonb_each_text($1) m WHERE t.id=ANY($2) AND t.%I=m.key',
+            target.table_name,target.column_name,target.column_name) USING labels,target.ids;
+        FOREACH trigger_name IN ARRAY trigger_names LOOP
+            EXECUTE format('ALTER TABLE %I ENABLE TRIGGER %I',target.table_name,trigger_name);
+        END LOOP;
+    END LOOP;
+    UPDATE depot_batch_cost_sources s SET source_label=m.value FROM jsonb_each_text(labels) m
+    WHERE s.source_type='RECEIPT' AND s.source_id=ANY(ARRAY['8b523265-7d50-5489-722e-fb5a2791e0b6','4274486f-b9c0-e083-1276-c3e77c248576','2ea953d4-819b-37c5-afe0-5fbc8c20d3c5','687e58a6-e987-0661-38d4-df1d969a4c21','a3f5a4af-ce30-f244-558c-2e7d8d71839b','f7a1a5d5-0f31-1a1f-2710-53ed65124925','8401f3e7-b0c8-66c4-89c4-e42e2759c5be','595c51aa-b036-0da2-84f7-c1d281c136bc','db400983-d69c-bcd5-7581-45ffa2c536bb','e07f7e25-9157-e801-a049-fdf7b6be10bf','c4b2763c-71f7-e5dd-8992-8e7825fe4903','85fcb9d7-8531-f286-a866-5add68193914','b69627d3-0380-435b-0292-ed95ddfebae7','7021ffdd-2411-366c-9785-f8fa9047a3b3','a37b7ad7-5e7c-3f48-6701-b045674ae94a','8b7cc778-22a2-58fe-52d2-584d5e449369','b9cb3ff6-fda7-1402-873a-32f980d24426','e03cd95b-f458-3c16-2b48-a25bd469dd5a','183a3dca-dfc5-88bf-9395-de5bb834aa4b','f2f3e047-4d63-b405-1b0e-62341cd11c94','a3d4e52e-c4d5-95fe-384c-f5e62525122d','ba6c17f7-229d-b5f2-7a8d-23d687d25ca6','b921f630-37c1-957b-ab3e-b5dda445ca68','1ae52833-0f9e-1d56-0285-6161f9d4b565','894d67bd-3cd3-68f2-e22a-11d765b7d771','3ba60c72-165e-c4be-07a5-5ec0c0ddec0c','d57b25bb-1e0c-b8eb-f317-12dc7817c3d3','728602a5-6c26-20da-8a43-736903f6932d']::UUID[]) AND s.source_label=m.key;
+END $seed_labels$;
+-- RETRACK_SEED_LABELS_END
+
 -- Dữ liệu mẫu nằm cùng file để thành viên chỉ cần chạy một lần.
 DO $retrack_seed$
 BEGIN
@@ -1757,12 +1858,12 @@ ON CONFLICT DO NOTHING;
 INSERT INTO factory_demands (id, factory_id, material_type, required_weight_kg, min_price_per_kg,
                              max_price_per_kg, deadline, is_active, note, created_at, updated_at)
 VALUES
-    ('00000000-0000-0000-0000-000000000040', '00000000-0000-0000-0000-000000000020', 'PET', 5000, 8000, 12000, NOW() + INTERVAL '30 days', TRUE, 'Nhu cầu demo PET.', NOW(), NOW()),
-    ('00000000-0000-0000-0000-000000000041', '00000000-0000-0000-0000-000000000021', 'ALUMINUM', 3000, 20000, 30000, NOW() + INTERVAL '30 days', TRUE, 'Nhu cầu demo nhôm.', NOW(), NOW()),
-    ('00000000-0000-0000-0000-000000000042', '00000000-0000-0000-0000-000000000022', 'CARDBOARD', 4000, 2000, 4000, NOW() + INTERVAL '30 days', TRUE, 'Nhu cầu demo bìa carton.', NOW(), NOW()),
-    ('00000000-0000-0000-0000-000000000043', '00000000-0000-0000-0000-000000000020', 'HDPE', 2500, 9000, 14000, NOW() + INTERVAL '14 days', TRUE, 'Nhu cầu demo nhựa HDPE.', NOW(), NOW()),
-    ('00000000-0000-0000-0000-000000000044', '00000000-0000-0000-0000-000000000021', 'COPPER', 1200, 58000, 70000, NOW() + INTERVAL '21 days', TRUE, 'Nhu cầu demo đồng.', NOW(), NOW()),
-    ('00000000-0000-0000-0000-000000000045', '00000000-0000-0000-0000-000000000022', 'PAPER', 3200, 2500, 3800, NOW() + INTERVAL '10 days', TRUE, 'Nhu cầu demo giấy.', NOW(), NOW())
+    ('00000000-0000-0000-0000-000000000040', '00000000-0000-0000-0000-000000000020', 'PET', 5000, 8000, 12000, NOW() + INTERVAL '30 days', TRUE, 'Thu mua chai PET đã phân loại, sạch và khô; ưu tiên hàng đóng kiện.', NOW(), NOW()),
+    ('00000000-0000-0000-0000-000000000041', '00000000-0000-0000-0000-000000000021', 'ALUMINUM', 3000, 20000, 30000, NOW() + INTERVAL '30 days', TRUE, 'Thu mua nhôm phế liệu đã phân loại, không lẫn sắt và nhựa.', NOW(), NOW()),
+    ('00000000-0000-0000-0000-000000000042', '00000000-0000-0000-0000-000000000022', 'CARDBOARD', 4000, 2000, 4000, NOW() + INTERVAL '30 days', TRUE, 'Thu mua bìa carton khô, đã ép kiện; không nhận hàng ẩm mốc.', NOW(), NOW()),
+    ('00000000-0000-0000-0000-000000000043', '00000000-0000-0000-0000-000000000020', 'HDPE', 2500, 9000, 14000, NOW() + INTERVAL '14 days', TRUE, 'Thu mua can và chai HDPE đã làm sạch, phân riêng theo màu.', NOW(), NOW()),
+    ('00000000-0000-0000-0000-000000000044', '00000000-0000-0000-0000-000000000021', 'COPPER', 1200, 58000, 70000, NOW() + INTERVAL '21 days', TRUE, 'Thu mua đồng dây và đồng phế liệu đã tách vỏ, hạn chế tạp chất.', NOW(), NOW()),
+    ('00000000-0000-0000-0000-000000000045', '00000000-0000-0000-0000-000000000022', 'PAPER', 3200, 2500, 3800, NOW() + INTERVAL '10 days', TRUE, 'Thu mua giấy văn phòng, giấy báo đã phân loại và giữ khô.', NOW(), NOW())
 ON CONFLICT DO NOTHING;
 
 -- Nhiều trạng thái từ yêu cầu mới đến hoàn tất để các role thử toàn bộ danh sách và tồn kho.
@@ -1771,13 +1872,13 @@ INSERT INTO pickup_requests (id, seller_id, target_depot_id, accepted_collector_
     net_amount, status, created_at, updated_at)
 VALUES
     ('00000000-0000-0000-0000-000000001001', '00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000010', NULL,
-     'Yêu cầu mới để thử Seller → Employee.', 'X7P4+XF9 Ngũ Hành Sơn, Đà Nẵng', 15.9874125, 108.2562344,
+     'Thu gom chai nhựa và giấy đã phân loại tại nhà, vui lòng gọi trước khi đến.', 'X7P4+XF9 Ngũ Hành Sơn, Đà Nẵng', 15.9874125, 108.2562344,
      NOW() + INTERVAL '2 hours', 0, 5, 0, 0, 'PENDING', NOW(), NOW()),
     ('00000000-0000-0000-0000-000000001002', '00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000010', '00000000-0000-0000-0000-000000000004',
-     'Yêu cầu đã nhận để thử hồ sơ Employee.', 'X7P4+XF9 Ngũ Hành Sơn, Đà Nẵng', 15.9874125, 108.2562344,
+     'Thu gom bao chai PET và giấy cũ, hàng để sẵn trước cửa nhà.', 'X7P4+XF9 Ngũ Hành Sơn, Đà Nẵng', 15.9874125, 108.2562344,
      NOW() + INTERVAL '4 hours', 0, 5, 0, 0, 'SCHEDULED', NOW(), NOW()),
     ('00000000-0000-0000-0000-000000001003', '00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000010', '00000000-0000-0000-0000-000000000004',
-     'Yêu cầu hoàn tất để tạo tồn kho PET mẫu; không phải giao dịch thật.', 'X7P4+XF9 Ngũ Hành Sơn, Đà Nẵng', 15.9874125, 108.2562344,
+     'Chai PET đã phân loại và đóng bao, đã cân và bàn giao đủ.', 'X7P4+XF9 Ngũ Hành Sơn, Đà Nẵng', 15.9874125, 108.2562344,
      NOW() - INTERVAL '1 day', 2000000, 5, 100000, 1900000, 'DONE', NOW() - INTERVAL '2 days', NOW() - INTERVAL '1 day'),
     ('00000000-0000-0000-0000-000000001004', '00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000010', '00000000-0000-0000-0000-000000000004',
      'Yêu cầu chờ chủ kho thanh toán cho Seller.', 'X7P4+XF9 Ngũ Hành Sơn, Đà Nẵng', 15.9874125, 108.2562344,
@@ -1789,13 +1890,13 @@ VALUES
      'Yêu cầu nhôm mới tại Cẩm Lệ.', 'Khu vực Cẩm Lệ, Đà Nẵng', 16.0150000, 108.2100000,
      NOW() + INTERVAL '3 hours', 0, 5, 0, 0, 'PENDING', NOW(), NOW()),
     ('00000000-0000-0000-0000-000000001007', '00000000-0000-0000-0000-000000000009', '00000000-0000-0000-0000-000000000011', '00000000-0000-0000-0000-000000000004',
-     'Yêu cầu đã nhận để kiểm tra lịch Employee.', 'Bảo tàng Điêu khắc Chăm, 2 Tháng 9, Hải Châu, Đà Nẵng', 16.0602000, 108.2231700,
+     'Thu gom phế liệu theo lịch đã hẹn, vui lòng liên hệ trước khi đến.', 'Bảo tàng Điêu khắc Chăm, 2 Tháng 9, Hải Châu, Đà Nẵng', 16.0602000, 108.2231700,
      NOW() + INTERVAL '6 hours', 0, 5, 0, 0, 'SCHEDULED', NOW(), NOW()),
     ('00000000-0000-0000-0000-000000001008', '00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-000000000011', '00000000-0000-0000-0000-000000000004',
-     'Hoàn tất thu gom bìa carton để tạo tồn kho mẫu.', 'Khu vực Cẩm Lệ, Đà Nẵng', 16.0150000, 108.2100000,
+     'Bìa carton khô đã được thu gom, cân và bàn giao cho kho.', 'Khu vực Cẩm Lệ, Đà Nẵng', 16.0150000, 108.2100000,
      NOW() - INTERVAL '3 days', 320000, 5, 16000, 304000, 'DONE', NOW() - INTERVAL '4 days', NOW() - INTERVAL '3 days'),
     ('00000000-0000-0000-0000-000000001009', '00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-000000000011', '00000000-0000-0000-0000-000000000004',
-     'Hoàn tất thu gom nhôm để tạo tồn kho mẫu.', 'Chợ Cồn, 290 Hùng Vương, Hải Châu, Đà Nẵng', 16.0681700, 108.2145300,
+     'Nhôm phế liệu đã phân loại, hoàn tất cân và bàn giao cho kho.', 'Chợ Cồn, 290 Hùng Vương, Hải Châu, Đà Nẵng', 16.0681700, 108.2145300,
      NOW() - INTERVAL '5 days', 1680000, 5, 84000, 1596000, 'DONE', NOW() - INTERVAL '6 days', NOW() - INTERVAL '5 days'),
     ('00000000-0000-0000-0000-000000001021', '00000000-0000-0000-0000-00000000000b', '00000000-0000-0000-0000-000000000010', '00000000-0000-0000-0000-00000000000c',
      'Đã cân PET, chờ Seller xác nhận.', 'Khu vực Mỹ An, Ngũ Hành Sơn, Đà Nẵng', 16.0355000, 108.2453000,
@@ -1816,7 +1917,7 @@ VALUES
      'Carton đã hoàn tất, bổ sung tồn kho cho lô xuất.', 'Khu vực Hòa Xuân, Cẩm Lệ, Đà Nẵng', 16.0010000, 108.2110000,
      NOW() - INTERVAL '10 days', 480000, 5, 24000, 456000, 'DONE', NOW() - INTERVAL '11 days', NOW() - INTERVAL '10 days'),
     ('00000000-0000-0000-0000-000000001027', '00000000-0000-0000-0000-00000000000b', '00000000-0000-0000-0000-000000000010', NULL,
-     'Yêu cầu mới để kiểm tra danh sách có phân trang.', 'Khu vực Non Nước, Ngũ Hành Sơn, Đà Nẵng', 15.9990000, 108.2740000,
+     'Thu gom đồ gia dụng hỏng và phế liệu tại nhà, đã gom riêng từng loại.', 'Khu vực Non Nước, Ngũ Hành Sơn, Đà Nẵng', 15.9990000, 108.2740000,
      NOW() + INTERVAL '2 days', 0, 5, 0, 0, 'PENDING', NOW(), NOW())
 ON CONFLICT DO NOTHING;
 
@@ -1886,7 +1987,7 @@ ON CONFLICT (depot_id, factory_id) DO NOTHING;
 
 INSERT INTO inventory_batches (id, code, depot_id, direct_offer_factory_id, material_type, declared_weight_kg,
                                description, status, image_urls, created_at, updated_at)
-VALUES ('00000000-0000-0000-0000-000000001101', 'LO-DEMO-FACTORY-01',
+VALUES ('00000000-0000-0000-0000-000000001101', 'LX-PET-0001',
         '00000000-0000-0000-0000-000000000010', '00000000-0000-0000-0000-000000000020', 'PET', 100,
         'Lô đầu tiên chờ Eco Plastics nhận; sau QC nhà máy mới quyết định hợp tác lâu dài.',
         'PENDING_APPROVAL', ARRAY[]::TEXT[], NOW(), NOW())
@@ -1895,21 +1996,21 @@ ON CONFLICT DO NOTHING;
 -- Hai lô công khai ở hai kho khác nhau, vật liệu khớp danh mục nhận của từng Factory.
 INSERT INTO inventory_batches (id, code, depot_id, material_type, declared_weight_kg, description, status, image_urls, created_at, updated_at)
 VALUES
-    ('00000000-0000-0000-0000-000000001102', 'LO-DEMO-CARD-01', '00000000-0000-0000-0000-000000000011', 'CARDBOARD', 50,
-     'Bìa carton sạch, lô công khai để thử lọc vật liệu và nhu cầu Factory.', 'MARKETPLACE', ARRAY[]::TEXT[], NOW(), NOW()),
-    ('00000000-0000-0000-0000-000000001103', 'LO-DEMO-AL-01', '00000000-0000-0000-0000-000000000011', 'ALUMINUM', 40,
-     'Nhôm phân loại, lô công khai để thử Factory nhận mua.', 'MARKETPLACE', ARRAY[]::TEXT[], NOW(), NOW())
+    ('00000000-0000-0000-0000-000000001102', 'LX-CARTON-0001', '00000000-0000-0000-0000-000000000011', 'CARDBOARD', 50,
+     'Bìa carton khô, sạch, đã bó gọn và sẵn sàng giao nhà máy.', 'MARKETPLACE', ARRAY[]::TEXT[], NOW(), NOW()),
+    ('00000000-0000-0000-0000-000000001103', 'LX-NHOM-0001', '00000000-0000-0000-0000-000000000011', 'ALUMINUM', 40,
+     'Nhôm phế liệu đã phân loại, không lẫn sắt, sẵn sàng bàn giao.', 'MARKETPLACE', ARRAY[]::TEXT[], NOW(), NOW())
 ON CONFLICT DO NOTHING;
 
 INSERT INTO inventory_batches (id, code, depot_id, target_factory_id, material_type, declared_weight_kg, description, status, image_urls, created_at, updated_at)
-VALUES ('00000000-0000-0000-0000-000000001104', 'LO-DEMO-AL-02',
+VALUES ('00000000-0000-0000-0000-000000001104', 'LX-NHOM-0002',
         '00000000-0000-0000-0000-000000000011', '00000000-0000-0000-0000-000000000021', 'ALUMINUM', 20,
         'Lô đã được nhà máy nhận theo quan hệ hợp tác có sẵn, sẵn sàng bàn giao tài xế.',
         'TRANSPORT_READY', ARRAY[]::TEXT[], NOW(), NOW())
 ON CONFLICT DO NOTHING;
 
 INSERT INTO inventory_batches (id, code, depot_id, direct_offer_factory_id, material_type, declared_weight_kg, description, status, image_urls, created_at, updated_at)
-VALUES ('00000000-0000-0000-0000-000000001105', 'LO-DEMO-CARD-02',
+VALUES ('00000000-0000-0000-0000-000000001105', 'LX-CARTON-0002',
         '00000000-0000-0000-0000-000000000011', '00000000-0000-0000-0000-000000000022', 'CARDBOARD', 30,
         'Lô carton đầu tiên được chỉ định Nhà Máy Giấy Miền Trung, chờ nhà máy nhận.',
         'PENDING_APPROVAL', ARRAY[]::TEXT[], NOW(), NOW())
@@ -1925,19 +2026,19 @@ INSERT INTO inventory_batches (id, code, depot_id, target_factory_id, material_t
     agreed_price_per_kg, gross_amount, platform_fee_amount, net_amount, payment_reference, settled_at,
     image_urls, created_at, updated_at)
 VALUES
-    ('00000000-0000-0000-0000-000000001111', 'LO-DEMO-PET-QC', '00000000-0000-0000-0000-000000000010', '00000000-0000-0000-0000-000000000020', 'PET', 80,
+    ('00000000-0000-0000-0000-000000001111', 'LX-PET-0002', '00000000-0000-0000-0000-000000000010', '00000000-0000-0000-0000-000000000020', 'PET', 80,
      'Đã nhận hàng, đang chờ cân tại nhà máy.', 'RECEIVED', NULL, NOW() - INTERVAL '2 days', NULL,
      NULL, NULL, NULL, NULL, NULL, NULL, ARRAY[]::TEXT[], NOW() - INTERVAL '3 days', NOW() - INTERVAL '2 days'),
-    ('00000000-0000-0000-0000-000000001112', 'LO-DEMO-AL-KCS', '00000000-0000-0000-0000-000000000011', '00000000-0000-0000-0000-000000000021', 'ALUMINUM', 40,
+    ('00000000-0000-0000-0000-000000001112', 'LX-NHOM-0003', '00000000-0000-0000-0000-000000000011', '00000000-0000-0000-0000-000000000021', 'ALUMINUM', 40,
      'Đã cân, chờ nhà máy kết luận KCS.', 'WEIGHED', 39, NOW() - INTERVAL '4 days', NULL,
      NULL, NULL, NULL, NULL, NULL, NULL, ARRAY[]::TEXT[], NOW() - INTERVAL '5 days', NOW() - INTERVAL '4 days'),
-    ('00000000-0000-0000-0000-000000001113', 'LO-DEMO-CARD-VER', '00000000-0000-0000-0000-000000000011', '00000000-0000-0000-0000-000000000022', 'CARDBOARD', 35,
+    ('00000000-0000-0000-0000-000000001113', 'LX-CARTON-0003', '00000000-0000-0000-0000-000000000011', '00000000-0000-0000-0000-000000000022', 'CARDBOARD', 35,
      'Đã đạt KCS, đang chờ nhà máy quyết toán.', 'VERIFIED', 34, NOW() - INTERVAL '5 days', NOW() - INTERVAL '4 days',
      NULL, NULL, NULL, NULL, NULL, NULL, ARRAY[]::TEXT[], NOW() - INTERVAL '6 days', NOW() - INTERVAL '4 days'),
-    ('00000000-0000-0000-0000-000000001114', 'LO-DEMO-PET-PAID', '00000000-0000-0000-0000-000000000010', '00000000-0000-0000-0000-000000000020', 'PET', 70,
+    ('00000000-0000-0000-0000-000000001114', 'LX-PET-0003', '00000000-0000-0000-0000-000000000010', '00000000-0000-0000-0000-000000000020', 'PET', 70,
      'Đã quyết toán với Factory, dùng cho báo cáo doanh thu.', 'COMPLETED', 69, NOW() - INTERVAL '9 days', NOW() - INTERVAL '8 days',
-     10000, 690000, 34500, 655500, 'DEMO-FACTORY-PET-01', NOW() - INTERVAL '7 days', ARRAY[]::TEXT[], NOW() - INTERVAL '10 days', NOW() - INTERVAL '7 days'),
-    ('00000000-0000-0000-0000-000000001115', 'LO-DEMO-AL-REJ', '00000000-0000-0000-0000-000000000011', '00000000-0000-0000-0000-000000000021', 'ALUMINUM', 30,
+     10000, 690000, 34500, 655500, 'CK-PET-0001', NOW() - INTERVAL '7 days', ARRAY[]::TEXT[], NOW() - INTERVAL '10 days', NOW() - INTERVAL '7 days'),
+    ('00000000-0000-0000-0000-000000001115', 'LX-NHOM-0004', '00000000-0000-0000-0000-000000000011', '00000000-0000-0000-0000-000000000021', 'ALUMINUM', 30,
      'Lô bị từ chối KCS; hàng chưa được ghi nhận trả về kho.', 'REJECTED', 29, NOW() - INTERVAL '7 days', NOW() - INTERVAL '6 days',
      NULL, NULL, NULL, NULL, NULL, NULL, ARRAY[]::TEXT[], NOW() - INTERVAL '8 days', NOW() - INTERVAL '6 days')
 ON CONFLICT DO NOTHING;
@@ -1957,22 +2058,22 @@ INSERT INTO batch_quality_checks (id, batch_id, factory_id, actual_weight_kg, gr
     moisture_percent, contamination_percent, quality_note, resolution, invoice_number, invoice_status, created_at)
 VALUES
     ('00000000-0000-0000-0000-000000001221', '00000000-0000-0000-0000-000000001112', '00000000-0000-0000-0000-000000000021', 39, 'PENDING', 0,
-     0, 0, 0, 0, FALSE, 45, 6, -2.50, 'DEMO-CAN-AL-01', NULL, NULL, NULL,
+     0, 0, 0, 0, FALSE, 45, 6, -2.50, 'PC-NHOM-0001', NULL, NULL, NULL,
      'Đã cân, chờ kết luận KCS.', NULL, NULL, NULL, NOW() - INTERVAL '4 days'),
     ('00000000-0000-0000-0000-000000001222', '00000000-0000-0000-0000-000000001113', '00000000-0000-0000-0000-000000000022', 34, 'A', 0,
-     0, 0, 0, 0, TRUE, 39, 5, -2.86, 'DEMO-CAN-CARD-01', 95, 3, 2,
+     0, 0, 0, 0, TRUE, 39, 5, -2.86, 'PC-CARTON-0001', 95, 3, 2,
      'Bìa carton đạt yêu cầu.', NULL, NULL, NULL, NOW() - INTERVAL '4 days'),
     ('00000000-0000-0000-0000-000000001223', '00000000-0000-0000-0000-000000001114', '00000000-0000-0000-0000-000000000020', 69, 'A', 10000,
-     690000, 5, 34500, 655500, TRUE, 75, 6, -1.43, 'DEMO-CAN-PET-01', 97, 2, 1,
+     690000, 5, 34500, 655500, TRUE, 75, 6, -1.43, 'PC-PET-0001', 97, 2, 1,
      'PET đã đạt KCS và quyết toán; nhà máy có thể tải hóa đơn qua giao diện.', NULL, NULL, NULL, NOW() - INTERVAL '8 days'),
     ('00000000-0000-0000-0000-000000001224', '00000000-0000-0000-0000-000000001115', '00000000-0000-0000-0000-000000000021', 29, 'C', 0,
-     0, 0, 0, 0, FALSE, 35, 6, -3.33, 'DEMO-CAN-AL-02', 72, 10, 18,
+     0, 0, 0, 0, FALSE, 35, 6, -3.33, 'PC-NHOM-0002', 72, 10, 18,
      'Lẫn tạp chất; chờ hai bên thống nhất hướng trả hàng.', 'RETURN', NULL, NULL, NOW() - INTERVAL '6 days')
 ON CONFLICT DO NOTHING;
 
 INSERT INTO notifications (id, user_id, title, message, is_read, created_at, transport_job_id)
 VALUES ('00000000-0000-0000-0000-000000001301', '00000000-0000-0000-0000-000000000005',
-        'Chuyến xe demo sẵn sàng', 'Lô LO-DEMO-AL-02 tại điểm thu gom Hải Châu đang chờ tài xế nhận.', FALSE, NOW(),
+        'Có lô hàng chờ vận chuyển', 'Lô LX-NHOM-0002 tại điểm thu gom Hải Châu đang chờ tài xế nhận.', FALSE, NOW(),
         '00000000-0000-0000-0000-000000001201')
 ON CONFLICT DO NOTHING;
 
@@ -2096,7 +2197,7 @@ SELECT v.id::uuid, '00000000-0000-0000-0000-000000000002', v.title,
     'Tài sản thanh lý do bên bán mô tả; cần tự khảo sát hiện trạng.',
     'Khoảng 1.000 kg sắt và 10 ghế còn dùng được; cân/phân loại thực tế sau khi nhận.',
     'Trả giá trọn lô; hai bên tự chuyển tiền và thu gom ngoài hệ thống.',
-    'Ngũ Hành Sơn, Đà Nẵng', 'Khu vực đường Châu Thị Vĩnh Tế, Đà Nẵng (địa chỉ demo)', '0911111111',
+    'Ngũ Hành Sơn, Đà Nẵng', 'Khu vực đường Châu Thị Vĩnh Tế, Ngũ Hành Sơn, Đà Nẵng', '0911111111',
     NOW() - INTERVAL '1 day', v.survey_end, v.bidding_start, v.bidding_end, v.bidding_end,
     NOW() + INTERVAL '7 days', 10000000, 100000, 'PUBLISHED', 'DEMO-CONTRACT-V1'
 FROM (VALUES
@@ -2390,7 +2491,7 @@ BEGIN
         v_kg := 50 + i * 50;
         IF EXISTS (SELECT 1 FROM inventory_batches WHERE id = v_batch) THEN
             IF NOT EXISTS (SELECT 1 FROM inventory_batches WHERE id = v_batch AND depot_id = v_depot
-                AND code = 'DRV-DEMO-0' || i)
+                AND code = 'VC-PET-0' || i)
                 OR NOT EXISTS (SELECT 1 FROM transport_jobs WHERE id = v_job AND batch_id = v_batch) THEN
                 RAISE EXCEPTION 'Bộ demo % đã tồn tại nhưng không khớp hoặc thiếu chuyến. Không tự ghi đè.', i;
             END IF;
@@ -2400,13 +2501,13 @@ BEGIN
         -- không tái tạo lô trên nguồn hàng/chuyến cũ đã được sử dụng.
         INSERT INTO inventory_batches(id, code, depot_id, target_factory_id, material_type, declared_weight_kg, description, status,
             created_at, updated_at)
-        VALUES(v_batch, 'DRV-DEMO-0' || i, v_depot, v_factory, 'PET', v_kg,
+        VALUES(v_batch, 'VC-PET-0' || i, v_depot, v_factory, 'PET', v_kg,
             'Lô nhựa PET đóng bao số ' || i || ', hàng khô và đã phân loại, liên hệ kho trước khi nhận.', 'ACCEPTED',
             CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
         INSERT INTO transport_jobs(id, batch_id, status, created_at, updated_at)
         VALUES(v_job, v_batch, 'PENDING', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
         INSERT INTO notifications(id, user_id, title, message, is_read, created_at, transport_job_id)
-        VALUES(v_notice, v_driver, 'Chuyến vận chuyển demo mới', 'Lô DRV-DEMO-0' || i || ' đang chờ nhận. Chỉ dùng kiểm thử.',
+        VALUES(v_notice, v_driver, 'Có chuyến giao hàng mới', 'Lô VC-PET-0' || i || ' đã sẵn sàng, vui lòng xác nhận lịch nhận hàng.',
             FALSE, CURRENT_TIMESTAMP, v_job);
     END LOOP;
 END
@@ -2466,19 +2567,19 @@ BEGIN
         IF v_factory_source IS NULL THEN RAISE EXCEPTION 'Cần một tài khoản Factory hoạt động để tạo tài khoản demo.'; END IF;
         INSERT INTO users(id, email, password_hash, role, full_name, phone, is_active, created_at, updated_at)
         SELECT v_factory_user, factory_demo_email, password_hash, 'FACTORY',
-            '[DEMO-DRIVER-LOCAL] Nhà máy test Đà Nẵng', '', TRUE, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+            'Nguyễn Thanh Hải', '', TRUE, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
         FROM users WHERE id = v_factory_source;
         RAISE NOTICE 'Factory demo: %, dùng mật khẩu hiện tại của tài khoản nguồn % (chỉ sao chép khi tạo lần đầu).',
             factory_demo_email, (SELECT email FROM users WHERE id = v_factory_source);
     END IF;
     IF NOT EXISTS (SELECT 1 FROM users WHERE id = v_factory_user AND email = factory_demo_email
-        AND role = 'FACTORY' AND is_active AND full_name LIKE '[DEMO-DRIVER-LOCAL]%') THEN
+        AND role = 'FACTORY' AND is_active AND full_name = 'Nguyễn Thanh Hải') THEN
         RAISE EXCEPTION 'UUID tài khoản demo đã tồn tại nhưng không khớp hoặc bị vô hiệu hóa; không ghi đè.';
     END IF;
 
     IF NOT EXISTS (SELECT 1 FROM depots WHERE id = v_depot) THEN
         INSERT INTO depots(id, owner_id, name, address, latitude, longitude, rating, verification_status, created_at)
-        VALUES(v_depot, v_owner, '[DEMO-DRIVER-LOCAL] Kho test tại chỗ Đà Nẵng',
+        VALUES(v_depot, v_owner, 'Kho Thu Mua Hòa Hải',
             v_address, v_lat, v_lng, 0, 'APPROVED', CURRENT_TIMESTAMP);
     END IF;
     PERFORM id FROM depots WHERE id = v_depot FOR UPDATE;
@@ -2494,11 +2595,11 @@ BEGIN
     IF NOT EXISTS (SELECT 1 FROM factories WHERE id = v_factory) THEN
         INSERT INTO factories(id, owner_id, name, address, latitude, longitude, rating,
             capacity_kg_per_month, minimum_purity_percent, accepted_materials, created_at, province_code)
-        VALUES(v_factory, v_factory_user, '[DEMO-DRIVER-LOCAL] Nhà máy test tại chỗ Đà Nẵng',
+        VALUES(v_factory, v_factory_user, 'Nhà máy Tái chế Hòa Hải',
             v_address, v_lat, v_lng, 0, 10000, 0, 'PET', CURRENT_TIMESTAMP, 48);
     END IF;
     IF NOT EXISTS (SELECT 1 FROM factories WHERE id = v_factory AND owner_id = v_factory_user
-        AND name LIKE '[DEMO-DRIVER-LOCAL]%' AND address = v_address
+        AND name = 'Nhà máy Tái chế Hòa Hải' AND address = v_address
         AND abs(latitude - v_lat) < 0.000001 AND abs(longitude - v_lng) < 0.000001) THEN
         RAISE EXCEPTION 'Nhà máy fixture không khớp chủ/tọa độ; không tự đổi dữ liệu cũ.';
     END IF;
@@ -2509,7 +2610,7 @@ BEGIN
         v_notice := ('d8700000-0000-4000-8000-' || lpad(i::text, 12, '0'))::uuid;
         IF EXISTS (SELECT 1 FROM inventory_batches WHERE id = v_batch) THEN
             IF NOT EXISTS (SELECT 1 FROM inventory_batches WHERE id = v_batch AND depot_id = v_depot
-                AND target_factory_id = v_factory AND code = 'DRV-DN-LOCAL-0' || i
+                AND target_factory_id = v_factory AND code = 'VC-NHS-0' || i
                 )
                 OR NOT EXISTS (SELECT 1 FROM transport_jobs WHERE id = v_job AND batch_id = v_batch) THEN
                 RAISE EXCEPTION 'Lô demo % tồn tại nhưng thiếu chuyến hoặc không khớp; không ghi đè.', i;
@@ -2518,14 +2619,14 @@ BEGIN
         END IF;
         INSERT INTO inventory_batches(id, code, depot_id, target_factory_id, material_type,
             declared_weight_kg, description, status, image_urls, created_at, updated_at)
-        VALUES(v_batch, 'DRV-DN-LOCAL-0' || i, v_depot, v_factory, 'PET', 50 + i * 50,
+        VALUES(v_batch, 'VC-NHS-0' || i, v_depot, v_factory, 'PET', 50 + i * 50,
             'Hàng đã phân loại, đóng bao và sẵn sàng bàn giao theo lịch hẹn.',
             'TRANSPORT_READY', ARRAY[]::TEXT[], CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
         INSERT INTO transport_jobs(id, batch_id, status, created_at, updated_at)
         VALUES(v_job, v_batch, 'PENDING', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
         INSERT INTO notifications(id, user_id, title, message, is_read, created_at, transport_job_id)
-        VALUES(v_notice, v_driver, 'Chuyến demo tại chỗ Đà Nẵng',
-            'DRV-DN-LOCAL-0' || i || ': thử nhận chuyến, camera/GPS lấy hàng, khởi hành và giao hàng tại chỗ.',
+        VALUES(v_notice, v_driver, 'Lịch giao hàng tại Ngũ Hành Sơn',
+            'VC-NHS-0' || i || ': hàng đã đóng bao, vui lòng xác nhận nhận chuyến và thời gian giao.',
             FALSE, CURRENT_TIMESTAMP, v_job);
     END LOOP;
     RAISE NOTICE 'Đã chuẩn bị 3 lô test tại chỗ. Không cần xóa 3 lô cũ; chuyến đã test không bị reset.';
@@ -2542,8 +2643,8 @@ INSERT INTO depot_stock_receipts
  (id,depot_id,created_by,source_type,reference,status,received_at,purchase_cost,costs_confirmed,request_hash,created_at,reviewed_at,reviewed_by)
 SELECT v.id::uuid,d.id,d.owner_id,'OPENING_BALANCE',v.reference,'POSTED',NOW()-interval '3 days',0,FALSE,repeat('0',64),NOW(),NOW(),d.owner_id
 FROM (VALUES
- ('d8800000-0000-4000-8000-000000000001','00000000-0000-0000-0000-000000000010','Nguồn PET thử vận chuyển, chưa khai vốn'),
- ('d8800000-0000-4000-8000-000000000002','00000000-0000-0000-0000-000000000010','[DEMO-DRIVER-LOCAL] Nguồn PET tại chỗ, chưa khai vốn')
+ ('d8800000-0000-4000-8000-000000000001','00000000-0000-0000-0000-000000000010','Chai PET chờ giao - nguồn nhập bổ sung'),
+ ('d8800000-0000-4000-8000-000000000002','00000000-0000-0000-0000-000000000010','Chai PET tại khu tiếp nhận Ngũ Hành Sơn')
 ) AS v(id,depot_id,reference) JOIN depots d ON d.id=v.depot_id::uuid
 ON CONFLICT(id) DO NOTHING;
 INSERT INTO depot_stock_lines(id,receipt_id,kind,material_type,name,unit,quantity,reference_price,direct_cost,allocated_cost,condition_note,position)
@@ -2657,8 +2758,8 @@ BEGIN
     VALUES(('fd100000-0000-4000-8000-'||lpad((d.pos*10+n)::text,12,'0'))::uuid,
      CASE WHEN n=1 THEN '00000000-0000-0000-0000-000000000002'::uuid ELSE '00000000-0000-0000-0000-000000000009'::uuid END,d.id,
      (SELECT st.user_id FROM depot_staffs st JOIN users u ON u.id=st.user_id WHERE st.depot_id=d.id AND st.staff_type='DEPOT_EMPLOYEE' AND st.is_active AND u.is_active ORDER BY st.id LIMIT 1),
-     'Đơn demo đã cân, bàn giao và nhận đủ tiền; dùng đối chiếu đánh giá kho.',d.address,d.latitude,d.longitude,
-     'DONE',6000,6000,'CASH','DEMO-REVIEW-'||d.pos||'-'||n,NOW()-interval '4 days',NOW()-interval '5 days',NOW()-interval '4 days')
+     'Đã thu gom, cân, bàn giao và thanh toán đầy đủ theo thỏa thuận.',d.address,d.latitude,d.longitude,
+     'DONE',6000,6000,'CASH','TM-'||d.pos||'-'||n,NOW()-interval '4 days',NOW()-interval '5 days',NOW()-interval '4 days')
     ON CONFLICT(id) DO NOTHING;
     INSERT INTO pickup_request_items(id,pickup_request_id,material_type,weight_kg,price_per_kg,sub_total)
     VALUES(('fd200000-0000-4000-8000-'||lpad((d.pos*10+n)::text,12,'0'))::uuid,
@@ -2767,7 +2868,7 @@ BEGIN
         IF present > 0 OR EXISTS(SELECT 1 FROM depot_stock_lines WHERE id=ANY(line_ids)) THEN
             IF present <> 7 OR (SELECT count(*) FROM depot_stock_lines l JOIN depot_stock_receipts r ON r.id=l.receipt_id
                 WHERE l.id=ANY(line_ids) AND r.id=ANY(receipt_ids) AND r.depot_id=d.id
-                    AND r.reference LIKE '[DEMO FIFO PET V1]%' AND l.material_type='PET' AND l.kind='MATERIAL') <> 7 THEN
+                    AND r.reference LIKE 'Nhập chai PET - Đợt %' AND l.material_type='PET' AND l.kind='MATERIAL') <> 7 THEN
                 RAISE EXCEPTION 'Kho %: bộ FIFO PET tồn tại một phần/không khớp. Không ghi đè.',d.name;
             END IF;
             RAISE NOTICE 'Kho %: đã có 7 đợt FIFO PET; giữ nguyên hàng đã dùng, không bù lại tồn.',d.name;
@@ -2854,11 +2955,11 @@ BEGIN
             price := prices[n]+(d.pos-1)*200;
             INSERT INTO depot_stock_receipts(id,depot_id,created_by,source_type,reference,status,received_at,
                 purchase_cost,costs_confirmed,request_hash,posted_at,posted_by)
-            VALUES(receipt,d.id,d.owner_id,'OPENING_BALANCE','[DEMO FIFO PET V1] Đợt '||lpad(n::text,2,'0'),
+            VALUES(receipt,d.id,d.owner_id,'OPENING_BALANCE','Nhập chai PET - Đợt '||lpad(n::text,2,'0'),
                 'POSTED',first_date+n*interval '1 second',qty*price,true,repeat('0',64),NOW(),d.owner_id);
             INSERT INTO depot_stock_lines(id,receipt_id,kind,material_type,name,unit,quantity,reference_price,direct_cost,allocated_cost,condition_note,position)
             VALUES(line,receipt,'MATERIAL','PET','Nhựa PET','kg',qty,price,0,qty*price,
-                'Nguồn demo FIFO; vốn nhập đã gồm chi phí trực tiếp. Không phải giá thu mua công bố.',0);
+                'Chai PET đã phân loại, đóng bao; giá vốn gồm tiền mua và chi phí trực tiếp đã ghi.',0);
         END LOOP;
         RAISE NOTICE 'Kho %: PET khả dụng 1.000 kg = 6 đợt x 50 kg + 700 kg; vốn đợt đầu % đ/kg.',d.name,prices[1]+(d.pos-1)*200;
     END LOOP;

@@ -101,7 +101,7 @@ namespace Retrack.API.Data
                 OwnerId = depotOwnerUser.Id,
                 VerificationStatus = "APPROVED", // Chỉ kho demo khi chủ động seed Development.
                 Name = "Kho Vựa Phế Liệu Minh Bình",
-                Address = "Khu vực X7P4+XF9, phường Ngũ Hành Sơn, Đà Nẵng (địa điểm demo)",
+                Address = "Khu vực X7P4+XF9, phường Ngũ Hành Sơn, Đà Nẵng",
                 Latitude = 15.9874125m,
                 Longitude = 108.2562344m,
                 Rating = 4.5m
@@ -135,7 +135,7 @@ namespace Retrack.API.Data
                 OwnerId = factoryUser.Id,
                 Name = "Eco Plastics Vietnam",
                 VerificationStatus = "APPROVED",
-                Address = "Khu đô thị FPT, phường Ngũ Hành Sơn, Đà Nẵng (địa điểm demo)",
+                Address = "Khu đô thị FPT, phường Ngũ Hành Sơn, Đà Nẵng",
                 Latitude = 15.9832468m,
                 Longitude = 108.2520905m,
                 Rating = 4.2m
