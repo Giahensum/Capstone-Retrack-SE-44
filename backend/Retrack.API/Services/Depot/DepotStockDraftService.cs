@@ -20,7 +20,7 @@ public sealed partial class DepotStockService
         if (receipt.Status != "DRAFT") throw new DepotConflictException("Chỉ sửa hàng thực nhận trên phiếu nháp. Phiếu đã gửi/ghi sổ phải giữ lịch sử.");
         if (Revision(receipt) != dto.ExpectedRevision) throw new DepotConflictException("Phiếu đã được cập nhật ở cửa sổ khác. Hãy đóng và mở lại phiếu để kiểm tra trước khi sửa.");
         var input = new CreateStockReceiptDto { OperationId = id, BulkAgreementId = receipt.BulkAgreementId,
-            SourceType = receipt.SourceType, ReceivedAt = receipt.ReceivedAt, Reference = dto.Reference,
+            SourceType = receipt.SourceType, ReceivedAt = DateTime.SpecifyKind(receipt.ReceivedAt, DateTimeKind.Utc), Reference = dto.Reference,
             PurchaseCost = dto.PurchaseCost, CostsConfirmed = dto.CostsConfirmed, Lines = dto.Lines, Expenses = dto.Expenses, SourceRevision=dto.SourceRevision ?? receipt.SourceRevision };
         ValidateReceipt(input, true);
         if (receipt.BulkAgreementId.HasValue &&

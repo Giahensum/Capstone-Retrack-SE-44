@@ -6,6 +6,7 @@ import { apiErrorMessage } from '../api';
 import { Badge, Notice, DetailList, DataTable, Th, Td, EmptyState, ErrorState, LoadingState } from '../components/AdminUI';
 import { ordersApi } from './ordersApi';
 import { PARTY, PAYMENT_METHOD, STAGE, statusInfo, shortCode, money, weight, dateTime, dateOnly } from './orderLabels';
+import { materialLabel } from '@/features/depot/materialLabels';
 
 const quantity = (value) => Number(value ?? 0).toLocaleString('vi-VN');
 const recorded = (payment) => (payment ? `${money(payment.amount)} lúc ${dateTime(payment.recordedAt)}` : 'Chưa ghi sổ');
@@ -31,7 +32,7 @@ const VIEW = {
     sections: d.items.length > 0 && (
       <Section title="Kết quả cân">
         <DataTable minWidth={420} head={<><Th>Vật liệu</Th><Th className="text-right">Khối lượng</Th><Th className="text-right">Đơn giá</Th><Th className="text-right">Thành tiền</Th></>}>
-          {d.items.map((i, index) => <tr key={index}><Td>{i.materialType}</Td><Td className="text-right">{weight(i.weightKg)}</Td><Td className="text-right">{money(i.pricePerKg)}</Td><Td className="text-right font-semibold">{money(i.subTotal)}</Td></tr>)}
+          {d.items.map((i, index) => <tr key={index}><Td>{materialLabel(i.materialType)}</Td><Td className="text-right">{weight(i.weightKg)}</Td><Td className="text-right">{money(i.pricePerKg)}</Td><Td className="text-right font-semibold">{money(i.subTotal)}</Td></tr>)}
         </DataTable>
       </Section>
     ),
@@ -39,7 +40,7 @@ const VIEW = {
   batches: (d) => ({
     title: `Lô ${d.summary.code ?? shortCode(d.summary.id)}`,
     facts: [
-      { label: 'Vật liệu', value: d.summary.materialType },
+      { label: 'Vật liệu', value: materialLabel(d.summary.materialType) },
       { label: 'Khối lượng khai báo', value: weight(d.summary.declaredWeightKg) },
       { label: 'Khối lượng thực tế', value: weight(d.summary.actualWeightKg) },
       { label: 'Đơn giá đề xuất', value: money(d.agreedPricePerKg) },
@@ -67,7 +68,7 @@ const VIEW = {
   transport: (d) => ({
     title: `Chuyến của lô ${d.summary.batchCode ?? shortCode(d.summary.batchId)}`,
     facts: [
-      { label: 'Vật liệu', value: d.summary.materialType },
+      { label: 'Vật liệu', value: materialLabel(d.summary.materialType) },
       { label: 'Khối lượng khai báo', value: weight(d.summary.declaredWeightKg) },
       { label: 'Trạng thái lô', value: statusInfo('batches', d.summary.batchStatus).label },
       { label: 'Hình thức', value: d.summary.shippingMethod === 'EXTERNAL' ? 'Xe thuê ngoài' : 'Tài xế của kho' },

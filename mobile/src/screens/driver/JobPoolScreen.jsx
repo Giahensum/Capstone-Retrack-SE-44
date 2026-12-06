@@ -8,6 +8,7 @@ import usePickupResource from "../../hooks/usePickupResource";
 import { driverApi } from "../../api/driverApi";
 import { colors, shadows, styles as s } from "../../theme";
 import { jobStatus } from "../../helpers/driverJobs";
+import { materialLabel } from "../../helpers/collection";
 
 const MY_JOB_STATUSES = [
   { value: undefined, label: "Tất cả trạng thái" },
@@ -131,7 +132,7 @@ export default function JobPoolScreen({ navigation }) {
                     </View>
                     <View style={[s.row, { gap: 7 }]}>
                       <Feather name="package" size={13.5} color={colors.muted} />
-                      <Text style={s.muted}>{job.materialType} · {job.weightKg} kg</Text>
+                      <Text style={s.muted}>{materialLabel(job.materialType)} · {job.weightKg} kg</Text>
                     </View>
                   </View>
                   <Pressable

@@ -43,5 +43,9 @@ public sealed class EmployeeCollectionController(IEmployeeCollectionService serv
     public async Task<IActionResult> Reopen(Guid pickupId, RevisionRequest request, CancellationToken ct) =>
         Ok(ApiResponse<EmployeeCollectionDto>.Ok(await service.TransitionAsync(UserId, pickupId, "REOPENED", request.ExpectedRevision, ct)));
 
+    [HttpPost("pickup/{pickupId:guid}/quick-complete")]
+    public async Task<IActionResult> QuickComplete(Guid pickupId, CancellationToken ct) =>
+        Ok(ApiResponse<EmployeeCollectionDto>.Ok(await service.QuickCompleteAsync(UserId, pickupId, ct), "Đã hoàn tất nhanh đơn thu gom."));
+
     public sealed record RevisionRequest(int ExpectedRevision);
 }

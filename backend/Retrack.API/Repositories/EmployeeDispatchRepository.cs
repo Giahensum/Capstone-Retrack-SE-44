@@ -116,4 +116,41 @@ public sealed class EmployeeDispatchRepository(AppDbContext db) : IEmployeeDispa
     public void AddQueue(EmployeeDispatchQueue entry) => db.EmployeeDispatchQueues.Add(entry);
 
     public void AddNotification(Notification entry) => db.Notifications.Add(entry);
+
+    public async Task<string> EmployeeNameAsync(Guid userId, CancellationToken ct) =>
+        await db.Users.AsNoTracking().Where(u => u.Id == userId).Select(u => u.FullName).SingleOrDefaultAsync(ct)
+        ?? "Nhân viên thu gom";
+
+    public Task<List<PickupRequest>> PendingShiftIntakePickupsAsync(Guid depotId, Guid userId, CancellationToken ct) =>
+        db.PickupRequests.Include(p => p.Items)
+            .Where(p => p.TargetDepotId == depotId
+                && p.AcceptedCollectorId == userId
+                && p.DispatchReviewReason == "SHIFT_INTAKE_PENDING"
+                && (p.Status == "AWAITING_PAYMENT" || p.Status == "PAYMENT_SENT" || p.Status == "DONE"))
+            .OrderBy(p => p.UpdatedAt).ThenBy(p => p.Id)
+            .ToListAsync(ct);
+
+    public void AddStockReceipt(DepotStockReceipt receipt) => db.DepotStockReceipts.Add(receipt);
+
+    public Task<List<Guid>> HeldByEmployeeAsync(Guid depotId, Guid userId, CancellationToken ct)
+    {
+        var marker = $"HELD_BY_FULL:{userId:N}";
+        return db.PickupRequests.Where(p => p.TargetDepotId == depotId
+                && p.Status == "PENDING"
+                && !p.RequiresOwnerReview
+                && p.AcceptedCollectorId == null
+                && !db.PickupCheckIns.Any(c => c.PickupRequestId == p.Id)
+                && db.EmployeeDispatchQueues.Any(q => q.PickupId == p.Id && q.Reason == marker))
+            .OrderBy(p => p.Id)
+            .Select(p => p.Id)
+            .ToListAsync(ct);
+    }
+
+    public Task<bool> HasActiveFullShiftAsync(Guid userId, Guid depotId, DateTime now, CancellationToken ct) =>
+        db.EmployeeDispatchShifts.AnyAsync(s => s.EmployeeId == userId
+            && s.Availability == "FULL"
+            && s.StartsAt <= now
+            && s.EndsAt > now
+            && db.EmployeeCollectionAreas.Any(a => a.Id == s.AreaId && a.DepotId == depotId && a.IsActive)
+            && Staff(userId).Any(st => st.DepotId == depotId), ct);
 }

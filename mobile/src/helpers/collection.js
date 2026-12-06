@@ -28,6 +28,26 @@ export const money = (value) => {
   const num = Number(value);
   return Number.isFinite(num) ? `${num.toLocaleString("vi-VN")} đ` : "0 đ";
 };
+export const MATERIAL_LABELS = {
+  PET: "Nhựa PET",
+  HDPE: "Nhựa HDPE",
+  PVC: "Nhựa PVC",
+  PAPER: "Giấy",
+  CARDBOARD: "Giấy carton",
+  ALUMINUM: "Nhôm",
+  IRON: "Sắt",
+  STEEL: "Thép",
+  COPPER: "Đồng",
+  ELECTRONIC_WASTE: "Rác thải điện tử",
+  OTHER: "Khác",
+};
+
+export const materialLabel = (code) => {
+  if (!code) return "";
+  const key = String(code).trim().toUpperCase();
+  return MATERIAL_LABELS[key] || code;
+};
+
 export const pickupStatus = (status) => ({
   PENDING: "Chờ nhận", SCHEDULED: "Đã nhận · Chưa check-in", IN_PROGRESS: "Đang phân loại và cân",
   WEIGHED: "Chờ người bán xác nhận", SELLER_CONFIRMED: "Người bán đã xác nhận",

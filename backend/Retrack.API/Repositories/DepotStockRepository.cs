@@ -127,7 +127,9 @@ public sealed partial class DepotStockRepository(AppDbContext db) : IDepotStockR
     {
         var names = MaterialCatalog.Values(material);
         var layers = await db.PickupRequestItems.AsNoTracking().Where(x => x.PickupRequest.TargetDepotId == depotId &&
-            x.PickupRequest.Status == "DONE" && names.Contains(x.MaterialType))
+            x.PickupRequest.Status == "DONE" &&
+            (x.PickupRequest.DispatchReviewReason == null || !x.PickupRequest.DispatchReviewReason.StartsWith("SHIFT_INTAKE_")) &&
+            names.Contains(x.MaterialType))
             .Select(x => new DepotCostLayer(x.Id, "PICKUP", "Thu gom " + x.PickupRequestId, x.WeightKg,
                 (decimal?)x.PricePerKg, x.PickupRequest.StockReceivedAt ?? x.PickupRequest.UpdatedAt)).ToListAsync();
         layers.AddRange(await CostLines().Where(x => x.Line.Receipt.DepotId == depotId &&

@@ -12,6 +12,14 @@ public sealed class EmployeeCollectionRepository(AppDbContext db) : IEmployeeCol
     public Task<bool> CanStartShiftAsync(Guid userId,Guid depotId,DateTime now,CancellationToken ct) =>
         db.EmployeeDispatchShifts.AnyAsync(s=>s.EmployeeId==userId && s.Availability=="AVAILABLE" && s.StartsAt<=now && s.EndsAt>now &&
             db.EmployeeCollectionAreas.Any(a=>a.Id==s.AreaId && a.DepotId==depotId && a.IsActive),ct);
+    public Task<bool> HasShiftTodayAsync(Guid userId, Guid depotId, DateTime now, CancellationToken ct)
+    {
+        var dayStart = DateTime.SpecifyKind(now.AddHours(7).Date.AddHours(-7), DateTimeKind.Utc);
+        var dayEnd = dayStart.AddDays(1);
+        return db.EmployeeDispatchShifts.AnyAsync(s => s.EmployeeId == userId
+            && s.StartsAt < dayEnd && s.EndsAt > dayStart
+            && db.EmployeeCollectionAreas.Any(a => a.Id == s.AreaId && a.DepotId == depotId), ct);
+    }
     public Task<bool> HasActiveStaffAsync(Guid userId, Guid? depotId, CancellationToken ct) =>
         db.DepotStaffs.AnyAsync(s => s.UserId == userId && s.IsActive && s.StaffType == "DEPOT_EMPLOYEE"
             && s.User.IsActive && s.User.Role == "DEPOT_EMPLOYEE" && s.Depot.Owner.IsActive

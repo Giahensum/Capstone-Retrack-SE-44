@@ -12,6 +12,8 @@ export const pickupApi = {
   readNotification: async (id, signal = undefined) => unwrap(await apiClient.patch(`/employee/notifications/${encodeURIComponent(id)}/read`, undefined, { signal })),
   transition: async (id, action, expectedRevision) =>
     unwrap(await apiClient.post(`/employee/pickup/${encodeURIComponent(id)}/${action}`, { expectedRevision })),
+  quickComplete: async (id) =>
+    unwrap(await apiClient.post(`/employee/pickup/${encodeURIComponent(id)}/quick-complete`)),
   getActive: async (page = 1, signal = undefined, status = undefined, search = undefined) =>
     unwrap(await apiClient.get("/employee/pickups/active", { params: { page, status: status || undefined, search: search?.trim() || undefined }, signal })),
   getCollection: async (id, signal = undefined) =>

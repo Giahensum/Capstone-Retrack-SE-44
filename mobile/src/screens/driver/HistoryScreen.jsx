@@ -7,6 +7,7 @@ import { EmptyState, FadeInView, FilterDropdown, PaginationBar, SegmentedTabs, S
 import ResourceState from "../../components/pickup/ResourceState";
 import usePickupResource from "../../hooks/usePickupResource";
 import { driverApi } from "../../api/driverApi";
+import { materialLabel } from "../../helpers/collection";
 import { colors, shadows, styles as s } from "../../theme";
 
 const date = (value) => new Date(value).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
@@ -194,7 +195,7 @@ export default function HistoryScreen({ navigation }) {
                           <Feather name="navigation" size={14} color={colors.primary} />
                           <Text style={[s.text, { flex: 1 }]}>{job.depotName} → {job.factoryName}</Text>
                         </View>
-                        <Text style={s.muted}>{job.materialType} · {job.weightKg} kg · Báo giao {date(job.deliveredAt)}</Text>
+                        <Text style={s.muted}>{materialLabel(job.materialType)} · {job.weightKg} kg · Báo giao {date(job.deliveredAt)}</Text>
                       </View>
                       <Pressable
                         accessibilityRole="button"
