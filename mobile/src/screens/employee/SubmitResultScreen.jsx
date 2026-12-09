@@ -120,6 +120,20 @@ export default function SubmitResultScreen({ route, navigation }) {
             />
           </FadeInView>
 
+          {data.status === "AWAITING_PAYMENT" ? (
+            <FadeInView
+              delay={25}
+              style={[s.card, { backgroundColor: colors.amberBg, borderColor: "#FCD34D" }]}
+            >
+              <View style={[s.row, { gap: 8 }]}>
+                <Feather name="truck" size={18} color={colors.amberText} />
+                <Text style={[s.label, { flex: 1, color: colors.amberText }]}>
+                  Hàng đang lưu trên xe. Hãy bấm “Báo đầy xe” hoặc “Ngừng ca” khi chở hàng về kho để Chủ kho kiểm đếm thực tế, nhập kho và thanh toán cho người bán.
+                </Text>
+              </View>
+            </FadeInView>
+          ) : null}
+
           {data.status === "SELLER_CONFIRMED" ? (
             <FadeInView
               delay={25}

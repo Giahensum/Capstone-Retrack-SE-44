@@ -9,7 +9,10 @@ public sealed class DepotPaymentRepository(AppDbContext db) : IDepotPaymentRepos
 {
     public async Task<PickupRequest?> LockAsync(Guid requestId)
     {
-        var request = await db.PickupRequests.FromSqlInterpolated($"SELECT * FROM pickup_requests WHERE id = {requestId} FOR UPDATE").SingleOrDefaultAsync();
+        var query = db.Database.IsNpgsql()
+            ? db.PickupRequests.FromSqlInterpolated($"SELECT * FROM pickup_requests WHERE id = {requestId} FOR UPDATE")
+            : db.PickupRequests.Where(p => p.Id == requestId);
+        var request = await query.SingleOrDefaultAsync();
         if (request is null) return null;
         // Context có thể đã theo dõi bản cũ trước lúc chờ khóa.
         await db.Entry(request).ReloadAsync();

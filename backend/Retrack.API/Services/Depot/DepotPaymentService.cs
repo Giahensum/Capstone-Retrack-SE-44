@@ -32,6 +32,13 @@ public sealed class DepotPaymentService(IDepotOwnerRepository owners, IDepotPaym
         }
         if (req.Status != "AWAITING_PAYMENT")
             throw new DepotConflictException("Chỉ được thanh toán đơn đang chờ thanh toán.");
+        // Hàng thu gom theo ca phải được nhân viên chở về kho và Chủ kho kiểm đếm ghi sổ (POSTED) trước khi thanh toán.
+        if (req.DispatchReviewReason == "SHIFT_INTAKE_PENDING")
+            throw new DepotConflictException("Hàng đang trên xe nhân viên, chưa đưa về kho. Vui lòng chờ nhân viên báo đầy xe / ngừng ca mang hàng về kho và kiểm đếm nhập kho trước khi thanh toán.");
+        if (req.DispatchReviewReason != null && req.DispatchReviewReason.StartsWith("SHIFT_INTAKE_DRAFTED:", StringComparison.Ordinal))
+            throw new DepotConflictException("Hàng đã về kho nhưng phiếu nhập bàn giao chưa được kiểm đếm và ghi sổ. Vui lòng kiểm tra khối lượng thực tế và xác nhận nhập kho trước khi thanh toán.");
+        if (req.DispatchReviewReason != null && req.DispatchReviewReason.StartsWith("SHIFT_INTAKE_REJECTED:", StringComparison.Ordinal))
+            throw new DepotConflictException("Phiếu nhập bàn giao của đơn này đã bị từ chối. Vui lòng kiểm tra lại với nhân viên trước khi thanh toán.");
         req.PaymentProofUrl = paymentProofUrl;
         req.PaymentMethod = paymentMethod; req.PaymentReference = reference?.Trim();
         req.Status = "PAYMENT_SENT";

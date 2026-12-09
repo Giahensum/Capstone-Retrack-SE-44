@@ -38,7 +38,7 @@ export default function StockReceiptForm({ onClose, agreement, receipt, intakeSo
     </div>
   );
   return <Dialog icon={Warehouse} footer={footer} title={isShiftHandover ? 'Kiểm đếm & nhập kho từ ca thu gom' : receipt ? 'Sửa phiếu nhập nháp' : confirmBulkReceived ? 'Nhận hàng và nhập kho từ lô trúng' : 'Nhập hàng vào kho'} wide busy={busy} onClose={onClose}>
-    <p className="text-sm text-d-on-surface-variant mb-4">{isShiftHandover ? 'Thông tin bên dưới được tự động điền từ các đơn nhân viên vừa chở về. Vui lòng cân kiểm tra thực tế và sửa lại số kg nếu có chênh lệch trước khi ghi sổ vào kho.' : confirmBulkReceived ? 'Nhập lượng phế liệu và đồ cũ thực tế sau phân loại.' : 'Chỉ ghi hàng đã thực nhận; không nhập lại đơn thu gom đã hoàn tất.'} {receipt && !isShiftHandover && 'Phiếu nháp cho phép sửa hàng và chi phí trước khi ghi sổ.'}</p>
+    <p className="text-sm text-d-on-surface-variant mb-4">{isShiftHandover ? 'Thông tin bên dưới được tự động điền từ các đơn nhân viên vừa chở về. Vui lòng cân kiểm tra thực tế và sửa lại số kg nếu có chênh lệch trước khi ghi sổ vào kho — sau khi ghi sổ, các đơn thu gom trong đợt bàn giao này sẽ được mở khóa thanh toán cho người bán.' : confirmBulkReceived ? 'Nhập lượng phế liệu và đồ cũ thực tế sau phân loại.' : 'Chỉ ghi hàng đã thực nhận; không nhập lại đơn thu gom đã hoàn tất.'} {receipt && !isShiftHandover && 'Phiếu nháp cho phép sửa hàng và chi phí trước khi ghi sổ.'}</p>
     <Form id={formId} className="space-y-5" onSubmit={async e => {
       e.preventDefault();
       const postImmediately = e.nativeEvent.submitter?.value === 'post';

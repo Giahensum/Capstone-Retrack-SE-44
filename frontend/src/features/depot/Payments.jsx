@@ -11,6 +11,12 @@ import { PageHeader, StatCard, ErrorState } from '@/components/ui/kit';
 
 const money = (n) => Number(n ?? 0).toLocaleString('vi-VN') + ' đ';
 const paymentStates = ['SELLER_CONFIRMED', 'AWAITING_PAYMENT', 'PAYMENT_SENT', 'DONE'];
+const intakeBadge = {
+  PENDING: { label: 'Chờ hàng về kho', cls: 'bg-amber-100 text-amber-900' },
+  DRAFTED: { label: 'Chờ kiểm đếm nhập kho', cls: 'bg-amber-100 text-amber-900' },
+  VERIFIED: { label: 'Đã kiểm kho · Sẵn sàng trả', cls: 'bg-emerald-100 text-emerald-900' },
+  REJECTED: { label: 'Phiếu bàn giao bị từ chối', cls: 'bg-red-100 text-red-900' },
+};
 export default function Payments() {
   const { depotId, userId } = useDepot();
   const [page, setPage] = useState(1);
@@ -36,7 +42,7 @@ export default function Payments() {
   ];
   return <div className="flex-1 p-4 md:p-6 w-full max-w-7xl mx-auto flex flex-col gap-6 min-h-full bg-d-background">
     {selected && <PaymentDrawer key={selected.id} payment={selected} onClose={() => { setSelected(null); setParams(prev => { prev.delete('requestId'); return prev; }, { replace: true }); }} />}
-    <PageHeader title="Thanh toán cho người bán" description="Sau khi nhân viên bàn giao, kho trả tiền theo thỏa thuận rồi ghi nhận tại đây; người bán xác nhận tiền thực nhận. RETRACK không thu hộ tiền hàng." />
+    <PageHeader title="Thanh toán cho người bán" description="Chỉ chuyển tiền sau khi nhân viên mang hàng về kho và Chủ kho đã kiểm đếm, ghi sổ nhập kho thực tế; sau đó người bán xác nhận tiền thực nhận. RETRACK không thu hộ tiền hàng." />
     {summary.isError ? <ErrorState onRetry={() => summary.refetch()}>{depotError(summary.error)}</ErrorState> : <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
       {cards.map(([icon, label, value]) => <StatCard key={label} label={label} value={value} loading={summary.isPending} icon={<MaterialIcon name={icon} className="text-xl" />} />)}</div>}
     <div className="bg-white rounded-2xl border border-d-border-subtle shadow-sm p-4 flex flex-col xl:flex-row gap-4">
@@ -57,8 +63,15 @@ export default function Payments() {
             <td className="py-4 px-6 font-medium" title={p.id}>#{p.id.slice(0, 8)}</td>
             <td className="py-4 px-6"><div>{p.sellerName}</div><div className="text-sm text-d-on-surface-variant">{p.sellerPhone}</div></td>
             <td className="py-4 px-6 font-bold text-d-primary bg-d-surface-accent/10 whitespace-nowrap">{money(p.netAmount)}</td>
-            <td className="py-4 px-6">{PICKUP_STATUS_LABEL[p.status] ?? p.status}</td>
-            <td className="py-4 px-6"><button type="button" onClick={() => setSelected(p)} className="min-h-11 rounded-full px-4 py-2 bg-d-primary-container text-d-on-primary-container font-semibold whitespace-nowrap hover:opacity-90 focus-visible:outline-2 focus-visible:outline-d-primary">{p.status === 'AWAITING_PAYMENT' ? 'Đối soát' : 'Chi tiết'}</button></td>
+            <td className="py-4 px-6">
+              <div>{PICKUP_STATUS_LABEL[p.status] ?? p.status}</div>
+              {p.status === 'AWAITING_PAYMENT' && p.shiftIntakeStatus && intakeBadge[p.shiftIntakeStatus] && (
+                <span className={`mt-1 inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${intakeBadge[p.shiftIntakeStatus].cls}`}>
+                  {intakeBadge[p.shiftIntakeStatus].label}
+                </span>
+              )}
+            </td>
+            <td className="py-4 px-6"><button type="button" onClick={() => setSelected(p)} className="min-h-11 rounded-full px-4 py-2 bg-d-primary-container text-d-on-primary-container font-semibold whitespace-nowrap hover:opacity-90 focus-visible:outline-2 focus-visible:outline-d-primary">{p.status === 'AWAITING_PAYMENT' && (!p.shiftIntakeStatus || p.shiftIntakeStatus === 'VERIFIED') ? 'Thanh toán' : 'Chi tiết'}</button></td>
           </tr>)}</tbody>
         </table></div>
         {query.data.items.length === 0 && <p role="status" className="p-8 text-center">Không có thanh toán phù hợp.</p>}
