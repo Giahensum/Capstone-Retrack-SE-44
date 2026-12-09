@@ -1,3 +1,4 @@
+import { money as displayMoney, unitMoney as displayUnitMoney } from '@/lib/money';
 import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
@@ -430,7 +431,7 @@ export default function SellerAiScanner() {
             name_vi: 'Đống phế liệu hỗn hợp đa vật thể',
             confidence: aiResult.confidence,
             icon: 'layers',
-            price_range: `${mixedPricing.averageUnitPrice.toLocaleString('vi-VN')} đ/kg (Trung bình)`,
+            price_range: `${displayUnitMoney(mixedPricing.averageUnitPrice)}/kg (Trung bình)`,
             unit: 'kg',
             suggested_description: logicalDescription,
             is_recyclable: true,
@@ -622,7 +623,7 @@ export default function SellerAiScanner() {
                       )}
                       {publishedPrice && (
                         <span className="text-[11px] font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-800 dark:text-amber-300 shrink-0">
-                          Giá niêm yết: {publishedPrice.toLocaleString('vi-VN')} đ/kg
+                          Giá niêm yết: {displayUnitMoney(publishedPrice)}/kg
                         </span>
                       )}
                     </div>
@@ -1281,7 +1282,7 @@ export default function SellerAiScanner() {
                                   )}
                                 </div>
                                 <p className="text-xs text-d-on-surface-variant truncate mt-0.5">
-                                  Khối lượng: <strong className="text-d-on-surface font-mono">~{item.itemWeightKg} kg</strong> · Đơn giá: {item.unitPrice.toLocaleString('vi-VN')} đ/kg
+                                  Khối lượng: <strong className="text-d-on-surface font-mono">~{item.itemWeightKg} kg</strong> · Đơn giá: {displayUnitMoney(item.unitPrice)}/kg
                                   {item.visual_area_percent != null && (
                                     <span className="opacity-75 font-mono ml-1.5">
                                       (Diện tích 2D: {item.visual_area_percent}%)
@@ -1294,7 +1295,7 @@ export default function SellerAiScanner() {
                             {/* Subtotal Payout */}
                             <div className="text-right shrink-0">
                               <span className="font-mono font-bold text-base text-emerald-600 block">
-                                ~{item.subTotal.toLocaleString('vi-VN')} đ
+                                ~{displayMoney(item.subTotal)}
                               </span>
                               <span className="text-[11px] text-d-on-surface-variant font-mono">
                                 {item.confidence}% tin cậy
@@ -1437,10 +1438,10 @@ export default function SellerAiScanner() {
                         💰 Tổng giá trị AI ước tính cả đống:
                       </span>
                       <div className="text-2xl font-black text-emerald-600 font-mono mt-0.5">
-                        ~{mixedPricing.totalEstimatedValue.toLocaleString('vi-VN')} đ
+                        ~{displayMoney(mixedPricing.totalEstimatedValue)}
                       </div>
                       <p className="text-xs text-d-on-surface-variant">
-                        Đơn giá bình quân: <strong className="font-mono text-d-on-surface">~{mixedPricing.averageUnitPrice.toLocaleString('vi-VN')} đ/kg</strong> (Tổng ~{estimatedWeight} kg)
+                        Đơn giá bình quân: <strong className="font-mono text-d-on-surface">~{displayUnitMoney(mixedPricing.averageUnitPrice)}/kg</strong> (Tổng ~{estimatedWeight} kg)
                       </p>
                     </div>
 
@@ -1859,7 +1860,7 @@ export default function SellerAiScanner() {
                             <span>MỨC GIÁ THỊ TRƯỜNG AI KHUYẾN NGHỊ:</span>
                           </div>
                           <div className="text-2xl font-black text-d-on-surface tracking-tight mt-0.5 flex items-baseline gap-1">
-                            <span>{smartPrice.recommendedUnitPrice.toLocaleString('vi-VN')}</span>
+                            <span>{displayUnitMoney(smartPrice.recommendedUnitPrice)}</span>
                             <span className="text-sm font-bold text-d-on-surface-variant">đ/{currentSelected.unit || 'kg'}</span>
                           </div>
                         </div>
@@ -1869,7 +1870,7 @@ export default function SellerAiScanner() {
                             Ước tính số tiền thực nhận (~{estimatedWeight} {currentSelected.unit || 'kg'}):
                           </span>
                           <span className="text-lg font-black text-emerald-600 dark:text-emerald-400">
-                            ~ {smartPrice.estimatedTotal.toLocaleString('vi-VN')} đ
+                            ~ {displayMoney(smartPrice.estimatedTotal)}
                           </span>
                         </div>
                       </div>
@@ -1902,31 +1903,31 @@ export default function SellerAiScanner() {
                           <div className="space-y-1 text-xs">
                             <div className="flex justify-between text-d-on-surface-variant">
                               <span>• Giá cơ sở ({smartPrice.priceSource === 'DEPOT_PUBLISHED' ? `Kho ${pricingDepot?.name}` : 'Thị trường chuẩn'}):</span>
-                              <span className="font-mono font-bold text-d-on-surface">{smartPrice.breakdown.basePrice.toLocaleString('vi-VN')} đ/kg</span>
+                              <span className="font-mono font-bold text-d-on-surface">{displayUnitMoney(smartPrice.breakdown.basePrice)}/kg</span>
                             </div>
                             <div className="flex justify-between text-d-on-surface-variant">
                               <span>• Tình trạng ({smartPrice.breakdown.qualityLabel}):</span>
                               <span className={`font-mono font-bold ${smartPrice.breakdown.qualityAdjustment >= 0 ? 'text-emerald-600' : 'text-amber-600'}`}>
-                                {smartPrice.breakdown.qualityAdjustment >= 0 ? '+' : ''}{smartPrice.breakdown.qualityAdjustment.toLocaleString('vi-VN')} đ/kg ({smartPrice.breakdown.qualityRatePercent > 0 ? `+${smartPrice.breakdown.qualityRatePercent}%` : `${smartPrice.breakdown.qualityRatePercent}%`})
+                                {smartPrice.breakdown.qualityAdjustment >= 0 ? '+' : ''}{displayUnitMoney(smartPrice.breakdown.qualityAdjustment)}/kg ({smartPrice.breakdown.qualityRatePercent > 0 ? `+${smartPrice.breakdown.qualityRatePercent}%` : `${smartPrice.breakdown.qualityRatePercent}%`})
                               </span>
                             </div>
                             {smartPrice.breakdown.volumeIncentivePerKg > 0 && (
                               <div className="flex justify-between text-d-on-surface-variant">
                                 <span>• Trợ giá số lượng lớn ({smartPrice.breakdown.weightKg} kg):</span>
-                                <span className="font-mono font-bold text-emerald-600">+{smartPrice.breakdown.volumeIncentivePerKg.toLocaleString('vi-VN')} đ/kg</span>
+                                <span className="font-mono font-bold text-emerald-600">+{displayUnitMoney(smartPrice.breakdown.volumeIncentivePerKg)}/kg</span>
                               </div>
                             )}
                             <div className="flex justify-between text-d-on-surface-variant">
                               <span>• Chi phí điều phối xe ({fulfillmentMethod === 'DOORSTEP' ? `Tận nơi · ${smartPrice.distanceKm ? `${smartPrice.distanceKm} km` : '~2.5 km'}` : 'Tự mang đến kho'}):</span>
                               <span className="font-mono font-bold text-d-on-surface">
                                 {smartPrice.breakdown.logisticsDeductionPerKg > 0
-                                  ? `-${smartPrice.breakdown.logisticsDeductionPerKg.toLocaleString('vi-VN')} đ/kg`
-                                  : '0 đ (Miễn phí điều phối)'}
+                                  ? `-${displayUnitMoney(smartPrice.breakdown.logisticsDeductionPerKg)}/kg`
+                                  : '0 ₫ (Miễn phí điều phối)'}
                               </span>
                             </div>
                             <div className="pt-1.5 border-t border-d-border-subtle flex justify-between font-bold text-d-on-surface">
                               <span>= Đơn giá khuyến nghị chốt:</span>
-                              <span className="font-mono text-emerald-600 text-sm">{smartPrice.recommendedUnitPrice.toLocaleString('vi-VN')} đ/kg</span>
+                              <span className="font-mono text-emerald-600 text-sm">{displayUnitMoney(smartPrice.recommendedUnitPrice)}/kg</span>
                             </div>
                           </div>
                         </div>
@@ -2049,8 +2050,8 @@ export default function SellerAiScanner() {
                           <>
                             <span>
                               {chosenDepot
-                                ? `Tạo đơn gửi ${chosenDepot.name} (${smartPrice.recommendedUnitPrice.toLocaleString('vi-VN')} đ/kg)`
-                                : `Tạo đơn với mức giá đề xuất này (${smartPrice.recommendedUnitPrice.toLocaleString('vi-VN')} đ/kg)`}
+                                ? `Tạo đơn gửi ${chosenDepot.name} (${displayUnitMoney(smartPrice.recommendedUnitPrice)}/kg)`
+                                : `Tạo đơn với mức giá đề xuất này (${displayUnitMoney(smartPrice.recommendedUnitPrice)}/kg)`}
                             </span>
                             <ArrowRight size={16} />
                           </>

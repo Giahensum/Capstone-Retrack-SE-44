@@ -1,3 +1,4 @@
+import { money } from '@/lib/money';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -9,7 +10,7 @@ import { inputClass, Pager } from './components/DepotUI';
 import { PICKUP_STATUS_LABEL } from '@/lib/utils';
 import { PageHeader, StatCard, ErrorState } from '@/components/ui/kit';
 
-const money = (n) => Number(n ?? 0).toLocaleString('vi-VN') + ' đ';
+
 const paymentStates = ['SELLER_CONFIRMED', 'AWAITING_PAYMENT', 'PAYMENT_SENT', 'DONE'];
 const intakeBadge = {
   PENDING: { label: 'Chờ hàng về kho', cls: 'bg-amber-100 text-amber-900' },

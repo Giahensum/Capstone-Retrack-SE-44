@@ -1,3 +1,4 @@
+import { decimalText } from '@/lib/money';
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { formatCurrency } from '@/lib/utils';
 
@@ -11,7 +12,7 @@ function ChartTooltip({ active, payload, label }) {
   );
 }
 
-const tickFormatter = (v) => (v >= 1_000_000 ? `${(v / 1_000_000).toFixed(1)}tr` : v >= 1000 ? `${Math.round(v / 1000)}k` : v);
+const tickFormatter = (v) => (v >= 1_000_000 ? `${decimalText(v / 1_000_000, 1)}tr` : v >= 1000 ? `${Math.round(v / 1000)}k` : v);
 
 export default function RevenueAreaChart({ points, height = 240 }) {
   const data = points.map((p) => ({ label: p.periodLabel, amount: p.amount }));

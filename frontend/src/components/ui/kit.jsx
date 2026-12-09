@@ -3,6 +3,7 @@ import { Inbox, Loader2, AlertCircle, Search } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { TONES } from '@/components/ui/modalTheme';
 import { useShellPage } from '@/components/layout/AppShell';
+import MoneyInput from '@/components/forms/MoneyInput';
 
 /*
  * Bộ thành phần giao diện chuẩn của RETRACK, dùng chung cho mọi vai trò.
@@ -157,10 +158,11 @@ export function Notice({ icon: Icon, tone = 'blue', children, className = '' }) 
 }
 
 // ── Biểu mẫu ──
-export const Input = forwardRef(function Input({ label, error, hint, className, id, ...props }, ref) {
+export const Input = forwardRef(function Input({ label, error, hint, className, id, currency = false, ...props }, ref) {
   const generated = useId();
   const inputId = id ?? generated;
-  const control = <input id={inputId} ref={ref} aria-invalid={error ? true : undefined} className={cn(ui.input, className)} {...props} />;
+  const Control = currency ? MoneyInput : 'input';
+  const control = <Control id={inputId} ref={ref} aria-invalid={error ? true : undefined} className={cn(ui.input, className)} {...props} />;
   if (!label && !error && !hint) return control;
   return (
     <div className="flex flex-col gap-1.5">
