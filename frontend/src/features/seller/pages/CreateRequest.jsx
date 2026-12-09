@@ -1,3 +1,4 @@
+import { money as displayMoney, unitMoney as displayUnitMoney } from '@/lib/money';
 import { materialLabel } from '@/features/depot/materialLabels';
 import { useState, useRef, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -758,11 +759,11 @@ export default function CreateRequest() {
                     ) : detectedAiData.recommendedPricePerKg ? (
                       <div className="mt-1 flex items-center gap-2 flex-wrap">
                         <span className="font-semibold text-emerald-800 dark:text-emerald-300 bg-emerald-500/20 px-2 py-0.5 rounded-full text-xs">
-                          💰 Giá AI đề xuất: {detectedAiData.recommendedPricePerKg.toLocaleString('vi-VN')} đ/kg
+                          💰 Giá AI đề xuất: {displayUnitMoney(detectedAiData.recommendedPricePerKg)}/kg
                         </span>
                         {detectedAiData.estimatedTotalPayout && (
                           <span className="text-d-on-surface-variant text-[11px]">
-                            • Ước tính: ~{detectedAiData.estimatedTotalPayout.toLocaleString('vi-VN')} đ ({detectedAiData.estimatedWeight || 10}kg)
+                            • Ước tính: ~{displayMoney(detectedAiData.estimatedTotalPayout)} ({detectedAiData.estimatedWeight || 10}kg)
                           </span>
                         )}
                         {detectedAiData.nearestDepotName && (
@@ -1349,7 +1350,7 @@ export default function CreateRequest() {
                                 <span>{showPricesId === depot.id ? '✕ Đóng bảng giá' : '💰 Xem bảng giá thu mua'}</span>
                               </button>
 
-                              <p className="mt-1 text-xs text-d-on-surface-variant">Giá tham khảo do kho công bố; chốt sau cân và phân loại.{depot.pricesUpdatedAt && ` Cập nhật: ${new Date(depot.pricesUpdatedAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}`}</p>
+                              <p className="mt-1 text-xs text-d-on-surface-variant">Giá tham khảo do kho công bố; chốt sau cân và phân loại.{depot.pricesUpdatedAt && ` Cập nhật: ${displayUnitMoney(new Date(depot.pricesUpdatedAt))}`}</p>
                               {showPricesId === depot.id && (
                                 <div className="mt-2.5 pt-2.5 border-t border-d-border-subtle grid grid-cols-2 sm:grid-cols-3 gap-2">
                                   {Object.entries(depot.prices).map(([mat, price]) => (
@@ -1359,7 +1360,7 @@ export default function CreateRequest() {
                                     >
                                       <span className="font-medium text-d-on-surface-variant">{materialLabel(mat)}</span>
                                       <span className="font-bold text-d-primary">
-                                        {price.toLocaleString('vi-VN')} đ/kg
+                                        {displayUnitMoney(price)}/kg
                                       </span>
                                       {depot.priceConditions?.[mat] && <p className="text-d-on-surface-variant break-words">{depot.priceConditions[mat]}</p>}
                                     </div>

@@ -20,7 +20,7 @@ export default function StockCostAdjustments({ receipt, onBusyChange }) {
         return <option key={x.id} value={x.id}>{i + 1}. {x.name} · {number(x.quantity)} {x.unit} · {cost == null ? 'Vốn chưa xác định' : `Vốn ${unitMoney(cost)}/${x.unit}`}</option>;
       })}</Select></label>
       <label>Loại khoản ghi<Select className={inputClass} value={form.kind} onChange={e => field('kind', e.target.value)}><option value="ADDITIONAL_COST">Chi phí bổ sung / điều chỉnh</option><option value="CONFIRM_BASE_COST">Khai vốn gốc chưa xác định</option></Select></label>
-      <label>Số tiền điều chỉnh (đ)<Input className={inputClass} required type="number" step="1" min={form.kind === 'CONFIRM_BASE_COST' ? 0 : -1000000000000} max="1000000000000" value={form.amount} onChange={e => field('amount', e.target.value)} /></label>
+      <label>Số tiền điều chỉnh (₫)<Input currency className={inputClass} required type="number" step="1" min={form.kind === 'CONFIRM_BASE_COST' ? 0 : -1000000000000} max="1000000000000" value={form.amount} onChange={e => field('amount', e.target.value)} /></label>
       <label>Lý do / chứng từ điều chỉnh<Input className={inputClass} required maxLength={1000} value={form.reason} onChange={e => field('reason', e.target.value)} /></label>
       <div className="sm:col-span-2"><p className="text-xs mb-3">{form.kind === 'CONFIRM_BASE_COST'
         ? 'Chỉ khai một lần cho dòng hàng trước đó chưa xác định được vốn. Nhập tổng vốn gốc của dòng hàng, không phải số tiền còn nợ Seller. Nếu dòng đã có vốn, chọn Chi phí bổ sung / điều chỉnh.'

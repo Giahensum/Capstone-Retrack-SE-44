@@ -1,3 +1,4 @@
+import { unitMoney as displayUnitMoney } from '@/lib/money';
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   TrendingUp,
@@ -245,7 +246,7 @@ export default function PriceForecastWidget({
 
           <div className="flex items-center gap-1.5">
             <span className="text-d-on-surface font-bold text-xs">
-              {forecast.current_price?.toLocaleString('vi-VN')} đ/{forecast.unit}
+              {displayUnitMoney(forecast.current_price)}/{forecast.unit}
             </span>
             <span
               className={`font-mono font-bold flex items-center text-xs ${
@@ -405,11 +406,11 @@ export default function PriceForecastWidget({
               >
                 <div>{hoveredPoint.day_label}</div>
                 <div className="text-emerald-400 font-mono text-xs">
-                  {hoveredPoint.price.toLocaleString('vi-VN')} đ/{forecast.unit}
+                  {displayUnitMoney(hoveredPoint.price)}/{forecast.unit}
                 </div>
                 {hoveredPoint.is_forecast && (
                   <div className="text-[9px] opacity-80 font-normal">
-                    Biên độ: {hoveredPoint.min_price?.toLocaleString('vi-VN')} - {hoveredPoint.max_price?.toLocaleString('vi-VN')} đ
+                    Biên độ: {displayUnitMoney(hoveredPoint.min_price)} - {displayUnitMoney(hoveredPoint.max_price)}
                   </div>
                 )}
               </div>
@@ -462,7 +463,7 @@ export default function PriceForecastWidget({
             </span>
           </div>
           <span className="font-bold text-xs text-emerald-600 dark:text-emerald-400 shrink-0 font-mono">
-            ~{forecast.projected_price_7d?.toLocaleString('vi-VN')} đ/{forecast.unit}
+            ~{displayUnitMoney(forecast.projected_price_7d)}/{forecast.unit}
           </span>
         </div>
       </div>
@@ -515,10 +516,10 @@ export default function PriceForecastWidget({
                       </span>
                     </td>
                     <td className="px-2.5 py-1.5 text-right font-mono font-bold text-d-on-surface whitespace-nowrap">
-                      {row.price.toLocaleString('vi-VN')} đ
+                      {displayUnitMoney(row.price)}
                     </td>
                     <td className="px-2.5 py-1.5 text-right text-[10px] text-d-on-surface-variant font-mono whitespace-nowrap">
-                      {row.is_forecast ? `${row.min_price?.toLocaleString('vi-VN')} - ${row.max_price?.toLocaleString('vi-VN')} đ` : '—'}
+                      {row.is_forecast ? `${displayUnitMoney(row.min_price)} - ${displayUnitMoney(row.max_price)}` : '—'}
                     </td>
                   </tr>
                 ))}

@@ -1,3 +1,4 @@
+import { money as formatMoney } from './money.js';
 export function parseWeight(text) {
   const value = String(text).trim().replace(",", ".");
   return /^\d+(\.\d{1,2})?$/.test(value) ? Number(value) : NaN;
@@ -18,16 +19,13 @@ export function validateRows(rows) {
     if (!Number.isFinite(weightKg) || weightKg < 0.01 || weightKg > 10000)
       throw new Error(`Dòng ${index + 1}: khối lượng từ 0,01 đến 10.000 kg, tối đa 2 số lẻ.`);
     if (!Number.isFinite(pricePerKg) || pricePerKg < 1 || pricePerKg > 10000000)
-      throw new Error(`Dòng ${index + 1}: đơn giá từ 1 đến 10.000.000 đồng/kg, nhập số nguyên không có dấu phân cách.`);
+      throw new Error(`Dòng ${index + 1}: đơn giá từ 1 đến 10.000.000 đồng/kg, nhập số nguyên.`);
     return { materialType: row.materialType, weightKg, pricePerKg };
   });
   if (items.reduce((sum, i) => sum + i.weightKg, 0) > 10000) throw new Error("Tổng khối lượng không được vượt 10.000 kg.");
   return items;
 }
-export const money = (value) => {
-  const num = Number(value);
-  return Number.isFinite(num) ? `${num.toLocaleString("vi-VN")} đ` : "0 đ";
-};
+export const money = formatMoney;
 export const MATERIAL_LABELS = {
   PET: "Nhựa PET",
   HDPE: "Nhựa HDPE",

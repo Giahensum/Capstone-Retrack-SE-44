@@ -1,3 +1,4 @@
+import { money } from '@/lib/money';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
@@ -8,7 +9,7 @@ import { PageHeader, Notice, Panel, FilterTabs, DataTable, Th, Td, TableMessage,
 
 const STAGE = { WAITING_BUYER_PAYMENT: 'Chờ kho thanh toán', WAITING_SELLER_CONFIRM: 'Chờ Seller xác nhận tiền', WAITING_HANDOVER: 'Chờ bàn giao',
   WAITING_OWNER_RECEIVE: 'Chờ kho nhận hàng', COMPLETED: 'Hoàn tất', DISPUTED: 'Chờ Admin xử lý', CANCELLED: 'Đã hủy' };
-const money = (n) => Number(n ?? 0).toLocaleString('vi-VN') + ' đ';
+
 const local = (v) => (v ? new Date(v).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : '—');
 
 /** Admin xử lý báo bỏ mua của phiên nhiều hạng mục: chỉ Tiếp tục hoặc Hủy, có ghi chú; không phạt, không chuyển người thắng. */

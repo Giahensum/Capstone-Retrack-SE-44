@@ -1,3 +1,4 @@
+import MoneyInput from '@/components/forms/MoneyInput';
 import { useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
@@ -171,8 +172,8 @@ export default function LiquidationCreate() {
             <div><label htmlFor={`qty-${i}`} className={label}>Số lượng</label><input id={`qty-${i}`} inputMode="decimal" className={field} value={x.quantity} onChange={setItem(i, 'quantity')} />{err(`item-${i}-quantity`)}</div>
             {x.unit === 'kg' ? <div><label htmlFor={`mat-${i}`} className={label}>Loại vật liệu</label><select id={`mat-${i}`} className={field} value={x.materialCode} onChange={setItem(i, 'materialCode')}>{MATERIALS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></div> : <div />}
             <div className="md:col-span-6"><label htmlFor={`desc-${i}`} className={label}>{DESCRIPTION_HINT[x.unit]}</label><textarea id={`desc-${i}`} rows={2} className={field} maxLength={1000} value={x.description} onChange={setItem(i, 'description')} />{err(`item-${i}-description`)}</div>
-            <div className="md:col-span-2"><label htmlFor={`start-${i}`} className={label}>Giá khởi điểm (đ/{x.unit === 'cai' ? 'cái' : x.unit === 'bo' ? 'bộ' : 'kg'})</label><input id={`start-${i}`} inputMode="numeric" className={field} value={x.startingUnitPrice} onChange={setItem(i, 'startingUnitPrice')} />{err(`item-${i}-startingUnitPrice`)}</div>
-            <div className="md:col-span-2"><label htmlFor={`step-${i}`} className={label}>Bước giá (đ/{x.unit === 'cai' ? 'cái' : x.unit === 'bo' ? 'bộ' : 'kg'})</label><input id={`step-${i}`} inputMode="numeric" className={field} value={x.bidIncrement} onChange={setItem(i, 'bidIncrement')} />{err(`item-${i}-bidIncrement`)}</div>
+            <div className="md:col-span-2"><label htmlFor={`start-${i}`} className={label}>Giá khởi điểm (₫/{x.unit === 'cai' ? 'cái' : x.unit === 'bo' ? 'bộ' : 'kg'})</label><MoneyInput id={`start-${i}`} inputMode="numeric" className={field} value={x.startingUnitPrice} onChange={setItem(i, 'startingUnitPrice')} />{err(`item-${i}-startingUnitPrice`)}</div>
+            <div className="md:col-span-2"><label htmlFor={`step-${i}`} className={label}>Bước giá (₫/{x.unit === 'cai' ? 'cái' : x.unit === 'bo' ? 'bộ' : 'kg'})</label><MoneyInput id={`step-${i}`} inputMode="numeric" className={field} value={x.bidIncrement} onChange={setItem(i, 'bidIncrement')} />{err(`item-${i}-bidIncrement`)}</div>
             <div className="flex items-end justify-between gap-2 md:col-span-2">
               <p className="text-xs text-d-on-surface-variant">{Number(x.quantity) > 0 && Number(x.startingUnitPrice) > 0 ? `≈ ${formatCurrency(Math.round(Number(x.quantity) * Number(x.startingUnitPrice)))} theo giá khởi điểm` : ''}</p>
               {form.items.length > 1 && <button type="button" aria-label={`Xóa hạng mục ${i + 1}`} onClick={() => setForm((f) => ({ ...f, items: f.items.filter((_, j) => j !== i) }))}
