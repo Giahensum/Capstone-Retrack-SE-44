@@ -482,27 +482,31 @@ namespace Retrack.API.Services.Seller
             // Enrich từng đối tượng trong đống phế liệu hỗn hợp
             if (result.DetectedObjects != null && result.DetectedObjects.Count > 0)
             {
+                var pricesByMaterial = new Dictionary<MaterialType, decimal?>();
                 foreach (var obj in result.DetectedObjects)
                 {
                     if (string.IsNullOrWhiteSpace(obj.MaterialType)) continue;
                     if (Enum.TryParse<MaterialType>(obj.MaterialType, true, out var objEnum))
                     {
-                        try
+                        if (!pricesByMaterial.TryGetValue(objEnum, out var price))
                         {
-                            var p = await _db.MarketPrices
-                                .Where(mp => mp.MaterialType == objEnum)
-                                .OrderByDescending(mp => mp.EffectiveDate)
-                                .Select(mp => (decimal?)mp.PricePerKg)
-                                .FirstOrDefaultAsync();
-
-                            if (p.HasValue && p.Value > 0)
+                            try
                             {
-                                obj.CurrentMarketPrice = p.Value;
+                                price = await _db.MarketPrices
+                                    .Where(mp => mp.MaterialType == objEnum)
+                                    .OrderByDescending(mp => mp.EffectiveDate)
+                                    .Select(mp => (decimal?)mp.PricePerKg)
+                                    .FirstOrDefaultAsync();
                             }
+                            catch (Exception ex)
+                            {
+                                _logger.LogWarning(ex, "Lỗi truy vấn giá thị trường cho {MaterialType}", objEnum);
+                            }
+                            pricesByMaterial[objEnum] = price;
                         }
-                        catch
+                        if (price is > 0)
                         {
-                            // Ignore optional per-item enrichment errors
+                            obj.CurrentMarketPrice = price.Value;
                         }
                     }
                 }

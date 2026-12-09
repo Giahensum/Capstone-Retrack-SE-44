@@ -151,6 +151,10 @@ namespace Retrack.API.DTOs
         [JsonPropertyName("mixed_summary")]
         public string MixedSummary { get; set; } = string.Empty;
 
+        [JsonPropertyName("mixed_scan_status")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? MixedScanStatus { get; set; }
+
         [JsonPropertyName("annotated_image")]
         public string AnnotatedImage { get; set; } = string.Empty;
 

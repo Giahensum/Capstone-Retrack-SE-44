@@ -10,13 +10,13 @@ import {
   CheckCircle2, AlertTriangle, ShieldCheck, Check, Layers,
   MapPin, Scale, Award, Truck, Store, Calculator,
   ChevronDown, ChevronUp, Coins, Info, Lightbulb,
-  Eye, EyeOff, RotateCcw, CalendarClock, Lock,
+  CalendarClock, Lock, Plus, Trash2,
 } from 'lucide-react';
 import {
+  CLASS_METADATA_MAP,
   normalizeAiPredictions,
   buildLogicalOrderDescription,
   isCollectibleWasteItem,
-  hasCollectibleMixedItems,
 } from '../aiWasteMetadata';
 import {
   calculateDepotsDistanceWithGoong,
@@ -84,6 +84,9 @@ export default function SellerAiScanner() {
   const canvasRef = useRef(null);
   const scanModeRef = useRef('single');
   const scanReqIdRef = useRef(0);
+  const nextMixedIdRef = useRef(0);
+  const mixedPreviewRef = useRef(null);
+  const mixedBoxStartRef = useRef(null);
 
   const [activeTab, setActiveTab] = useState('upload'); // 'upload' | 'camera'
   const [scanMode, setScanMode] = useState('single'); // 'single' | 'mixed_pile'
@@ -102,8 +105,11 @@ export default function SellerAiScanner() {
 
   // Multi-box interaction state for mixed pile
   const [hoveredBoxId, setHoveredBoxId] = useState(null);
-  const [hiddenBoxIds, setHiddenBoxIds] = useState(new Set());
-  const [manualShares, setManualShares] = useState({}); // { [boxId]: number }
+  const [mixedItems, setMixedItems] = useState([]);
+  const [mixedWeights, setMixedWeights] = useState({});
+  const [mixedConfirmed, setMixedConfirmed] = useState(false);
+  const [isDrawingMixedBox, setIsDrawingMixedBox] = useState(false);
+  const [mixedBoxDraft, setMixedBoxDraft] = useState(null);
 
   // ── Smart Price Recommendation inputs & state ──
   const [userLocation, setUserLocation] = useState({ address: '', lat: null, lng: null });
@@ -276,6 +282,13 @@ export default function SellerAiScanner() {
     const reqId = ++scanReqIdRef.current;
     setIsScanning(true);
     setAiResult(null);
+    if (modeToUse === 'mixed_pile') {
+      stopMixedBoxDrawing();
+      setMixedItems([]);
+      setMixedWeights({});
+      setMixedConfirmed(false);
+      setHoveredBoxId(null);
+    }
 
     try {
       let res;
@@ -287,19 +300,30 @@ export default function SellerAiScanner() {
 
       if (reqId !== scanReqIdRef.current) return;
 
-      if (res && (res.primary_class || res.detected_objects?.length > 0)) {
-        if (modeToUse === 'mixed_pile' && (!res.detected_objects || res.detected_objects.length === 0)) {
-          toast.error(
-            'Backend API bạn đang mở chưa cập nhật chế độ Đa vật thể. Hãy mở đúng địa chỉ http://localhost:5173!',
-            { duration: 6000 },
-          );
-          setAiResult(res);
+      if (modeToUse === 'mixed_pile') {
+        // Bản AI cũ có thể trả về ba vùng ảnh dự phòng. Chỉ nhận khung từ detector.
+        const hasDetectionStatus = ['review_required', 'insufficient_evidence'].includes(res?.mixed_scan_status);
+        if (res?.success === false || res?.scan_mode !== 'mixed_pile'
+            || (!hasDetectionStatus && !res.box_status?.startsWith('YOLO:'))) {
+          setAiResult({ mixed_scan_status: 'insufficient_evidence' });
           return;
         }
+        const candidates = (Array.isArray(res.detected_objects) ? res.detected_objects : []).filter((obj) =>
+          obj.bounding_box && Object.hasOwn(CLASS_METADATA_MAP, obj.class_key),
+        );
+        setMixedItems(candidates);
+        setAiResult({
+          ...res,
+          mixed_scan_status: res.mixed_scan_status === 'insufficient_evidence' || candidates.length < 2
+            ? 'insufficient_evidence' : 'review_required',
+        });
+        return;
+      }
 
+      if (res && (res.primary_class || res.detected_objects?.length > 0)) {
         setAiResult(res);
         setSelectedPredictionIndex(0);
-        if (res.scan_mode === 'mixed_pile' || modeToUse === 'mixed_pile') {
+        if (res.scan_mode === 'mixed_pile') {
           updateScanMode('mixed_pile');
           toast.success(`Đã nhận diện đống phế liệu hỗn hợp (${res.detected_objects?.length || 0} vật thể)! 🎉`);
         } else {
@@ -312,6 +336,13 @@ export default function SellerAiScanner() {
     } catch (err) {
       if (reqId !== scanReqIdRef.current) return;
       console.error('AI Scan error:', err);
+      if (modeToUse === 'mixed_pile') {
+        const status = err?.response?.status;
+        setAiResult({
+          mixed_scan_status: status === 400 || status === 413 || status === 415 ? 'invalid_image' : 'unavailable',
+        });
+        return;
+      }
       const msg = err?.response?.data?.message || err?.message || 'Có lỗi khi phân tích ảnh AI.';
       toast.error(msg);
     } finally {
@@ -323,44 +354,102 @@ export default function SellerAiScanner() {
 
   // Reset Scanner
   const resetScanner = () => {
+    if (scanModeRef.current === 'mixed_pile') {
+      stopMixedBoxDrawing();
+      scanReqIdRef.current += 1;
+      setMixedItems([]);
+      setMixedWeights({});
+      setMixedConfirmed(false);
+    }
     setSelectedImage(null);
     setAiResult(null);
     setSelectedPredictionIndex(0);
     setIsScanning(false);
     setHoveredBoxId(null);
-    setHiddenBoxIds(new Set());
-    setManualShares({});
     if (activeTab === 'camera') {
       setTimeout(() => startCamera(), 100);
     }
   };
 
-  // Toggle Visibility of a Bounding Box
-  const toggleBoxVisibility = (boxId) => {
-    setHiddenBoxIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(boxId)) {
-        next.delete(boxId);
-      } else {
-        next.add(boxId);
-      }
-      return next;
+  const changeMixedItems = (update) => {
+    setMixedItems(update);
+    setMixedConfirmed(false);
+    setHoveredBoxId(null);
+  };
+
+  const stopMixedBoxDrawing = () => {
+    mixedBoxStartRef.current = null;
+    setMixedBoxDraft(null);
+    setIsDrawingMixedBox(false);
+  };
+
+  const readMixedBoxPoint = (event) => {
+    const viewport = event.currentTarget.getBoundingClientRect();
+    return {
+      x: Math.max(0, Math.min(1, (event.clientX - viewport.left) / viewport.width)),
+      y: Math.max(0, Math.min(1, (event.clientY - viewport.top) / viewport.height)),
+    };
+  };
+
+  const updateMixedBoxDraft = (event) => {
+    const start = mixedBoxStartRef.current;
+    if (!start) return;
+    const end = readMixedBoxPoint(event);
+    const draft = {
+      x1: Math.min(start.x, end.x),
+      y1: Math.min(start.y, end.y),
+      x2: Math.max(start.x, end.x),
+      y2: Math.max(start.y, end.y),
+    };
+    if (event.type !== 'pointerup') {
+      setMixedBoxDraft(draft);
+      return;
+    }
+
+    mixedBoxStartRef.current = null;
+    setMixedBoxDraft(null);
+    const { naturalWidth, naturalHeight, clientWidth, clientHeight } = mixedPreviewRef.current;
+    if ((draft.x2 - draft.x1) * clientWidth < 4 || (draft.y2 - draft.y1) * clientHeight < 4) return;
+    const x1 = Math.round(draft.x1 * naturalWidth);
+    const y1 = Math.round(draft.y1 * naturalHeight);
+    const x2 = Math.round(draft.x2 * naturalWidth);
+    const y2 = Math.round(draft.y2 * naturalHeight);
+    const id = 'manual-' + ++nextMixedIdRef.current;
+    changeMixedItems((prev) => [...prev, {
+      id,
+      class_key: '',
+      name_vi: 'Chưa chọn vật liệu',
+      bounding_box: { x1, y1, x2, y2, width: x2 - x1, height: y2 - y1, image_width: naturalWidth, image_height: naturalHeight },
+    }]);
+    setIsDrawingMixedBox(false);
+  };
+
+  const reviewedMaterials = [...new Set(mixedItems.map((item) => item.class_key))]
+    .filter((key) => key && CLASS_METADATA_MAP[key]?.is_recyclable === true)
+    .map((key) => {
+      const match = mixedItems.find((item) => item.class_key === key && item.current_market_price > 0);
+      return { class_key: key, ...CLASS_METADATA_MAP[key], current_market_price: match?.current_market_price };
     });
-  };
-
-  // Cập nhật tỷ lệ % thủ công cho từng vật thể trong đống phế liệu
-  const handleUpdateShare = (itemId, newPercent) => {
-    setManualShares((prev) => ({
-      ...prev,
-      [itemId]: Math.max(1, Math.min(99, Number(newPercent))),
-    }));
-  };
-
-  // Hoàn tác về tỷ lệ chuẩn hóa vật lý ban đầu từ AI
-  const handleResetManualShares = () => {
-    setManualShares({});
-    toast.success('Đã hoàn tác về tỷ lệ chuẩn hóa vật lý ban đầu từ AI');
-  };
+  const canConfirmMixed = reviewedMaterials.length > 0 && mixedItems.every((item) => item.class_key);
+  const canCreateMixedOrder = Boolean(canConfirmMixed && mixedConfirmed);
+  const mixedWeightTotal = reviewedMaterials.reduce((sum, item) => sum + (Number(mixedWeights[item.class_key]) || 0), 0);
+  const hasMixedWeights = reviewedMaterials.length > 0 && reviewedMaterials.every((item) => {
+    const kg = Number(mixedWeights[item.class_key]);
+    return Number.isFinite(kg) && kg >= 0.1 && kg <= 10000;
+  });
+  const mixedPricing = canCreateMixedOrder && hasMixedWeights
+    ? calculateMixedPilePricingRecommendation({
+        detectedObjects: reviewedMaterials.map((item) => {
+          const share = 100 * Number(mixedWeights[item.class_key]) / mixedWeightTotal;
+          return { ...item, physical_weight_percent: share, estimated_share_percent: share };
+        }),
+        totalWeightKg: mixedWeightTotal,
+        nearestDepot: depotsList.find((depot) => depot.id === selectedDepotId) || nearestDepot,
+        qualityId: qualityCondition,
+        fulfillment: fulfillmentMethod,
+        userLocation,
+      })
+    : null;
 
   // Handle Quick Demo Sample selection
   const handleSelectSample = async (sample) => {
@@ -395,29 +484,14 @@ export default function SellerAiScanner() {
 
     // Chế độ 2: Đống phế liệu hỗn hợp (Mixed Pile)
     if (scanMode === 'mixed_pile' || aiResult.scan_mode === 'mixed_pile') {
-      const effectiveObjects = (aiResult.detected_objects || []).map((obj) => ({
-        ...obj,
-        estimated_share_percent: manualShares[obj.id] ?? obj.estimated_share_percent,
-        manual_share_percent: manualShares[obj.id],
-      }));
-
-      if (!hasCollectibleMixedItems(effectiveObjects)) {
-        toast.error('Không có phế liệu thuộc danh mục thu gom để tạo đơn.');
+      if (!canCreateMixedOrder) {
+        toast.error('Vui lòng xác nhận vật liệu thu gom trước khi tạo đơn.');
         return;
       }
 
-      const mixedPricing = calculateMixedPilePricingRecommendation({
-        detectedObjects: effectiveObjects,
-        totalWeightKg: Number(estimatedWeight) || 20,
-        nearestDepot: pricingDepot,
-        qualityId: qualityCondition,
-        fulfillment: fulfillmentMethod,
-        userLocation,
-      });
-
       const logicalDescription = buildLogicalOrderDescription({
         mode: 'mixed_pile',
-        detectedObjects: mixedPricing.items,
+        detectedObjects: reviewedMaterials,
         qualityCondition,
         fulfillmentMethod,
       });
@@ -425,13 +499,11 @@ export default function SellerAiScanner() {
       navigate('/seller/create', {
         state: {
           aiResult: {
-            ...aiResult,
             scan_mode: 'mixed_pile',
             primary_class: 'mixed_pile',
-            name_vi: 'Đống phế liệu hỗn hợp đa vật thể',
-            confidence: aiResult.confidence,
+            name_vi: 'Phế liệu hỗn hợp đã xác nhận',
             icon: 'layers',
-            price_range: `${displayUnitMoney(mixedPricing.averageUnitPrice)}/kg (Trung bình)`,
+            price_range: mixedPricing ? `${displayUnitMoney(mixedPricing.averageUnitPrice)}/kg (Trung bình)` : '',
             unit: 'kg',
             suggested_description: logicalDescription,
             is_recyclable: true,
@@ -444,13 +516,12 @@ export default function SellerAiScanner() {
             targetDepotId: chosenDepot?.id || null,
             selectedDepot: chosenDepot || null,
             nearestDepotName: pricingDepot?.name || null,
-            estimatedWeight: Number(estimatedWeight) || 20,
-            recommendedPricePerKg: mixedPricing.averageUnitPrice,
-            estimatedTotalPayout: mixedPricing.totalEstimatedValue,
+            estimatedWeight: mixedPricing?.totalWeightKg,
+            recommendedPricePerKg: mixedPricing?.averageUnitPrice,
+            estimatedTotalPayout: mixedPricing?.totalEstimatedValue,
             qualityCondition,
             fulfillmentMethod,
-            detected_objects: mixedPricing.items,
-            mixed_summary: aiResult.mixed_summary,
+            detected_objects: reviewedMaterials,
             focusSchedule,
           },
         },
@@ -705,7 +776,7 @@ export default function SellerAiScanner() {
           </h1>
           <p className="font-d-body-md text-d-body-md text-d-on-surface-variant mt-1">
             {scanMode === 'mixed_pile'
-              ? 'Nhận diện đống phế liệu hỗn hợp, vẽ nhiều bounding box riêng biệt và ước lượng cơ cấu % thành phần theo tỷ trọng vật lý.'
+              ? 'Quét đống phế liệu, kiểm tra các vật liệu AI gợi ý và xác nhận trước khi tạo đơn.'
               : 'Chụp ảnh phế liệu để mô hình EfficientNet-B4 + YOLOv8 tự động nhận diện 12 loại rác, kiểm tra khả năng tái chế và định giá thị trường.'}
           </p>
         </div>
@@ -762,7 +833,7 @@ export default function SellerAiScanner() {
             ) : (
               <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-500/10 text-amber-600 border border-amber-500/20 text-xs font-semibold">
                 <span className="w-2 h-2 rounded-full bg-amber-500" />
-                <span>{import.meta.env.DEV ? 'Máy chủ AI: Port 5005 (chưa kết nối)' : 'Dịch vụ AI chưa sẵn sàng'}</span>
+                <span>Máy chủ AI: Port 5005</span>
               </div>
             )}
           </div>
@@ -930,6 +1001,7 @@ export default function SellerAiScanner() {
               <div className="relative w-full flex items-center justify-center bg-zinc-950 select-none">
                 <div className="relative inline-block max-w-full">
                   <img
+                    ref={mixedPreviewRef}
                     src={scanMode === 'mixed_pile' ? selectedImage.preview : (aiResult?.annotated_image || selectedImage.preview)}
                     alt="Scanned waste"
                     className="block max-w-full max-h-[500px] w-auto h-auto rounded-2xl"
@@ -939,55 +1011,63 @@ export default function SellerAiScanner() {
                   {aiResult && !isScanning && (
                     <div className="absolute inset-0 pointer-events-none">
                       {/* Chế độ Mixed Pile: Nhiều bounding box đa màu sắc */}
-                      {scanMode === 'mixed_pile' && aiResult.detected_objects?.length > 0 ? (
-                        aiResult.detected_objects
-                          .filter((obj) => !hiddenBoxIds.has(obj.id))
-                          .map((obj, i) => {
-                            const box = obj.bounding_box || {};
+                      {scanMode === 'mixed_pile' ? (
+                        mixedItems.map((obj, i) => {
+                            const box = obj.bounding_box;
+                            if (!box) return null;
                             const imgW = box.image_width || 640;
                             const imgH = box.image_height || 480;
                             const x1 = Math.max(0, Math.min(100, (box.x1 / imgW) * 100));
                             const y1 = Math.max(0, Math.min(100, (box.y1 / imgH) * 100));
-                            const width = Math.max(3, Math.min(100 - x1, (box.width / imgW) * 100));
-                            const height = Math.max(3, Math.min(100 - y1, (box.height / imgH) * 100));
+                            const width = Math.max(0, Math.min(100 - x1, (box.width / imgW) * 100));
+                            const height = Math.max(0, Math.min(100 - y1, (box.height / imgH) * 100));
                             const isHovered = hoveredBoxId === obj.id;
-                            const color = obj.color || '#10b981';
+                            const dense = mixedItems.length > 16;
+                            const color = obj.class_key === 'plastic' ? '#0891b2'
+                              : obj.class_key === 'metal' ? '#d97706' : obj.color || '#10b981';
                             const placeInsideTop = y1 < 9;
                             const alignRight = x1 > 52;
                             const shortLabel = SHORT_BOX_LABELS[obj.class_key] || stripVietnameseAccents(obj.name_vi);
 
                             return (
-                              <div
+                              <button
+                                type="button"
+                                tabIndex={-1}
                                 key={obj.id || i}
+                                data-mixed-box={obj.id}
+                                aria-label={`Khung ${i + 1}. ${shortLabel}`}
+                                onClick={() => document.getElementById(`mixed-review-${obj.id}`)?.scrollIntoView({ block: 'nearest' })}
                                 onMouseEnter={() => setHoveredBoxId(obj.id)}
                                 onMouseLeave={() => setHoveredBoxId(null)}
                                 className={`absolute pointer-events-auto transition-all duration-150 cursor-pointer rounded-lg ${
-                                  isHovered ? 'ring-4 ring-white shadow-2xl scale-[1.01] z-30' : 'z-20'
+                                  isHovered ? 'ring-2 ring-white shadow-2xl z-30' : 'z-20'
                                 }`}
                                 style={{
                                   left: `${x1}%`,
                                   top: `${y1}%`,
                                   width: `${width}%`,
                                   height: `${height}%`,
-                                  border: `2.5px solid ${color}`,
-                                  backgroundColor: `${color}18`,
+                                  border: `${dense ? 1.5 : 2.5}px solid ${color}`,
+                                  backgroundColor: isHovered ? `${color}24` : 'transparent',
                                 }}
                               >
                                 {/* Label Tag on Bounding Box (không dấu, gọn gàng không tràn mép ảnh) */}
-                                <div
-                                  className={`absolute ${
-                                    placeInsideTop ? 'top-1' : '-top-6'
-                                  } ${
-                                    alignRight ? 'right-0' : 'left-0'
-                                  } px-2 py-0.5 rounded-md text-[10px] font-bold text-white shadow-md flex items-center gap-1 whitespace-nowrap`}
+                                <span
+                                  className={`absolute whitespace-nowrap font-bold text-white ${
+                                    dense && !isHovered
+                                      ? 'left-0 top-0 rounded-sm px-0.5 text-[9px] leading-none'
+                                      : `${placeInsideTop ? 'top-1' : '-top-6'} ${alignRight ? 'right-0' : 'left-0'} flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] shadow-md`
+                                  }`}
                                   style={{ backgroundColor: color }}
                                 >
-                                  <span>{shortLabel}</span>
-                                  <span className="opacity-95 font-mono font-normal">
-                                    ({obj.confidence}%)
-                                  </span>
-                                </div>
-                              </div>
+                                  <span>{dense && !isHovered ? i + 1 : `${i + 1}. ${shortLabel}`}</span>
+                                  {obj.confidence != null && (!dense || isHovered) && (
+                                    <span className="opacity-95 font-mono font-normal">
+                                      ({obj.confidence}%)
+                                    </span>
+                                  )}
+                                </span>
+                              </button>
                             );
                           })
                       ) : !aiResult.annotated_image && aiResult.bounding_box ? (
@@ -1040,13 +1120,40 @@ export default function SellerAiScanner() {
                     </p>
                     <p className="text-xs text-zinc-300 mt-1 max-w-xs">
                       {scanMode === 'mixed_pile'
-                        ? 'YOLOv8 đang định vị nhiều bounding box và ước tính cơ cấu % theo tỷ trọng vật lý...'
+                        ? 'AI đang tìm vật thể trong ảnh và kiểm tra từng vùng nhận diện...'
                         : 'Đang chạy YOLOv8 định vị đối tượng, trích xuất OCR văn bản và xếp loại EfficientNet-B4...'}
                     </p>
                   </div>
                 )}
               </div>
             )}
+
+                  {scanMode === 'mixed_pile' && isDrawingMixedBox && !isScanning && (
+                    <div
+                      aria-label="Vùng vẽ khung phế liệu"
+                      className="absolute inset-0 z-40 touch-none cursor-crosshair"
+                      onPointerDown={(event) => {
+                        if (!event.isPrimary || event.button !== 0) return;
+                        event.currentTarget.setPointerCapture(event.pointerId);
+                        mixedBoxStartRef.current = readMixedBoxPoint(event);
+                      }}
+                      onPointerMove={updateMixedBoxDraft}
+                      onPointerUp={updateMixedBoxDraft}
+                      onPointerCancel={stopMixedBoxDrawing}
+                    >
+                      {mixedBoxDraft && (
+                        <div
+                          className="pointer-events-none absolute border-2 border-dashed border-white bg-white/10"
+                          style={{
+                            left: `${mixedBoxDraft.x1 * 100}%`,
+                            top: `${mixedBoxDraft.y1 * 100}%`,
+                            width: `${(mixedBoxDraft.x2 - mixedBoxDraft.x1) * 100}%`,
+                            height: `${(mixedBoxDraft.y2 - mixedBoxDraft.y1) * 100}%`,
+                          }}
+                        />
+                      )}
+                    </div>
+                  )}
           </div>
 
           {/* Action Bar under Viewport */}
@@ -1070,7 +1177,7 @@ export default function SellerAiScanner() {
               </button>
             ) : (
               <span className="text-xs text-d-on-surface-variant">
-                Gợi ý: {scanMode === 'mixed_pile' ? 'Chụp góc rộng bao quát đống phế liệu' : 'Chụp ở nơi đủ sáng để đạt độ chính xác tối đa'}.
+                Gợi ý: {scanMode === 'mixed_pile' ? 'Chụp gần, giữ ảnh rõ và hạn chế vật thể che nhau' : 'Chụp ở nơi đủ sáng để đạt độ chính xác tối đa'}.
               </span>
             )}
 
@@ -1100,7 +1207,7 @@ export default function SellerAiScanner() {
                 </h3>
                 <p className="text-sm text-d-on-surface-variant mt-1.5 leading-relaxed">
                   {scanMode === 'mixed_pile'
-                    ? 'Chế độ Đống hỗn hợp giúp bạn chụp toàn bộ đống phế liệu, AI sẽ tự động tách từng loại (nhiều bounding box), tính % khối lượng và tổng tiền.'
+                    ? 'Chụp hoặc tải ảnh đống phế liệu để AI gợi ý các vật liệu bạn có thể kiểm tra và chỉnh sửa.'
                     : 'Chụp ảnh hoặc chọn ảnh phế liệu của bạn. Trí tuệ nhân tạo sẽ tự động nhận biết loại vật liệu, giá bán tham khảo và tư vấn cách phân loại tối ưu.'}
                 </p>
               </div>
@@ -1128,363 +1235,262 @@ export default function SellerAiScanner() {
           )}
 
           {/* AI Result Card: MIXED PILE MODE (Đa bounding box & cơ cấu tỷ trọng vật lý) */}
-          {aiResult && scanMode === 'mixed_pile' && (() => {
-            const detectedObjects = (aiResult.detected_objects || []).map((obj) => ({
-              ...obj,
-              estimated_share_percent: manualShares[obj.id] ?? obj.estimated_share_percent,
-              manual_share_percent: manualShares[obj.id],
-            }));
-            const chosenDepot = depotsList.find((d) => d.id === selectedDepotId) || null;
-            const pricingDepot = chosenDepot || nearestDepot;
-            const mixedPricing = calculateMixedPilePricingRecommendation({
-              detectedObjects,
-              totalWeightKg: Number(estimatedWeight) || 20,
-              nearestDepot: pricingDepot,
-              qualityId: qualityCondition,
-              fulfillment: fulfillmentMethod,
-              userLocation,
-            });
-
-            const hasManualAdjustments = Object.keys(manualShares).length > 0;
-            const canCreateMixedOrder = hasCollectibleMixedItems(detectedObjects);
-
-            return (
-              <div className="bg-d-surface-container-lowest border border-amber-500/30 rounded-3xl p-6 shadow-md space-y-6">
-                {/* Header Banner: Mixed Pile Overview */}
-                <div className="flex items-start justify-between gap-3 pb-4 border-b border-d-border-subtle">
-                  <div className="flex items-start gap-3">
-                    <div className="w-12 h-12 rounded-2xl bg-amber-500/20 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0 shadow-sm border border-amber-500/30">
-                      <Layers size={24} />
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <h3 className="font-bold text-d-on-surface text-lg">
-                          Đống phế liệu hỗn hợp
-                        </h3>
-                        <span className="inline-flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
-                          📦 {detectedObjects.length} Vật thể phát hiện
-                        </span>
-                      </div>
-                      <p className="text-sm text-d-on-surface-variant mt-0.5">
-                        {aiResult.mixed_summary || 'Phát hiện nhiều loại phế liệu khác nhau trong một khung hình.'}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* ── Thông tin Khoa học Vật lý: Chuẩn hóa Trọng số Tỷ trọng Rời (Bulk Density) ── */}
-                <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-sm space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-amber-800 dark:text-amber-300 flex items-center gap-1.5 text-sm">
-                      <Sparkles size={14} className="text-amber-600" />
-                      <span>Chuẩn hóa Trọng số Tỷ trọng Vật lý (Bulk Density Index):</span>
-                    </span>
-                    {hasManualAdjustments && (
-                      <button
-                        type="button"
-                        onClick={handleResetManualShares}
-                        className="text-xs font-bold text-d-primary hover:underline flex items-center gap-1 cursor-pointer"
-                      >
-                        <RotateCcw size={12} />
-                        <span>Hoàn tác tỷ lệ AI</span>
-                      </button>
-                    )}
-                  </div>
-                  <p className="text-xs text-d-on-surface-variant leading-relaxed">
-                    Hệ thống tự động quy đổi diện tích quang học 2D sang khối lượng thực tế (kg) bằng công thức: <code className="font-mono text-d-on-surface bg-d-surface-container px-1 py-0.5 rounded">M = Area × ρ × Conf</code>.
-                    Chai nhựa rỗng nhẹ được chiết giảm thể tích (ρ = 0.45), kim loại nặng được tăng trọng số cân ký (ρ = 3.8). Bạn có thể kéo thanh trượt bên dưới để tinh chỉnh theo ý muốn.
+          {aiResult && scanMode === 'mixed_pile' && (
+            <div className="bg-d-surface-container-lowest border border-amber-500/30 rounded-3xl p-6 shadow-md space-y-5">
+              <div className="flex gap-3">
+                <Layers size={24} className="shrink-0 text-amber-700 dark:text-amber-300" />
+                <div>
+                  <h3 className="font-bold text-d-on-surface text-lg">Kiểm tra phế liệu hỗn hợp</h3>
+                  {mixedItems.some((item) => item.bounding_box) && (
+                    <p className="mt-1 text-xs font-semibold text-d-on-surface">
+                      {mixedItems.filter((item) => item.bounding_box).length} khung trên ảnh
+                    </p>
+                  )}
+                  <p role="status" className="mt-1 text-sm text-d-on-surface-variant">
+                    {aiResult.mixed_scan_status === 'invalid_image'
+                      ? 'Ảnh chưa đúng định dạng hoặc vượt quá dung lượng. Hãy chọn ảnh JPG, PNG, WebP hoặc BMP dưới 15 MB, hoặc tự chọn vật liệu.'
+                      : aiResult.mixed_scan_status === 'unavailable'
+                      ? 'Dịch vụ AI đang gián đoạn. Bạn có thể thử lại hoặc tự chọn vật liệu từ ảnh đã tải.'
+                      : aiResult.mixed_scan_status === 'insufficient_evidence'
+                        ? 'AI chưa nhận diện đủ vật thể. Bạn có thể chụp gần hơn hoặc tự chọn vật liệu.'
+                        : 'Kiểm tra các khung gợi ý. Hãy sửa nhãn, bỏ khung sai và thêm vật liệu bị bỏ sót.'}
                   </p>
                 </div>
+              </div>
 
-                {/* ── Visual Stacked Composition Bar ── */}
-                <div className="space-y-1.5">
-                  <div className="flex justify-between text-sm font-bold text-d-on-surface">
-                    <span>Cơ cấu khối lượng phế liệu thực tế (Cân ký):</span>
-                    <span className="font-mono text-emerald-600 font-bold">100% khối lượng (~{estimatedWeight} kg)</span>
-                  </div>
-                  <div className="w-full h-4 bg-d-surface-container rounded-full overflow-hidden flex shadow-inner">
-                    {detectedObjects.map((obj) => (
-                      <div
-                        key={obj.id}
-                        className="h-full transition-all duration-300 relative group cursor-pointer"
-                        style={{
-                          width: `${obj.estimated_share_percent}%`,
-                          backgroundColor: obj.color,
-                        }}
-                        onMouseEnter={() => setHoveredBoxId(obj.id)}
-                        onMouseLeave={() => setHoveredBoxId(null)}
-                        title={`${obj.name_vi}: ${obj.estimated_share_percent}% khối lượng (Diện tích ảnh: ${obj.visual_area_percent || '~'}%)`}
-                      />
-                    ))}
-                  </div>
-                </div>
-
-                {/* ── Detected Objects Component Cards List with Interactive Sliders ── */}
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between text-sm font-bold text-d-on-surface">
-                    <span>Phân bổ chi tiết & Tinh chỉnh tỷ lệ (Slider):</span>
-                    <span className="text-xs text-d-on-surface-variant font-normal">
-                      Kéo trượt để thay đổi %
-                    </span>
-                  </div>
-
-                  <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
-                    {mixedPricing.items.map((item) => {
-                      const isHovered = hoveredBoxId === item.id;
-                      const isHidden = hiddenBoxIds.has(item.id);
-
-                      return (
-                        <div
-                          key={item.id}
-                          onMouseEnter={() => setHoveredBoxId(item.id)}
-                          onMouseLeave={() => setHoveredBoxId(null)}
-                          className={`p-3.5 rounded-2xl border transition-all space-y-2.5 ${
-                            isHovered
-                              ? 'border-2 shadow-xs ring-2 scale-[1.005]'
-                              : 'border-d-border-subtle bg-d-surface-container-low hover:bg-d-surface-container'
-                          }`}
-                          style={{
-                            borderColor: isHovered ? item.color : undefined,
-                            backgroundColor: isHovered ? `${item.color}08` : undefined,
-                          }}
-                        >
-                          <div className="flex items-center justify-between gap-3">
-                            <div className="flex items-center gap-2.5 min-w-0">
-                              {/* Color Dot & Visibility Toggle */}
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  toggleBoxVisibility(item.id);
-                                }}
-                                className="w-6 h-6 rounded-lg flex items-center justify-center transition-colors cursor-pointer shrink-0"
-                                title={isHidden ? 'Hiện Bounding Box' : 'Ẩn Bounding Box'}
-                                style={{ backgroundColor: `${item.color}20`, color: item.color }}
-                              >
-                                {isHidden ? <EyeOff size={14} /> : <Eye size={14} />}
-                              </button>
-
-                              <div className="min-w-0">
-                                <div className="flex items-center gap-1.5 flex-wrap">
-                                  <span className="font-bold text-sm text-d-on-surface truncate">
-                                    {item.name_vi}
-                                  </span>
-                                  <span
-                                    className="text-[11px] font-bold px-1.5 py-0.2 rounded font-mono text-white"
-                                    style={{ backgroundColor: item.color }}
-                                  >
-                                    {item.estimated_share_percent}% khối lượng
-                                  </span>
-                                  {item.bulk_density && (
-                                    <span className="text-[11px] font-mono px-1.5 py-0.2 rounded bg-d-surface-container text-d-on-surface-variant">
-                                      ρ={item.bulk_density}
-                                    </span>
-                                  )}
-                                </div>
-                                <p className="text-xs text-d-on-surface-variant truncate mt-0.5">
-                                  Khối lượng: <strong className="text-d-on-surface font-mono">~{item.itemWeightKg} kg</strong> · Đơn giá: {displayUnitMoney(item.unitPrice)}/kg
-                                  {item.visual_area_percent != null && (
-                                    <span className="opacity-75 font-mono ml-1.5">
-                                      (Diện tích 2D: {item.visual_area_percent}%)
-                                    </span>
-                                  )}
-                                </p>
-                              </div>
-                            </div>
-
-                            {/* Subtotal Payout */}
-                            <div className="text-right shrink-0">
-                              <span className="font-mono font-bold text-base text-emerald-600 block">
-                                ~{displayMoney(item.subTotal)}
-                              </span>
-                              <span className="text-[11px] text-d-on-surface-variant font-mono">
-                                {item.confidence}% tin cậy
-                              </span>
-                            </div>
-                          </div>
-
-                          {/* Interactive Share Slider */}
-                          <div className="flex items-center gap-3 pt-1 border-t border-d-border-subtle/50">
-                            <span className="text-[11px] text-d-on-surface-variant shrink-0 font-medium">
-                              Chỉnh tỷ lệ:
-                            </span>
-                            <input
-                              type="range"
-                              min="1"
-                              max="95"
-                              value={item.estimated_share_percent}
-                              onChange={(e) => handleUpdateShare(item.id, e.target.value)}
-                              className="w-full h-1.5 bg-d-surface-container rounded-lg appearance-none cursor-pointer accent-d-primary"
-                            />
-                            <span className="text-sm font-mono font-bold text-d-on-surface w-10 text-right shrink-0">
-                              {item.estimated_share_percent}%
-                            </span>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* ── Parameter Inputs for Mixed Pile Valuation ── */}
-                <div className="rounded-2xl border border-d-border-subtle bg-d-surface-container-low/60 p-4 space-y-4">
-                  {/* Location Goong.io & Optional Depot Picker */}
-                  <div className="space-y-2">
-                    <label className="text-sm font-bold text-d-on-surface flex items-center gap-1.5">
-                      <MapPin size={14} className="text-d-primary" />
-                      <span>Địa điểm thu gom thực tế:</span>
-                    </label>
-                    <GoongAutocomplete
-                      value={userLocation.address}
-                      onChange={(addr) => setUserLocation((prev) => ({ ...prev, address: addr }))}
-                      onSelect={handleLocationSelect}
-                      placeholder="Gõ số nhà, tên đường hoặc bấm GPS..."
-                    />
-                    {renderOptionalDepotSelector(null, canCreateMixedOrder)}
-                  </div>
-
-                  {/* Total Weight Input */}
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <label className="text-sm font-bold text-d-on-surface flex items-center gap-1.5">
-                        <Scale size={14} className="text-d-primary" />
-                        <span>Tổng khối lượng cả đống ước tính:</span>
-                      </label>
-                      <span className="text-sm font-bold text-d-primary font-mono">
-                        {estimatedWeight} kg
+              <div className="space-y-2">
+                <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
+                  {mixedItems.map((item, index) => (
+                    <div
+                      key={item.id}
+                      id={`mixed-review-${item.id}`}
+                      onMouseEnter={() => setHoveredBoxId(item.id)}
+                      onMouseLeave={() => setHoveredBoxId(null)}
+                      className="flex flex-wrap items-center gap-2 rounded-xl border border-d-border-subtle p-2.5"
+                      style={{ borderColor: hoveredBoxId === item.id ? item.color : undefined }}
+                    >
+                      <span className="text-xs text-d-on-surface-variant">
+                        {item.bounding_box ? 'Khung ' + (index + 1) : 'Thêm thủ công'}
                       </span>
-                    </div>
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <input
-                        type="number"
-                        min="1"
-                        max="10000"
-                        value={estimatedWeight}
-                        onChange={(e) => setEstimatedWeight(Math.max(1, Number(e.target.value) || 1))}
-                        className="w-28 px-3 py-2 rounded-xl border border-d-border-subtle bg-d-surface text-d-on-surface text-base font-bold focus:outline-d-primary text-center"
-                      />
-                      <div className="flex flex-wrap gap-1.5">
-                        {[20, 50, 100, 200, 500].map((w) => (
-                          <button
-                            key={w}
-                            type="button"
-                            onClick={() => setEstimatedWeight(w)}
-                            className={`px-3 py-1.5 rounded-xl text-sm font-bold transition-all cursor-pointer ${
-                              estimatedWeight === w
-                                ? 'bg-d-primary text-d-on-primary shadow-xs'
-                                : 'bg-d-surface-container text-d-on-surface-variant hover:bg-d-surface-container-high'
-                            }`}
-                          >
-                            {w} kg
-                          </button>
+                      <select
+                        aria-label={'Loại vật liệu ' + (index + 1)}
+                        value={item.class_key}
+                        onChange={(event) => {
+                          const key = event.target.value;
+                          changeMixedItems((prev) => prev.map((entry) => entry.id === item.id
+                            ? { ...entry, ...CLASS_METADATA_MAP[key], class_key: key, confidence: null, current_market_price: null }
+                            : entry));
+                        }}
+                        className="min-w-0 flex-1 rounded-lg border border-d-border-subtle bg-d-surface p-2 text-sm text-d-on-surface"
+                      >
+                        <option value="" disabled>Chọn loại vật liệu</option>
+                        {Object.entries(CLASS_METADATA_MAP).map(([key, meta]) => (
+                          <option value={key} key={key}>{meta.name_vi}</option>
                         ))}
-                      </div>
+                      </select>
+                      {item.class_key && !isCollectibleWasteItem(item) && (
+                        <span className="text-xs font-semibold text-amber-800 dark:text-amber-300">Ngoài danh mục thu gom</span>
+                      )}
+                      <button
+                        type="button"
+                        aria-label={'Bỏ vật liệu ' + (index + 1)}
+                        onClick={() => changeMixedItems((prev) => prev.filter((entry) => entry.id !== item.id))}
+                        className="rounded-lg p-2 text-d-on-surface-variant hover:bg-d-surface-container"
+                      >
+                        <Trash2 size={16} />
+                      </button>
                     </div>
-                  </div>
+                  ))}
+                </div>
+                <div className="flex flex-wrap gap-3">
+                  {selectedImage && (
+                    <button
+                      type="button"
+                      aria-pressed={isDrawingMixedBox}
+                      onClick={() => {
+                        if (isDrawingMixedBox) {
+                          stopMixedBoxDrawing();
+                          return;
+                        }
+                        setIsDrawingMixedBox(true);
+                        mixedPreviewRef.current?.scrollIntoView({ block: 'nearest' });
+                      }}
+                      className="text-sm font-bold text-d-primary hover:underline"
+                    >
+                      {isDrawingMixedBox ? 'Hủy vẽ khung' : 'Vẽ khung bổ sung'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const id = 'manual-' + ++nextMixedIdRef.current;
+                      changeMixedItems((prev) => [...prev, { id, class_key: '' }]);
+                    }}
+                    className="flex items-center gap-1.5 text-sm font-bold text-d-primary hover:underline"
+                  >
+                    <Plus size={16} />
+                    Thêm vật liệu
+                  </button>
+                  {selectedImage && (
+                    <button
+                      type="button"
+                      onClick={() => runScan(selectedImage.file, selectedImage.base64, 'mixed_pile')}
+                      className="flex items-center gap-1.5 text-sm font-bold text-d-primary hover:underline"
+                    >
+                      <RefreshCw size={14} />
+                      Quét lại ảnh
+                    </button>
+                  )}
+                </div>
+                {isDrawingMixedBox && (
+                  <p role="status" className="text-xs text-d-on-surface-variant">
+                    Kéo trên ảnh để khoanh vật thể bị sót, rồi chọn loại vật liệu.
+                  </p>
+                )}
+              </div>
 
-                  {/* Quality Selector */}
-                  <div className="space-y-1.5">
-                    <label className="text-sm font-bold text-d-on-surface flex items-center gap-1.5">
-                      <Award size={14} className="text-d-primary" />
-                      <span>Tình trạng phân loại thực tế:</span>
+              <label className="flex items-start gap-2 text-sm font-semibold text-d-on-surface">
+                <input
+                  type="checkbox"
+                  checked={mixedConfirmed}
+                  disabled={!canConfirmMixed}
+                  onChange={(event) => setMixedConfirmed(event.target.checked)}
+                  className="mt-0.5 accent-d-primary"
+                />
+                Tôi đã kiểm tra các loại phế liệu muốn giao.
+              </label>
+              {mixedItems.length > 0 && reviewedMaterials.length === 0 && (
+                <p className="text-sm text-d-on-surface-variant">Chọn ít nhất một vật liệu thuộc danh mục thu gom để tiếp tục.</p>
+              )}
+
+              {reviewedMaterials.length > 0 && (
+                <fieldset className="space-y-2 rounded-2xl border border-d-border-subtle p-4">
+                  <legend className="px-1 text-sm font-bold text-d-on-surface">Khối lượng theo vật liệu (tùy chọn)</legend>
+                  <p className="text-xs text-d-on-surface-variant">Nhập số kg của từng loại để xem tỷ lệ và giá tham khảo. Nhân viên thu gom sẽ phân loại và cân lại thực tế.</p>
+                  {reviewedMaterials.map((item) => (
+                    <label key={item.class_key} className="flex items-center justify-between gap-2 text-sm text-d-on-surface">
+                      <span>{item.name_vi}</span>
+                      <input
+                        aria-label={'Số kg ' + item.name_vi}
+                        type="number"
+                        min="0.1"
+                        max="10000"
+                        step="0.1"
+                        placeholder="kg"
+                        value={mixedWeights[item.class_key] ?? ''}
+                        onChange={(event) => {
+                          const value = event.target.value;
+                          setMixedWeights((prev) => ({ ...prev, [item.class_key]: value }));
+                        }}
+                        className="w-24 rounded-lg border border-d-border-subtle bg-d-surface p-2"
+                      />
                     </label>
-                    <div className="grid grid-cols-3 gap-2">
-                      {QUALITY_CONDITIONS.map((cond) => {
-                        const isSelected = qualityCondition === cond.id;
-                        return (
-                          <div
-                            key={cond.id}
-                            onClick={() => setQualityCondition(cond.id)}
-                            className={`p-2.5 rounded-xl border transition-all cursor-pointer text-center ${
-                              isSelected
-                                ? 'border-2 border-d-primary bg-d-primary/5 shadow-xs'
-                                : 'border-d-border-subtle bg-d-surface hover:bg-d-surface-container'
-                            }`}
-                          >
-                            <span className="font-bold text-sm block text-d-on-surface">{cond.shortLabel}</span>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
+                  ))}
+                </fieldset>
+              )}
 
-                  {/* Fulfillment Method */}
-                  <div className="grid grid-cols-2 gap-2 pt-1">
-                    {FULFILLMENT_METHODS.map((f) => {
-                      const isSelected = fulfillmentMethod === f.id;
+              {/* ── Parameter Inputs for Mixed Pile Valuation ── */}
+              <div className="rounded-2xl border border-d-border-subtle bg-d-surface-container-low/60 p-4 space-y-4">
+                {/* Location Goong.io & Optional Depot Picker */}
+                <div className="space-y-2">
+                  <label className="text-sm font-bold text-d-on-surface flex items-center gap-1.5">
+                    <MapPin size={14} className="text-d-primary" />
+                    <span>Địa điểm thu gom thực tế:</span>
+                  </label>
+                  <GoongAutocomplete
+                    value={userLocation.address}
+                    onChange={(addr) => setUserLocation((prev) => ({ ...prev, address: addr }))}
+                    onSelect={handleLocationSelect}
+                    placeholder="Gõ số nhà, tên đường hoặc bấm GPS..."
+                  />
+                  {renderOptionalDepotSelector(null, canCreateMixedOrder)}
+                </div>
+
+                {/* Quality Selector */}
+                <div className="space-y-1.5">
+                  <label className="text-sm font-bold text-d-on-surface flex items-center gap-1.5">
+                    <Award size={14} className="text-d-primary" />
+                    <span>Tình trạng phân loại thực tế:</span>
+                  </label>
+                  <div className="grid grid-cols-3 gap-2">
+                    {QUALITY_CONDITIONS.map((cond) => {
+                      const isSelected = qualityCondition === cond.id;
                       return (
                         <div
-                          key={f.id}
-                          onClick={() => setFulfillmentMethod(f.id)}
-                          className={`p-2.5 rounded-xl border transition-all cursor-pointer flex items-center gap-2 ${
+                          key={cond.id}
+                          onClick={() => setQualityCondition(cond.id)}
+                          className={`p-2.5 rounded-xl border transition-all cursor-pointer text-center ${
                             isSelected
                               ? 'border-2 border-d-primary bg-d-primary/5 shadow-xs'
                               : 'border-d-border-subtle bg-d-surface hover:bg-d-surface-container'
                           }`}
                         >
-                          <MaterialIcon name={f.icon} className="text-base text-d-primary" />
-                          <span className="text-sm font-bold text-d-on-surface truncate">{f.label}</span>
+                          <span className="font-bold text-sm block text-d-on-surface">{cond.shortLabel}</span>
                         </div>
                       );
                     })}
                   </div>
                 </div>
 
-                {/* ── Grand Total Payout Banner ── */}
-                <div className="p-4 rounded-2xl bg-gradient-to-br from-amber-500/15 via-emerald-500/10 to-transparent border border-amber-500/30 space-y-3">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div>
-                      <span className="text-xs font-bold text-amber-800 dark:text-amber-300 uppercase tracking-wider block">
-                        💰 Tổng giá trị AI ước tính cả đống:
-                      </span>
-                      <div className="text-2xl font-black text-emerald-600 font-mono mt-0.5">
-                        ~{displayMoney(mixedPricing.totalEstimatedValue)}
-                      </div>
-                      <p className="text-xs text-d-on-surface-variant">
-                        Đơn giá bình quân: <strong className="font-mono text-d-on-surface">~{displayUnitMoney(mixedPricing.averageUnitPrice)}/kg</strong> (Tổng ~{estimatedWeight} kg)
-                      </p>
-                    </div>
-
-                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        disabled={!canCreateMixedOrder}
-                        onClick={() => handleProceedToCreateRequest()}
-                        className={`px-5 py-3 rounded-full font-bold text-sm transition-all flex items-center justify-center gap-2 shrink-0 ${
-                          canCreateMixedOrder
-                            ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-md cursor-pointer'
-                            : 'bg-d-surface-container text-d-on-surface-variant border border-d-border-subtle opacity-70 cursor-not-allowed'
+                {/* Fulfillment Method */}
+                <div className="grid grid-cols-2 gap-2 pt-1">
+                  {FULFILLMENT_METHODS.map((f) => {
+                    const isSelected = fulfillmentMethod === f.id;
+                    return (
+                      <div
+                        key={f.id}
+                        onClick={() => setFulfillmentMethod(f.id)}
+                        className={`p-2.5 rounded-xl border transition-all cursor-pointer flex items-center gap-2 ${
+                          isSelected
+                            ? 'border-2 border-d-primary bg-d-primary/5 shadow-xs'
+                            : 'border-d-border-subtle bg-d-surface hover:bg-d-surface-container'
                         }`}
                       >
-                        {canCreateMixedOrder ? (
-                          <>
-                            <span>{chosenDepot ? `Tạo đơn gửi ${chosenDepot.name}` : 'Tạo đơn gom cả đống phế liệu'}</span>
-                            <ArrowRight size={14} />
-                          </>
-                        ) : (
-                          <>
-                            <Lock size={14} />
-                            <span>Đã khóa tạo đơn (Không có rác thu gom)</span>
-                          </>
-                        )}
-                      </button>
-                      <button
-                        id="btn-mixed-choose-schedule"
-                        type="button"
-                        disabled={!canCreateMixedOrder}
-                        onClick={() => handleProceedToCreateRequest(null, null, null, { focusSchedule: true })}
-                        className="px-4 py-2.5 rounded-full border border-d-primary/40 bg-d-surface-container-lowest hover:bg-d-primary/10 text-d-primary font-bold text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-d-surface-container-lowest"
-                        title="Chuyển sang trang Tạo đơn để chọn ngày và khung giờ thu gom mong muốn"
-                      >
-                        <CalendarClock size={15} />
-                        <span>Chọn ngày & giờ thu gom</span>
-                      </button>
-                    </div>
-                  </div>
+                        <MaterialIcon name={f.icon} className="text-base text-d-primary" />
+                        <span className="text-sm font-bold text-d-on-surface truncate">{f.label}</span>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
-            );
-          })()}
+
+              {mixedPricing && (
+                <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30">
+                  <p className="text-sm font-bold text-d-on-surface">
+                    Giá tham khảo theo số kg đã nhập {displayMoney(mixedPricing.totalEstimatedValue)}
+                  </p>
+                  <ul className="mt-2 space-y-1 text-xs text-d-on-surface-variant">
+                    {mixedPricing.items.map((item) => (
+                      <li key={item.class_key}>
+                        {item.name_vi} · {item.estimated_share_percent.toLocaleString('vi-VN', { maximumFractionDigits: 1 })}%
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={!canCreateMixedOrder}
+                  onClick={() => handleProceedToCreateRequest()}
+                  className="flex items-center gap-2 rounded-full bg-d-primary px-5 py-3 text-sm font-bold text-d-on-primary disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <span>Tạo đơn gom phế liệu đã xác nhận</span>
+                  <ArrowRight size={14} />
+                </button>
+                <button
+                  id="btn-mixed-choose-schedule"
+                  type="button"
+                  disabled={!canCreateMixedOrder}
+                  onClick={() => handleProceedToCreateRequest(null, null, null, { focusSchedule: true })}
+                  className="flex items-center gap-2 rounded-full border border-d-primary/40 px-4 py-3 text-sm font-bold text-d-primary disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <CalendarClock size={15} />
+                  Chọn ngày và giờ thu gom
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* AI Result Card: SINGLE ITEM MODE (GIỮ NGUYÊN 100% LUỒNG ĐƠN VẬT THỂ) */}
           {aiResult && scanMode === 'single' && (() => {
@@ -1861,7 +1867,7 @@ export default function SellerAiScanner() {
                           </div>
                           <div className="text-2xl font-black text-d-on-surface tracking-tight mt-0.5 flex items-baseline gap-1">
                             <span>{displayUnitMoney(smartPrice.recommendedUnitPrice)}</span>
-                            <span className="text-sm font-bold text-d-on-surface-variant">đ/{currentSelected.unit || 'kg'}</span>
+                            <span className="text-sm font-bold text-d-on-surface-variant">/{currentSelected.unit || 'kg'}</span>
                           </div>
                         </div>
 
