@@ -1,0 +1,4 @@
+# Phụ thuộc tùy chọn cho OWLv2 trong Multi Scan.
+# Đặt model google/owlv2-base-patch16-ensemble dưới models/multiscan-owlv2
+# hoặc chỉ định thư mục model bằng RETRACK_MULTI_OWLV2_PATH.
+transformers==4.51.3
