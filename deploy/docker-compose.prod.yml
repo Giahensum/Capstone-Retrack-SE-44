@@ -67,6 +67,13 @@ services:
       Shipping__ServiceType: ${AHAMOVE_SERVICE_TYPE:-}
       Shipping__CityId: ${AHAMOVE_CITY_ID:-DAD}
       Shipping__PaymentMethod: ${AHAMOVE_PAYMENT_METHOD:-CASH}
+      # SMTP gửi email thật (OTP, điều kiện đấu giá, xác nhận vận đơn thuê ngoài). Để trống Username/Password thì tắt gửi email.
+      Smtp__Host: ${SMTP_HOST:-}
+      Smtp__Port: ${SMTP_PORT:-587}
+      Smtp__Username: ${SMTP_USERNAME:-}
+      Smtp__Password: ${SMTP_PASSWORD:-}
+      Smtp__FromEmail: ${SMTP_FROM_EMAIL:-noreply@retrack.vn}
+      Smtp__FromName: ${SMTP_FROM_NAME:-ReTrack Platform}
       Google__ClientId: ${GOOGLE_CLIENT_ID:-}
       Google__ClientSecret: ${GOOGLE_CLIENT_SECRET:-}
       Cloudinary__CloudName: ${CLOUDINARY_CLOUD_NAME:-}
