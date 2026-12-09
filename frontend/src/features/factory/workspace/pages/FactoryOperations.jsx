@@ -629,8 +629,8 @@ function SettlementForm({ order, close }) {
       <div className="info-box">
         {order.qc.decision === "reject" ? "Mua theo hiện trạng KCS không đạt" : "KCS đạt"} · Grade {order.qc.grade}. Gửi đề xuất giá để vựa xác nhận trước khi Factory chuyển tiền và gửi chứng từ.
       </div>
-      <Field
-        label="Đơn giá đã thỏa thuận sau KCS (đ/kg)"
+      <Field currency
+        label="Đơn giá đã thỏa thuận sau KCS (₫/kg)"
         required
         type="number"
         min="1"

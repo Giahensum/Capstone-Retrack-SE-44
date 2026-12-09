@@ -94,7 +94,7 @@ export default function MarketPrices() {
               </Select>
             </Field>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Giá / kg (VNĐ)"><Input type="number" min="0" step="100" required value={form.pricePerKg} onChange={(e) => setForm((f) => ({ ...f, pricePerKg: e.target.value }))} className={inputClass} /></Field>
+              <Field label="Giá / kg (₫)"><Input currency type="number" min="0" step="100" required value={form.pricePerKg} onChange={(e) => setForm((f) => ({ ...f, pricePerKg: e.target.value }))} className={inputClass} /></Field>
               <Field label="Ngày hiệu lực"><Input type="date" required value={form.effectiveDate} onChange={(e) => setForm((f) => ({ ...f, effectiveDate: e.target.value }))} className={inputClass} /></Field>
             </div>
             <Field label="Nguồn (tùy chọn)"><Input placeholder="VD: Thị trường HCM" value={form.source} onChange={(e) => setForm((f) => ({ ...f, source: e.target.value }))} className={inputClass} /></Field>

@@ -55,7 +55,7 @@ export default function LiquidationV2Detail({ id, onClose, startWithAgreement = 
       {c.imageUrls.length > 0 && <Section icon={Images} title={`Ảnh hiện trạng (${c.imageUrls.length})`}>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">{c.imageUrls.map((url, i) => <a key={url} href={url} target="_blank" rel="noopener noreferrer"><img src={url} alt={`Hiện trạng ảnh ${i + 1}`} className="h-28 w-full rounded-xl object-cover" /></a>)}</div>
       </Section>}
-      <BatchDetailSection title="Quy tắc trả giá và thanh toán"><Notice tone="blue" icon={Info}>Trả giá theo đơn giá (đ/kg, đ/cái, đ/bộ) cho từng hạng mục, mỗi hạng mục có kho thắng riêng và kho thắng nhận toàn bộ hạng mục. {c.pricingBasis === 'CONFIRMED_HANDOVER_QUANTITY' ? 'Tiền mua theo cân / kiểm đếm bàn giao được Seller xác nhận; hao hụt sau phân loại do kho chịu.' : 'Phiên cũ tính tiền theo lượng đã đăng.'} Giờ đóng phiên cố định: trả giá sát giờ không làm lùi giờ đóng. RETRACK không thu hộ tiền hàng hay cọc.</Notice></BatchDetailSection>
+      <BatchDetailSection title="Quy tắc trả giá và thanh toán"><Notice tone="blue" icon={Info}>Trả giá theo đơn giá (₫/kg, ₫/cái, ₫/bộ) cho từng hạng mục, mỗi hạng mục có kho thắng riêng và kho thắng nhận toàn bộ hạng mục. {c.pricingBasis === 'CONFIRMED_HANDOVER_QUANTITY' ? 'Tiền mua theo cân / kiểm đếm bàn giao được Seller xác nhận; hao hụt sau phân loại do kho chịu.' : 'Phiên cũ tính tiền theo lượng đã đăng.'} Giờ đóng phiên cố định: trả giá sát giờ không làm lùi giờ đóng. RETRACK không thu hộ tiền hàng hay cọc.</Notice></BatchDetailSection>
     </>}</QueryState>
   </Modal>;
 }
@@ -168,10 +168,10 @@ function ItemRow({ id, item, canBid }) {
     </dl>
     {canBid && <Form className="mt-3 border-t border-d-border-subtle pt-3" validate={() => (problem ? { [`price-${item.id}`]: problem } : {})} onSubmit={submit}>
       <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
-        <label className="flex-1 text-xs font-semibold text-d-on-surface-variant">Đơn giá mới (đ/{unit}) — tối thiểu {money(item.nextMinUnitPrice)}
-          <Input name={`price-${item.id}`} data-field-label={`Đơn giá mới ${item.name}`} type="text" inputMode="numeric" autoComplete="off"
+        <label className="flex-1 text-xs font-semibold text-d-on-surface-variant">Đơn giá mới (₫/{unit}) — tối thiểu {money(item.nextMinUnitPrice)}
+          <Input currency name={`price-${item.id}`} data-field-label={`Đơn giá mới ${item.name}`} min="0" step="1" type="text" inputMode="numeric" autoComplete="off"
             disabled={save.isPending} className={`${inputClass} text-base font-bold`} value={price} placeholder={String(item.nextMinUnitPrice)}
-            onChange={(e) => setPrice(e.target.value.replace(/\D/g, ''))} />
+            onChange={(e) => setPrice(e.target.value)} />
           {price !== '' && Number.isSafeInteger(value) && <span className="mt-1 block text-xs font-normal">Thành tiền ≈ {money(Math.round(value * item.quantity))} cho {quantity(item.quantity, item.unit)}</span>}
         </label>
         {/* +1 bước chỉ điền mức hợp lệ kế tiếp, không gửi giá thay chủ kho. */}

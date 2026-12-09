@@ -2,6 +2,7 @@ import { createContext, useContext, useId, useRef, useState, useEffect } from 'r
 import { CircleAlert } from 'lucide-react';
 import { collectProblems, focusField } from './formValidation';
 import './validation.css';
+import MoneyInput from './MoneyInput';
 
 const ValidationContext = createContext(null);
 
@@ -49,7 +50,7 @@ export function Form({ onSubmit, validate, children, onChangeCapture, ...props }
 }
 
 function controlComponent(Tag) {
-  return function ValidationControl({ id, className, ...props }) {
+  return function ValidationControl({ id, className, currency = false, ...props }) {
     const generated = useId();
     const controlId = id || `field-${generated}`;
     const errors = useContext(ValidationContext);
@@ -58,8 +59,9 @@ function controlComponent(Tag) {
     const handleWheel = Tag === 'input' && props.type === 'number'
       ? (event) => { event.currentTarget.blur(); props.onWheel?.(event); }
       : props.onWheel;
+    const Control = Tag === 'input' && currency ? MoneyInput : Tag;
     return <>
-      <Tag {...props} id={controlId} onWheel={handleWheel} className={`${className || ''}${error ? ' !border-d-error outline-d-error' : ''}`}
+      <Control {...props} id={controlId} onWheel={handleWheel} className={`${className || ''}${error ? ' !border-d-error outline-d-error' : ''}`}
         aria-label={props['aria-label'] || props['data-field-label'] || error?.label} aria-invalid={error ? true : props['aria-invalid']}
         aria-describedby={description} />
       {error && <p id={`${controlId}-error`} data-field-error className="mt-1 flex items-start gap-1.5 text-sm font-medium text-d-error"><CircleAlert size={16} className="mt-0.5 shrink-0" aria-hidden="true" /><span>{error.message}</span></p>}

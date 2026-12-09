@@ -566,12 +566,13 @@ export function Demands() {
               </Field>
               {[
                 ["kg", "Khối lượng (kg)", "number"],
-                ["minPrice", "Giá từ (đ/kg)", "number"],
-                ["maxPrice", "Giá đến (đ/kg)", "number"],
+                ["minPrice", "Giá từ (₫/kg)", "number"],
+                ["maxPrice", "Giá đến (₫/kg)", "number"],
                 ["deadline", "Hạn nhận hàng", "date"],
               ].map(([key, label, type]) => (
                 <Field
                   key={key}
+                  currency={key === "minPrice" || key === "maxPrice"}
                   label={label}
                   required
                   type={type}
