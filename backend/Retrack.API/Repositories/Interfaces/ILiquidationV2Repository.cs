@@ -11,6 +11,7 @@ public sealed record LiquidationDisputeRow(LiquidationAgreement Agreement, strin
 public interface ILiquidationV2Repository
 {
     Task<bool> IsActiveSellerAsync(Guid id);
+    Task<(string Email, string Name)?> ContactAsync(Guid userId);
     Task LockOperationAsync(Guid id);
     Task<LiquidationLot?> FindLotAsync(Guid id);
     Task<LiquidationLot?> LockLotAsync(Guid id);
