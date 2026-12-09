@@ -27,7 +27,7 @@ export default function SubscriptionRefundForm({ order, onClose, submit, pending
   const value = Number(fixed ? order.amount : amount);
   const needsEvidence = ['DUPLICATE_OR_EXCESS', 'SHORT_PAYMENT', 'LATE_PAYMENT'].includes(kind);
   const problem = !kind ? 'Đơn này không có loại hoàn tiền phù hợp.'
-    : !Number.isSafeInteger(value) || value <= 0 || value > 10_000_000 ? 'Số tiền là số nguyên từ 1 đến 10.000.000 đ.'
+    : !Number.isSafeInteger(value) || value <= 0 || value > 10_000_000 ? 'Số tiền là số nguyên từ 1 đến 10.000.000 ₫.'
     : reason.trim().length < 10 ? 'Mô tả lý do tối thiểu 10 ký tự.'
     : needsEvidence && !evidenceUrl && !evidenceReference.trim() ? 'Cần chứng từ hoặc mã giao dịch ngân hàng để đối soát.' : null;
   return <Dialog icon={RotateCcw} title={`Yêu cầu hoàn tiền đơn gói #${order.orderCode || order.id.slice(0, 8)}`} busy={busy} onClose={onClose}>
@@ -41,8 +41,8 @@ export default function SubscriptionRefundForm({ order, onClose, submit, pending
           </Select>
         </label>
         <p className="rounded-xl bg-d-surface-accent p-3 text-xs">{REFUND_HINTS[kind]}</p>
-        <label className="block text-sm">Số tiền đề nghị hoàn (đ)
-          <Input inputMode="numeric" className={inputClass} disabled={busy || fixed} value={fixed ? String(order.amount) : amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ''))} />
+        <label className="block text-sm">Số tiền đề nghị hoàn (₫)
+          <Input currency min="0" step="1" inputMode="numeric" className={inputClass} disabled={busy || fixed} value={fixed ? String(order.amount) : amount} onChange={(e) => setAmount(e.target.value)} />
         </label>
         <label className="block text-sm">Lý do (10–1000 ký tự)
           <Textarea name="refundReason" data-field-label="Lý do hoàn tiền" rows={3} maxLength={1000} className={inputClass} disabled={busy} value={reason} onChange={(e) => setReason(e.target.value)} />

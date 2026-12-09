@@ -326,8 +326,8 @@ export default function PickupDetailScreen({ route, navigation }) {
 
       <AppDialog
         visible={quickDialogOpen}
-        title="Hoàn tất nhanh đơn thu gom?"
-        message="Hệ thống sẽ tự chọn 2–3 loại phế liệu theo bảng giá kho, chuyển đơn sang Hoàn tất và lưu tạm vào đợt chở hàng về kho."
+        title="Hoàn tất nhanh bước thu gom?"
+        message="Hệ thống sẽ tự chọn 2–3 loại phế liệu theo bảng giá kho, chuyển đơn sang Chờ thanh toán và giữ hàng tạm trên xe chờ báo đầy xe / ngừng ca về kho kiểm đếm."
         tone="green"
         icon="zap"
         confirmLabel="Hoàn tất ngay"

@@ -259,7 +259,7 @@ public sealed partial class EmployeeCollectionTests : IAsyncLifetime
         await db.SaveChangesAsync();
 
         var result = await Service.QuickCompleteAsync(employee.Id, pickup.Id, default);
-        Assert.Equal("DONE", result.Status);
+        Assert.Equal("AWAITING_PAYMENT", result.Status);
         Assert.InRange(result.Items.Count, 2, 3);
         Assert.Equal(result.Items.Count, result.Items.Select(i => i.MaterialType).Distinct().Count());
         foreach (var item in result.Items)
@@ -273,13 +273,14 @@ public sealed partial class EmployeeCollectionTests : IAsyncLifetime
         Assert.Equal(expectedGross, result.NetAmount);
 
         var persisted = await db.PickupRequests.AsNoTracking().SingleAsync(p => p.Id == pickup.Id);
-        Assert.Equal("DONE", persisted.Status);
+        Assert.Equal("AWAITING_PAYMENT", persisted.Status);
         Assert.Equal("SHIFT_INTAKE_PENDING", persisted.DispatchReviewReason);
+        Assert.Null(persisted.PaymentMethod);
         Assert.NotNull(persisted.StockReceivedAt);
 
         // Retry idempotent
         var retry = await Service.QuickCompleteAsync(employee.Id, pickup.Id, default);
-        Assert.Equal("DONE", retry.Status);
+        Assert.Equal("AWAITING_PAYMENT", retry.Status);
         Assert.Equal(result.Items.Count, retry.Items.Count);
         Assert.Equal(expectedGross, retry.GrossAmount);
         Assert.Equal(2, await db.EmployeeCollectionEvents.CountAsync(e => e.PickupRequestId == pickup.Id));

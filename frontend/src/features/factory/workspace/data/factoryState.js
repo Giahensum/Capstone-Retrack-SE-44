@@ -1,3 +1,4 @@
+import { money as formatMoney } from '../../../../lib/money.js';
 export const STORAGE_KEY = "retrack.factory.v2";
 export const materials = {
   PET: "Nhựa PET",
@@ -32,12 +33,7 @@ export const labels = {
   PENDING: "Chờ duyệt",
   BLOCKED: "Đã chặn",
 };
-export const money = (value) =>
-  new Intl.NumberFormat("vi-VN", {
-    style: "currency",
-    currency: "VND",
-    maximumFractionDigits: 0,
-  }).format(value || 0);
+export const money = formatMoney;
 export const number = (value) =>
   new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 }).format(
     value || 0,

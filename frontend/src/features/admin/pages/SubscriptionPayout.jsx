@@ -68,7 +68,7 @@ function TestTransfer({ settings }) {
       <label className="block text-sm">Ngân hàng<Select required className={inputClass} value={form.toBin} onChange={(e) => setForm({ ...form, toBin: e.target.value })}>
         <option value="">Chọn ngân hàng</option>{(banks.data ?? []).map((b) => <option key={b.bin} value={b.bin}>{b.name} ({b.bin})</option>)}</Select></label>
       <label className="block text-sm">Số tài khoản<Input required inputMode="numeric" pattern="[0-9]{6,20}" maxLength={20} className={inputClass} value={form.toAccountNumber} onChange={(e) => setForm({ ...form, toAccountNumber: e.target.value.replace(/\D/g, '') })} /></label>
-      <label className="block text-sm">Số tiền (đ)<Input required type="number" min="1000" max={settings.testMaxAmount} step="1" className={inputClass} value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} /></label>
+      <label className="block text-sm">Số tiền (₫)<Input currency required type="number" min="1000" max={settings.testMaxAmount} step="1" className={inputClass} value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} /></label>
     </fieldset>
     <MutationError mutation={send} /><MutationError mutation={status} />
     {result && <p role="status" className="text-sm">Kết quả gửi: <strong>{result.outcome}</strong>{result.providerRef && <> · mã {result.providerRef}</>}{result.message && <> · {result.message}</>}</p>}
@@ -100,7 +100,7 @@ export function PayoutSettingsPanel() {
           <label className="block text-sm">Nhà cung cấp<Select className={inputClass} value={form.provider} onChange={(e) => setDraft({ ...form, provider: e.target.value })}>
             <option value="SIMULATED">Mô phỏng (demo)</option><option value="PAYOS" disabled={!settings.data.payOsConfigured}>payOS{settings.data.payOsConfigured ? '' : ' (chưa có khóa)'}</option></Select></label>
           <label className="flex items-center gap-2 pt-6 text-sm"><Input type="checkbox" checked={form.testEnabled} onChange={(e) => setDraft({ ...form, testEnabled: e.target.checked })} />Cho phép chuyển thử</label>
-          <label className="block text-sm">Chuyển thử tối đa (đ)<Input type="number" min="1000" max="100000" step="1" className={inputClass} value={form.testMaxAmount} onChange={(e) => setDraft({ ...form, testMaxAmount: e.target.value })} /></label>
+          <label className="block text-sm">Chuyển thử tối đa (₫)<Input currency type="number" min="1000" max="100000" step="1" className={inputClass} value={form.testMaxAmount} onChange={(e) => setDraft({ ...form, testMaxAmount: e.target.value })} /></label>
         </fieldset>
         <MutationError mutation={save} />
         <button className={buttonClass} disabled={save.isPending || !draft}>Lưu cấu hình chi hộ</button>

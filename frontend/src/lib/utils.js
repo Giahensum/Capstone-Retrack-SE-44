@@ -1,3 +1,4 @@
+import { money } from './money.js';
 // Các hằng số và utility functions dùng chung
 export const ROLES = {
     SELLER: 'SELLER',
@@ -81,12 +82,7 @@ export const INVOICE_STATUS_LABEL = {
     PAID: 'Đã thanh toán',
 };
 // Format tiền VND
-export function formatCurrency(amount) {
-    return new Intl.NumberFormat('vi-VN', {
-        style: 'currency',
-        currency: 'VND',
-    }).format(amount);
-}
+export const formatCurrency = money;
 // Format ngày giờ
 export function formatDate(date) {
     return new Intl.DateTimeFormat('vi-VN', {

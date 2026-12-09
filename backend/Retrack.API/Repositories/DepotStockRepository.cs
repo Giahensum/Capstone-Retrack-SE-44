@@ -239,4 +239,20 @@ public sealed partial class DepotStockRepository(AppDbContext db) : IDepotStockR
         return new() { Page = query.Page, PageSize = query.PageSize, TotalCount = total,
             Items = offset > int.MaxValue ? [] : await source.Skip((int)offset).Take(query.PageSize).ToListAsync() };
     }
+
+    public async Task<int> MarkShiftHandoverPickupsAsync(Guid depotId, Guid receiptId, string newStatusPrefix)
+    {
+        var draftedMarker = $"SHIFT_INTAKE_DRAFTED:{receiptId:N}";
+        var nextMarker = $"{newStatusPrefix}:{receiptId:N}";
+        var pickups = await db.PickupRequests
+            .Where(p => p.TargetDepotId == depotId && p.DispatchReviewReason == draftedMarker)
+            .ToListAsync();
+        var now = DateTime.UtcNow;
+        foreach (var pickup in pickups)
+        {
+            pickup.DispatchReviewReason = nextMarker;
+            pickup.UpdatedAt = now;
+        }
+        return pickups.Count;
+    }
 }

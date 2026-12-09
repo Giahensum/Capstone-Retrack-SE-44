@@ -51,4 +51,5 @@ public interface IDepotStockRepository
     Task<List<DepotCostTarget>> CostTargetsAsync(Guid lineId);
     void AddReconciliations(IEnumerable<DepotCostReconciliation> rows);
     Task<DepotReuseCostUsage> ReuseCostUsageAsync(Guid lineId);
+    Task<int> MarkShiftHandoverPickupsAsync(Guid depotId, Guid receiptId, string newStatusPrefix) => Task.FromResult(0);
 }

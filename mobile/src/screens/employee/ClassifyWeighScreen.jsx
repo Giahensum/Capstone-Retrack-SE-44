@@ -1,3 +1,4 @@
+import MoneyTextInput from '../../components/common/MoneyTextInput';
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import Feather from "@expo/vector-icons/Feather";
@@ -305,15 +306,15 @@ export default function ClassifyWeighScreen({ route, navigation }) {
                     />
                   </View>
                   <View style={{ flex: 1, gap: 5 }}>
-                    <Text style={[s.label, { fontSize: 12 }]}>Đơn giá (đ/kg)</Text>
-                    <TextInput
+                    <Text style={[s.label, { fontSize: 12 }]}>Đơn giá (₫/kg)</Text>
+                    <MoneyTextInput
                       accessibilityLabel={`Đơn giá ${material?.label || index + 1}`}
                       style={s.input}
                       editable={!!editable}
                       keyboardType="number-pad"
                       maxLength={8}
                       value={row.price}
-                      placeholder="15000"
+                      placeholder="15.000"
                       placeholderTextColor={colors.subtle}
                       onChangeText={(v) => change(row.key, "price", v)}
                     />
