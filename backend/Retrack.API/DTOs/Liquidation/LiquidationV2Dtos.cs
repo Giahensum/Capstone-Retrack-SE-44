@@ -17,6 +17,8 @@ public class LiquidationItemInput
 public class CreateLiquidationV2Dto
 {
     public Guid OperationId { get; set; }
+    /// <summary>Seller xác nhận đã đọc và đồng ý điều kiện đấu giá (xem <c>LiquidationTerms</c>); bắt buộc khi đăng phiên.</summary>
+    public bool AcceptedTerms { get; set; }
     [Required, StringLength(255)] public string Title { get; set; } = "";
     [Required, StringLength(5000)] public string Description { get; set; } = "";
     [Required, StringLength(2000)] public string CollectionTerms { get; set; } = "";

@@ -18,6 +18,40 @@ namespace Retrack.API.Services.Shared
             _logger = logger;
         }
 
+        public async Task SendAuctionTermsAsync(string toEmail, string? recipientName, string subject, string headline, IReadOnlyList<string> terms)
+        {
+            var host = _config["Smtp:Host"];
+            var username = _config["Smtp:Username"];
+            var password = _config["Smtp:Password"];
+            if (string.IsNullOrWhiteSpace(host) || string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(password))
+            {
+                _logger.LogInformation("SMTP chưa cấu hình, bỏ qua email điều kiện đấu giá gửi tới {Email}.", toEmail);
+                return;
+            }
+            try
+            {
+                Func<string, string> enc = System.Net.WebUtility.HtmlEncode;
+                var items = string.Concat(terms.Select(x => $"<li style=\"margin-bottom:6px\">{enc(x)}</li>"));
+                var html = $"<div style=\"font-family:Segoe UI,Arial,sans-serif;max-width:560px;margin:auto;color:#1e293b;line-height:1.6\">" +
+                    $"<h2 style=\"color:#15803d\">♻️ RETRACK</h2><p>Xin chào {enc(recipientName ?? "quý khách")},</p><p>{enc(headline)}</p>" +
+                    $"<ol>{items}</ol><p style=\"color:#64748b;font-size:13px\">Email gửi tự động, vui lòng không phản hồi trực tiếp.</p></div>";
+                var message = new MimeMessage();
+                message.From.Add(new MailboxAddress(_config["Smtp:FromName"] ?? "ReTrack Platform", _config["Smtp:FromEmail"] ?? "noreply@retrack.vn"));
+                message.To.Add(new MailboxAddress(recipientName ?? toEmail, toEmail));
+                message.Subject = subject;
+                message.Body = new BodyBuilder { HtmlBody = html }.ToMessageBody();
+                using var client = new SmtpClient();
+                await client.ConnectAsync(host, int.TryParse(_config["Smtp:Port"], out var p) ? p : 587, SecureSocketOptions.StartTls);
+                await client.AuthenticateAsync(username, password);
+                await client.SendAsync(message);
+                await client.DisconnectAsync(true);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Gửi email điều kiện đấu giá thất bại tới {Email}.", toEmail);
+            }
+        }
+
         public async Task SendPasswordResetOtpAsync(string toEmail, string otpCode, string? recipientName = null)
         {
             var host = _config["Smtp:Host"];

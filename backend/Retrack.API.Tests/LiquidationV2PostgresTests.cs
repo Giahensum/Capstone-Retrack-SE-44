@@ -94,7 +94,7 @@ public sealed partial class LiquidationV2PostgresTests : IAsyncLifetime
             CollectionTerms = "Bên mua tự bốc xếp, thu gom trong giờ hành chính.", PublicArea = "Hải Châu, Đà Nẵng",
             Address = "12 Đường Thử, Hải Châu", ContactPhone = "0900000001",
             SurveyStart = t.AddMinutes(1), SurveyEnd = t.AddMinutes(10), BiddingStart = t.AddMinutes(10), BiddingEnd = t.AddMinutes(60),
-            CollectionWindowHours = 72,
+            CollectionWindowHours = 72, AcceptedTerms = true,
             Items =
             [
                 new() { MaterialCode = "IRON", Name = "Sắt vụn", Description = "Sắt lẫn tạp, cần phân loại", Unit = "kg", Quantity = 100, StartingUnitPrice = 3000, BidIncrement = 100 },

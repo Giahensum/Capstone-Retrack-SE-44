@@ -15,7 +15,7 @@ namespace Retrack.API.Services.Liquidation;
 /// Đóng phiên chỉ khóa phiên. Tiền mua = đơn giá trúng × số lượng đã đăng; RETRACK không thu hộ, không cọc.
 /// </summary>
 public sealed partial class LiquidationV2Service(ILiquidationV2Repository repository, IDepotService scope, IDepotUnitOfWork work,
-    IDepotBatchRepository depots, TimeProvider clock, IDocuSignClient? docusign = null, IConfiguration? config = null) : ILiquidationV2Service, ISellerLiquidationV2Service, IAdminLiquidationService
+    IDepotBatchRepository depots, TimeProvider clock, IDocuSignClient? docusign = null, IConfiguration? config = null, IEmailService? email = null) : ILiquidationV2Service, ISellerLiquidationV2Service, IAdminLiquidationService
 {
     // Ký hợp đồng DocuSign chỉ bắt buộc khi máy chủ đã cấu hình; không có client (test cũ, chưa cấu hình) thì luồng giữ nguyên.
     private bool EsignOn => docusign?.IsConfigured == true;
@@ -42,6 +42,7 @@ public sealed partial class LiquidationV2Service(ILiquidationV2Repository reposi
     public async Task<SellerLiquidationV2DetailDto> CreateAsync(Guid sellerId, CreateLiquidationV2Dto dto)
     {
         if (dto.OperationId == Guid.Empty) throw new ArgumentException("Cần mã thao tác tạo phiên.");
+        if (!dto.AcceptedTerms) throw new ArgumentException("Cần đồng ý điều kiện đấu giá trước khi đăng phiên.");
         var title = dto.Title?.Trim() ?? "";
         if (title.Length < 5 || (dto.Description?.Trim().Length ?? 0) < 10 || (dto.CollectionTerms?.Trim().Length ?? 0) < 10 ||
             (dto.PublicArea?.Trim().Length ?? 0) < 2 || (dto.Address?.Trim().Length ?? 0) < 5 || (dto.ContactPhone?.Trim().Length ?? 0) < 8)
@@ -105,6 +106,7 @@ public sealed partial class LiquidationV2Service(ILiquidationV2Repository reposi
         repository.AddNotice(SellerNotice(sellerId, lot.Id, "Đã đăng phiên thanh lý nhiều hạng mục",
             $"Phiên {lot.Title} gồm {dto.Items.Count} hạng mục đã được đăng. Bạn theo dõi đăng ký khảo sát và giá từng hạng mục trong chi tiết phiên."));
         await work.SaveAsync(); await tx.CommitAsync();
+        await SendTermsAsync(sellerId, LiquidationTerms.SellerSubject(lot.Title), LiquidationTerms.SellerHeadline(lot.Title), LiquidationTerms.ForSeller);
         return await SellerDetailAsync(lot, now);
     }
 
@@ -326,7 +328,20 @@ public sealed partial class LiquidationV2Service(ILiquidationV2Repository reposi
             await work.SaveAsync();
         }
         await tx.CommitAsync();
+        if (added.Count > 0) await SendTermsAsync(ownerId, LiquidationTerms.DepotSubject(lot.Title), LiquidationTerms.DepotHeadline(lot.Title), LiquidationTerms.ForDepot);
         return await DepotDetailAsync(lot, ownerId, depotId, now);
+    }
+
+    // Email điều kiện chỉ là thông báo kèm theo: chạy sau khi dữ liệu đã lưu, lỗi bất kỳ không làm hỏng thao tác.
+    private async Task SendTermsAsync(Guid userId, string subject, string headline, IReadOnlyList<string> terms)
+    {
+        if (email == null) return;
+        try
+        {
+            if (await repository.ContactAsync(userId) is not { } contact) return;
+            _ = Task.Run(() => email.SendAuctionTermsAsync(contact.Email, contact.Name, subject, headline, terms));
+        }
+        catch { /* không ảnh hưởng thao tác chính */ }
     }
 
     public async Task<LiquidationV2DetailDto> ConfirmSurveyAsync(Guid ownerId, Guid depotId, Guid lotId, bool accepted)

@@ -95,7 +95,7 @@ public sealed class LiquidationEsignPostgresTests : IAsyncLifetime
         CollectionTerms = "Bên mua tự bốc xếp, thu gom trong giờ hành chính.", PublicArea = "Liên Chiểu, Đà Nẵng",
         Address = "12 Đường Thử, Liên Chiểu", ContactPhone = "0900000001",
         SurveyStart = clock.Now.AddMinutes(1), SurveyEnd = clock.Now.AddMinutes(10), BiddingStart = clock.Now.AddMinutes(10), BiddingEnd = clock.Now.AddMinutes(60),
-        CollectionWindowHours = 72,
+        CollectionWindowHours = 72, AcceptedTerms = true,
         Items =
         [
             new() { MaterialCode = "IRON", Name = "Sắt vụn", Description = "Sắt lẫn tạp, cần phân loại", Unit = "kg", Quantity = 100, StartingUnitPrice = 3000, BidIncrement = 100 },
