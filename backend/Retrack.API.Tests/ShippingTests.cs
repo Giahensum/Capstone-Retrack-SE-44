@@ -5,6 +5,7 @@ using Retrack.API.Data;
 using Retrack.API.Models;
 using Retrack.API.Repositories;
 using Retrack.API.Services.Depot;
+using Retrack.API.Services.Interfaces;
 using Retrack.API.Services.Shipping;
 using Xunit;
 
@@ -20,9 +21,20 @@ public sealed class ShippingTests : IAsyncLifetime
     private Depot depot=null!;
     private Factory factory=null!;
     private InventoryBatch batch=null!;
-    private ShippingService Service(IShippingProvider? provider=null)=>new(new ShippingRepository(db),
+    private sealed class RecordingEmailService : IEmailService
+    {
+        public List<ExternalShippingEmailInfo> Sent { get; } = [];
+        public Task SendPasswordResetOtpAsync(string toEmail, string otpCode, string? recipientName = null) => Task.CompletedTask;
+        public Task SendAuctionTermsAsync(string toEmail, string? recipientName, string subject, string headline, IReadOnlyList<string> terms) => Task.CompletedTask;
+        public Task SendExternalShippingNotificationAsync(ExternalShippingEmailInfo info, CancellationToken ct = default)
+        {
+            Sent.Add(info);
+            return Task.CompletedTask;
+        }
+    }
+    private ShippingService Service(IShippingProvider? provider=null, IEmailService? email=null)=>new(new ShippingRepository(db),
         new DepotService(new DepotOwnerRepository(db),new DepotPaymentReadRepository(db)),
-        provider??new DemoShippingProvider(Options.Create(config)),Options.Create(config),new DriverDeliveryRepository(db));
+        provider??new DemoShippingProvider(Options.Create(config)),Options.Create(config),new DriverDeliveryRepository(db),email);
     public async Task InitializeAsync() {
         await connection.OpenAsync();connection.CreateFunction("NOW",()=>DateTime.UtcNow.ToString("O"));
         db=new(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options);await db.Database.EnsureCreatedAsync();
@@ -116,6 +128,40 @@ public sealed class ShippingTests : IAsyncLifetime
     [Fact] public void ContactsNormalizeVietnamesePhonesAndRejectInvalidInput() {
         Assert.Equal("+84901234567",ShippingService.ValidateContacts(Contacts).SenderPhone);
         Assert.Throws<ArgumentException>(()=>ShippingService.ValidateContacts(Contacts with {SenderPhone="123"}));
+        Assert.Equal("kho.nhan@gmail.com",ShippingService.ValidateContacts(Contacts with {NotificationEmail="  kho.nhan@gmail.com  "}).NotificationEmail);
+        Assert.Null(ShippingService.ValidateContacts(Contacts with {NotificationEmail="   "}).NotificationEmail);
+        Assert.Throws<ArgumentException>(()=>ShippingService.ValidateContacts(Contacts with {NotificationEmail="khong-phai-email"}));
+        Assert.Throws<ArgumentException>(()=>ShippingService.ValidateContacts(Contacts with {NotificationEmail="abc@localhost"}));
+        Assert.Throws<ArgumentException>(()=>ShippingService.ValidateContacts(Contacts with {NotificationEmail="a b@gmail.com"}));
+    }
+    [Fact] public async Task BookingAndStatusChangesSendEmailToProvidedNotificationEmailWithoutDuplicates() {
+        var email=new RecordingEmailService();
+        var quote=await Quote();
+        var contacts=Contacts with {NotificationEmail="nhan.vandon@gmail.com"};
+        var input=new BookShippingRequest(Guid.NewGuid(),quote.Id,contacts);
+        await Service(email:email).BookAsync(owner.Id,depot.Id,batch.Id,input,default);
+        // Retry cùng OperationId không được gửi lặp email.
+        await Service(email:email).BookAsync(owner.Id,depot.Id,batch.Id,input,default);
+        Assert.Single(email.Sent);
+        Assert.Equal("nhan.vandon@gmail.com",email.Sent[0].ToEmail);
+        Assert.Equal("ASSIGNING_DRIVER",email.Sent[0].Status);
+        Assert.Equal("Đà Nẵng",email.Sent[0].FromAddress);
+        Assert.Equal("Hòa Khánh",email.Sent[0].ToAddress);
+
+        var shipment=await db.ExternalShipments.SingleAsync();
+        // Trạng thái không đổi -> không gửi thêm email.
+        await Service(email:email).ApplyAsync(shipment.Id,new(shipment.ProviderOrderId!,"ASSIGNING_DRIVER",null,quote.Amount),"TEST",default);
+        Assert.Single(email.Sent);
+
+        // Chuyển sang PICKED_UP -> gửi email cập nhật.
+        await Service(email:email).ApplyAsync(shipment.Id,new(shipment.ProviderOrderId!,"PICKED_UP","https://track.example.com/123",quote.Amount),"TEST",default);
+        Assert.Equal(2,email.Sent.Count);
+        Assert.Equal("PICKED_UP",email.Sent[1].Status);
+        Assert.Equal("https://track.example.com/123",email.Sent[1].ShareLink);
+
+        // GET detail trả đúng notificationEmail đã lưu.
+        var detail=System.Text.Json.JsonSerializer.SerializeToElement(await Service(email:email).GetAsync(owner.Id,depot.Id,batch.Id,default));
+        Assert.Equal("nhan.vandon@gmail.com",detail.GetProperty("shipment").GetProperty("notificationEmail").GetString());
     }
     [Fact] public async Task DisabledProviderDoesNotSilentlyFallbackToDemo() {
         config.Mode="Disabled";await Assert.ThrowsAsync<DepotConflictException>(()=>Quote());

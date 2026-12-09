@@ -25,7 +25,7 @@ public sealed class ShippingOptions
 public sealed record ShippingRoute(Guid FactoryId, string MaterialType, decimal WeightKg,
     string FromAddress, decimal FromLat, decimal FromLng, string ToAddress, decimal ToLat, decimal ToLng);
 public sealed record QuoteRequest(Guid FactoryId, string MaterialType, decimal WeightKg, string Method = "INTERNAL", string? ServiceType = null);
-public sealed record ShippingContacts(string SenderName, string SenderPhone, string RecipientName, string RecipientPhone, string? Note);
+public sealed record ShippingContacts(string SenderName, string SenderPhone, string RecipientName, string RecipientPhone, string? Note, string? NotificationEmail = null);
 public sealed record BookShippingRequest(Guid OperationId, Guid QuoteId, ShippingContacts Contacts);
 public sealed record ProviderQuote(string Id, decimal Amount, decimal DistanceKm, DateTime ExpiresAt, string Json);
 public sealed record ProviderOrder(string Id, string Status, string? ShareLink, decimal? Amount, string? OperationId = null);
