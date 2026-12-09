@@ -130,7 +130,7 @@ export function PriceHero({ lot, fetchedAt, leading = false, perspective = 'sell
           </p>
           <p className="mt-1 text-3xl font-black tracking-tight sm:text-4xl">{formatCurrency(current)}</p>
           <p className="mt-1 text-xs text-white/75">
-            {lot.highestPrice ? `Cao hơn khởi điểm ${raise.toFixed(1)}%` : 'Giá trọn lô (VND)'}
+            {lot.highestPrice ? `Cao hơn khởi điểm ${raise.toFixed(1)}%` : 'Giá trọn lô (₫)'}
             {lot.depositPercent > 0 && ` • Cọc ${lot.depositPercent}% ≈ ${formatCurrency(deposit)}`}
           </p>
           {leading && perspective === 'depot' && (
