@@ -9,7 +9,7 @@ using Retrack.API.Services.Interfaces;
 
 namespace Retrack.API.Services.Shipping;
 
-public sealed class ShippingService(IShippingRepository repository, IDepotService scope, IShippingProvider provider, IOptions<ShippingOptions> options, IDriverDeliveryRepository delivery)
+public sealed class ShippingService(IShippingRepository repository, IDepotService scope, IShippingProvider provider, IOptions<ShippingOptions> options, IDriverDeliveryRepository delivery, IEmailService? emailService = null)
 {
     private static readonly string[] ReadyStates = ["TRANSPORT_READY", "ACCEPTED", "READY_FOR_PICKUP"];
     private static readonly string[] Terminal = ["COMPLETED","CANCELED","REJECTED","EXPIRED"];
@@ -105,7 +105,7 @@ public sealed class ShippingService(IShippingRepository repository, IDepotServic
         var events=shipment==null ? new List<ShippingEventDto>() : await repository.EventsAsync(shipment.Id,ct);
         var contactDefaults = await repository.ContactDefaultsAsync(depot, b.TargetFactoryId ?? b.DirectOfferFactoryId, ct);
         return new { method=b.ShippingMethod, receivedAt=b.FactoryReceivedAt, enabled=options.Value.Mode!="Disabled", quote=q==null ? null : QuoteDto(q),
-            shipment=shipment==null ? null : new {shipment.Id,shipment.OperationId,shipment.ProviderOrderId,shipment.Status,shipment.ShareLink,shipment.Amount,shipment.Currency,shipment.LastError,shipment.LastCheckedAt,shipment.CreatedAt,shipment.UpdatedAt}, events, contactDefaults };
+            shipment=shipment==null ? null : new {shipment.Id,shipment.OperationId,shipment.ProviderOrderId,shipment.Status,shipment.ShareLink,shipment.Amount,shipment.Currency,shipment.LastError,shipment.LastCheckedAt,shipment.CreatedAt,shipment.UpdatedAt,notificationEmail=TryReadContacts(shipment.ContactJson)?.NotificationEmail}, events, contactDefaults };
     }
     public static object QuoteDto(ShippingQuote q)=>new {q.Id,q.Amount,q.Factor,q.EstimatedCost,q.Currency,q.DistanceKm,q.ExpiresAt,q.ServiceType};
 
@@ -140,7 +140,23 @@ public sealed class ShippingService(IShippingRepository repository, IDepotServic
             return v;
         }
         if(c.Note?.Length>500) throw new ArgumentException("Ghi chú giao hàng tối đa 500 ký tự.");
-        return new(Name(c.SenderName),Phone(c.SenderPhone),Name(c.RecipientName),Phone(c.RecipientPhone),c.Note?.Trim());
+        string? email=null;
+        if(!string.IsNullOrWhiteSpace(c.NotificationEmail)) {
+            var trimmed=c.NotificationEmail.Trim();
+            if(trimmed.Length>254 || trimmed.Any(char.IsWhiteSpace))
+                throw new ArgumentException("Email nhận thông tin vận chuyển không hợp lệ.");
+            try {
+                var parsed=new System.Net.Mail.MailAddress(trimmed);
+                var at=parsed.Address.IndexOf('@');
+                if(!string.Equals(parsed.Address,trimmed,StringComparison.Ordinal) || at<=0 || !parsed.Address[(at+1)..].Contains('.'))
+                    throw new ArgumentException("Email nhận thông tin vận chuyển không hợp lệ.");
+                email=trimmed;
+            }
+            catch(FormatException) {
+                throw new ArgumentException("Email nhận thông tin vận chuyển không hợp lệ.");
+            }
+        }
+        return new(Name(c.SenderName),Phone(c.SenderPhone),Name(c.RecipientName),Phone(c.RecipientPhone),c.Note?.Trim(),email);
     }
     public async Task BookAsync(Guid owner,Guid depot,Guid id,BookShippingRequest input,CancellationToken ct)
     {
@@ -205,24 +221,75 @@ public sealed class ShippingService(IShippingRepository repository, IDepotServic
     {
         var depot=await repository.DepotForShipmentAsync(id,ct);
         repository.ClearTracking();
-        await using var tx=await repository.BeginAsync(ct); await LockAsync(depot,ct);
-        var s=await repository.FindShipmentAsync(id,ct);
-        var b=await repository.FindBatchAsync(s.BatchId,ct);
-        if(s.ProviderOrderId!=null && s.ProviderOrderId!=result.Id) throw new DepotConflictException("Mã vận đơn đối soát không khớp.");
-        if(Terminal.Contains(s.Status)) return;
-        if(result.Status is not ("ASSIGNING_DRIVER" or "ON_GOING" or "PICKED_UP" or "COMPLETED" or "CANCELED" or "REJECTED" or "EXPIRED"))
-            throw new HttpRequestException("Trạng thái vận chuyển chưa được hỗ trợ; cần đối soát.");
-        s.ProviderOrderId=result.Id;if(!string.IsNullOrWhiteSpace(result.ShareLink)) s.ShareLink=result.ShareLink;s.LastCheckedAt=DateTime.UtcNow;s.UpdatedAt=DateTime.UtcNow;s.LastError=null;
-        if(result.Amount.HasValue) s.Amount=result.Amount.Value;
-        if(s.Status!=result.Status) AddEvent(s,result.Status,source);
-        s.Status=result.Status;
-        // Không hạ trạng thái batch đã giao/nhận. Giao vận không tự hoàn tất QC/thanh toán.
-        if(b.ShippingMethod=="EXTERNAL" && b.TransportJob!=null && b.FactoryReceivedAt==null) {
-            if(result.Status=="PICKED_UP" && ReadyStates.Contains(b.Status)) {b.Status="IN_TRANSIT";b.TransportJob.Status="IN_TRANSIT";}
-            if(result.Status=="COMPLETED" && (ReadyStates.Contains(b.Status)||b.Status=="IN_TRANSIT")) {b.Status="DELIVERED";b.TransportJob.Status="DELIVERED";}
-            b.UpdatedAt=DateTime.UtcNow;b.TransportJob.UpdatedAt=DateTime.UtcNow;
+        ExternalShipment? committedShipment=null;
+        InventoryBatch? committedBatch=null;
+        var statusChanged=false;
+        await using(var tx=await repository.BeginAsync(ct)) {
+            await LockAsync(depot,ct);
+            var s=await repository.FindShipmentAsync(id,ct);
+            var b=await repository.FindBatchAsync(s.BatchId,ct);
+            if(s.ProviderOrderId!=null && s.ProviderOrderId!=result.Id) throw new DepotConflictException("Mã vận đơn đối soát không khớp.");
+            if(Terminal.Contains(s.Status)) return;
+            if(result.Status is not ("ASSIGNING_DRIVER" or "ON_GOING" or "PICKED_UP" or "COMPLETED" or "CANCELED" or "REJECTED" or "EXPIRED"))
+                throw new HttpRequestException("Trạng thái vận chuyển chưa được hỗ trợ; cần đối soát.");
+            s.ProviderOrderId=result.Id;if(!string.IsNullOrWhiteSpace(result.ShareLink)) s.ShareLink=result.ShareLink;s.LastCheckedAt=DateTime.UtcNow;s.UpdatedAt=DateTime.UtcNow;s.LastError=null;
+            if(result.Amount.HasValue) s.Amount=result.Amount.Value;
+            statusChanged=s.Status!=result.Status;
+            if(statusChanged) AddEvent(s,result.Status,source);
+            s.Status=result.Status;
+            // Không hạ trạng thái batch đã giao/nhận. Giao vận không tự hoàn tất QC/thanh toán.
+            if(b.ShippingMethod=="EXTERNAL" && b.TransportJob!=null && b.FactoryReceivedAt==null) {
+                if(result.Status=="PICKED_UP" && ReadyStates.Contains(b.Status)) {b.Status="IN_TRANSIT";b.TransportJob.Status="IN_TRANSIT";}
+                if(result.Status=="COMPLETED" && (ReadyStates.Contains(b.Status)||b.Status=="IN_TRANSIT")) {b.Status="DELIVERED";b.TransportJob.Status="DELIVERED";}
+                b.UpdatedAt=DateTime.UtcNow;b.TransportJob.UpdatedAt=DateTime.UtcNow;
+            }
+            await repository.SaveAsync(ct);await tx.CommitAsync(ct);
+            committedShipment=s;
+            committedBatch=b;
         }
-        await repository.SaveAsync(ct);await tx.CommitAsync(ct);
+        if(statusChanged && emailService!=null && committedShipment!=null && committedBatch!=null) {
+            var emailPayload=await BuildEmailPayloadAsync(committedShipment,committedBatch,ct);
+            if(emailPayload!=null)
+                await emailService.SendExternalShippingNotificationAsync(emailPayload,ct);
+        }
+    }
+    private static ShippingContacts? TryReadContacts(string? contactJson)
+    {
+        if(string.IsNullOrWhiteSpace(contactJson)) return null;
+        try { return JsonSerializer.Deserialize<ShippingContacts>(contactJson); }
+        catch { return null; }
+    }
+    private async Task<ExternalShippingEmailInfo?> BuildEmailPayloadAsync(ExternalShipment s,InventoryBatch b,CancellationToken ct)
+    {
+        var contacts=TryReadContacts(s.ContactJson);
+        if(contacts==null || string.IsNullOrWhiteSpace(contacts.NotificationEmail)) return null;
+        var quote=await repository.ReadQuoteAsync(s.QuoteId,ct);
+        ShippingRoute? route=null;
+        if(quote!=null && !string.IsNullOrWhiteSpace(quote.SnapshotJson)) {
+            try { route=JsonSerializer.Deserialize<ShippingRoute>(quote.SnapshotJson); }
+            catch { route=null; }
+        }
+        var batchCode=!string.IsNullOrWhiteSpace(b.Code) ? b.Code : b.Id.ToString("N")[..8].ToUpperInvariant();
+        return new ExternalShippingEmailInfo(
+            ToEmail: contacts.NotificationEmail,
+            RecipientName: contacts.SenderName,
+            ProviderName: s.Provider,
+            ProviderOrderId: s.ProviderOrderId,
+            Status: s.Status,
+            ShareLink: s.ShareLink,
+            BatchCode: batchCode,
+            MaterialType: b.MaterialType,
+            WeightKg: b.DeclaredWeightKg,
+            Amount: s.Amount,
+            Currency: s.Currency,
+            ServiceType: quote?.ServiceType,
+            FromAddress: route?.FromAddress ?? "Kho xuất hàng",
+            ToAddress: route?.ToAddress ?? "Nhà máy nhận hàng",
+            SenderName: contacts.SenderName,
+            SenderPhone: contacts.SenderPhone,
+            RecipientContactName: contacts.RecipientName,
+            RecipientContactPhone: contacts.RecipientPhone,
+            Note: contacts.Note);
     }
     public async Task RefreshAsync(Guid shipmentId,CancellationToken ct)
     {

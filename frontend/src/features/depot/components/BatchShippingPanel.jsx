@@ -21,7 +21,7 @@ function ShippingActions({ batch, data }) {
   const [quote, setQuote] = useState(null);
   const [operationId, setOperationId] = useState(() => crypto.randomUUID());
   // Chỉ gợi ý khi mở biểu mẫu; refetch không ghi đè người giao/nhận người dùng đã sửa.
-  const [contacts, setContacts] = useState(() => ({ senderName: '', senderPhone: '', recipientName: '', recipientPhone: '', ...data.contactDefaults, note: '' }));
+  const [contacts, setContacts] = useState(() => ({ senderName: '', senderPhone: '', recipientName: '', recipientPhone: '', ...data.contactDefaults, notificationEmail: '', note: '' }));
   const [confirmed, setConfirmed] = useState(false);
   const save = useDepotMutation('put', `shipping/batches/${batch.id}/method`);
   const book = useDepotMutation('post', `shipping/batches/${batch.id}/book`);
@@ -33,11 +33,13 @@ function ShippingActions({ batch, data }) {
   const editable = ['DRAFT', 'LISTED', 'PENDING_APPROVAL', 'PENDING_FACTORY', 'TRANSPORT_READY', 'ACCEPTED', 'READY_FOR_PICKUP'].includes(batch.status) && !live;
   const busy = save.isPending || book.isPending || cancel.isPending || recover.isPending || refresh.isPending;
   const bookingQuote = quote ?? data.quote;
-  const missingContacts = Object.entries(contacts).some(([key, value]) => key !== 'note' && !value.trim());
+  const missingContacts = ['senderName', 'senderPhone', 'recipientName', 'recipientPhone'].some(key => !contacts[key]?.trim());
+  const validNotificationEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contacts.notificationEmail.trim());
   const bookingHint = method !== 'EXTERNAL' ? 'Chọn phương thức thuê vận chuyển ngoài để gọi xe.'
     : !bookingQuote ? 'Chưa có báo giá. Bấm “Lấy báo giá vận chuyển” ở phía trên trước khi gọi xe.'
       : missingContacts ? 'Điền đủ tên và số điện thoại của người giao, người nhận.'
-        : !confirmed ? 'Tích xác nhận đã kiểm tra loại xe, tải trọng và đồng ý chi phí.' : null;
+        : !validNotificationEmail ? 'Nhập email hợp lệ để tiếp nhận thông tin vận đơn và trạng thái từ bên vận chuyển.'
+          : !confirmed ? 'Tích xác nhận đã kiểm tra loại xe, tải trọng và đồng ý chi phí.' : null;
   const safeLink = (url) => { try { return new URL(url).protocol === 'https:'; } catch { return false; } };
   return <div className="space-y-3">
     <p>Đang sử dụng: <strong>{data.method === 'EXTERNAL' ? 'Thuê vận chuyển ngoài' : 'Xe tải của kho'}</strong></p>
@@ -54,6 +56,7 @@ function ShippingActions({ batch, data }) {
       <p className="text-sm">Đã gợi ý từ kho đang chọn và nhà máy nhận lô. Kiểm tra hoặc đổi sang người trực tiếp giao/nhận trước khi gọi xe.</p>
       <p className="text-sm">Lấy báo giá, nhập thông tin giao nhận rồi xác nhận gọi xe. Báo giá đang chọn sẽ được lưu cùng yêu cầu đặt xe; không cần nhập các mục chi phí khác bên dưới.</p>
       <div className="grid sm:grid-cols-2 gap-3">{[['senderName', 'Tên người giao tại kho'], ['senderPhone', 'Điện thoại người giao'], ['recipientName', 'Tên người nhận tại nhà máy'], ['recipientPhone', 'Điện thoại người nhận']].map(([key, label]) => <label key={key} className="block text-sm">{label}<Input className={inputClass} maxLength={key.endsWith('Phone') ? 20 : 100} value={contacts[key]} onChange={e => { setContacts({ ...contacts, [key]: e.target.value }); setOperationId(crypto.randomUUID()); }} /></label>)}</div>
+      <label className="block text-sm">Email tiếp nhận thông tin từ bên vận chuyển<Input type="email" className={inputClass} maxLength={254} placeholder="vd: khovua.vanchuyen@gmail.com" value={contacts.notificationEmail} onChange={e => { setContacts({ ...contacts, notificationEmail: e.target.value }); setOperationId(crypto.randomUUID()); }} /><span className="mt-1 block text-xs text-d-on-surface-variant">Mã vận đơn, link theo dõi và cập nhật trạng thái từ đơn vị vận chuyển sẽ gửi về email này (có thể khác email đăng ký tài khoản).</span></label>
       <label className="block text-sm">Ghi chú bốc xếp / số kiện / kích thước<Textarea className={inputClass} maxLength={500} value={contacts.note} onChange={e => { setContacts({ ...contacts, note: e.target.value }); setOperationId(crypto.randomUUID()); }} /></label>
       <label className="flex gap-2 text-sm"><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />Tôi đã kiểm tra loại xe, tải trọng, đóng gói và đồng ý chi phí trong báo giá.</label>
       {bookingHint && <p role="status" className="text-sm text-d-on-surface-variant">{bookingHint}</p>}
@@ -64,6 +67,7 @@ function ShippingActions({ batch, data }) {
     {shipment && <div className="rounded-xl bg-d-surface-accent p-3 space-y-2 text-sm">
       <p className="font-bold">{labels[shipment.status] ?? shipment.status}</p>
       <p>Mã vận đơn: {shipment.providerOrderId ?? 'Đang chờ xác nhận'}</p><p>Cước vận chuyển: {money(shipment.amount)}</p>
+      {shipment.notificationEmail && <p>Email nhận thông tin vận chuyển: <strong>{shipment.notificationEmail}</strong></p>}
       {safeLink(shipment.shareLink) && <a className="underline text-d-primary" href={shipment.shareLink} target="_blank" rel="noopener noreferrer">Theo dõi vận đơn</a>}
       <p>Kiểm tra gần nhất: {shipment.lastCheckedAt ? new Date(shipment.lastCheckedAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : 'Chưa kiểm tra'}</p>
       {!terminal.includes(shipment.status) && shipment.providerOrderId && <button type="button" className={secondaryButtonClass} disabled={busy} onClick={() => refresh.mutate()}>{refresh.isPending ? 'Đang đồng bộ…' : 'Đồng bộ trạng thái vận chuyển'}</button>}

@@ -52,6 +52,115 @@ namespace Retrack.API.Services.Shared
             }
         }
 
+        public async Task SendExternalShippingNotificationAsync(ExternalShippingEmailInfo info, CancellationToken ct = default)
+        {
+            if (string.IsNullOrWhiteSpace(info.ToEmail))
+                return;
+
+            var statusLabel = info.Status switch
+            {
+                "ASSIGNING_DRIVER" => "Đặt xe thành công — Đang tìm tài xế",
+                "ON_GOING" => "Tài xế đang trên đường đến kho lấy hàng",
+                "PICKED_UP" => "Tài xế đã lấy hàng — Đang vận chuyển tới nhà máy",
+                "COMPLETED" => "Đơn vị vận chuyển đã giao hàng tới nhà máy",
+                "CANCELED" => "Vận đơn đã được hủy",
+                "REJECTED" => "Đơn vị vận chuyển không bố trí được xe",
+                "EXPIRED" => "Vận đơn hết thời gian tìm xe",
+                _ => info.Status
+            };
+
+            var providerLabel = info.ProviderName switch
+            {
+                "AHAMOVE_SANDBOX" => "Ahamove (Sandbox)",
+                "DEMO" => "Đối tác vận chuyển (Demo)",
+                _ => info.ProviderName
+            };
+
+            var orderDisplay = string.IsNullOrWhiteSpace(info.ProviderOrderId) ? "Đang cập nhật" : info.ProviderOrderId;
+            var subject = $"[ReTrack] {statusLabel} — Mã vận đơn {orderDisplay}";
+
+            _logger.LogInformation(
+                "[RETRACK SHIPPING EMAIL] To: {Email} | Provider: {Provider} | Order: {OrderId} | Status: {Status} | Batch: {Batch}",
+                info.ToEmail, info.ProviderName, orderDisplay, info.Status, info.BatchCode);
+
+            var host = _config["Smtp:Host"];
+            var username = _config["Smtp:Username"];
+            var password = _config["Smtp:Password"];
+            if (string.IsNullOrWhiteSpace(host) || string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(password))
+            {
+                _logger.LogInformation("SMTP chưa cấu hình, bỏ qua gửi email vận chuyển tới {Email}.", info.ToEmail);
+                return;
+            }
+
+            try
+            {
+                static string Enc(string? v) => System.Net.WebUtility.HtmlEncode(v ?? "");
+                var safeTrackingLink = Uri.TryCreate(info.ShareLink, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps
+                    ? uri.ToString()
+                    : null;
+
+                var amountDisplay = $"{info.Amount:N0} {Enc(info.Currency)}";
+                var serviceRow = string.IsNullOrWhiteSpace(info.ServiceType)
+                    ? ""
+                    : $"<tr><td style=\"padding:6px 0;color:#64748b\">Loại xe / dịch vụ</td><td style=\"padding:6px 0;font-weight:600\">{Enc(info.ServiceType)}</td></tr>";
+                var noteRow = string.IsNullOrWhiteSpace(info.Note)
+                    ? ""
+                    : $"<tr><td style=\"padding:6px 0;color:#64748b\">Ghi chú giao hàng</td><td style=\"padding:6px 0\">{Enc(info.Note)}</td></tr>";
+                var trackingBlock = safeTrackingLink == null
+                    ? ""
+                    : $"<p style=\"margin:20px 0\"><a href=\"{Enc(safeTrackingLink)}\" style=\"display:inline-block;background:#15803d;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:8px;font-weight:600\">Theo dõi vận đơn trực tuyến</a></p>";
+
+                var html = $@"
+<div style=""font-family:Segoe UI,Arial,sans-serif;max-width:600px;margin:auto;color:#1e293b;line-height:1.6;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden"">
+    <div style=""background:#166534;color:#ffffff;padding:20px 24px"">
+        <h2 style=""margin:0;font-size:20px"">♻️ RETRACK — Thông báo vận chuyển bên thứ 3</h2>
+        <p style=""margin:6px 0 0;font-size:14px;opacity:0.92"">{Enc(statusLabel)}</p>
+    </div>
+    <div style=""padding:24px"">
+        <p style=""margin-top:0"">Xin chào <strong>{Enc(string.IsNullOrWhiteSpace(info.RecipientName) ? "Quý kho" : info.RecipientName)}</strong>,</p>
+        <p>Hệ thống ReTrack gửi đến bạn thông tin mới nhất cho vận đơn thuê ngoài của lô hàng <strong>{Enc(info.BatchCode)}</strong>:</p>
+        <table style=""width:100%;border-collapse:collapse;font-size:14px;margin:16px 0"">
+            <tr><td style=""padding:6px 0;color:#64748b;width:42%"">Đơn vị vận chuyển</td><td style=""padding:6px 0;font-weight:600"">{Enc(providerLabel)}</td></tr>
+            <tr><td style=""padding:6px 0;color:#64748b"">Mã vận đơn</td><td style=""padding:6px 0;font-weight:700;color:#15803d"">{Enc(orderDisplay)}</td></tr>
+            <tr><td style=""padding:6px 0;color:#64748b"">Trạng thái</td><td style=""padding:6px 0;font-weight:600"">{Enc(statusLabel)}</td></tr>
+            {serviceRow}
+            <tr><td style=""padding:6px 0;color:#64748b"">Loại phế liệu &amp; khối lượng</td><td style=""padding:6px 0"">{Enc(info.MaterialType)} — {info.WeightKg:N2} kg</td></tr>
+            <tr><td style=""padding:6px 0;color:#64748b"">Cước vận chuyển</td><td style=""padding:6px 0;font-weight:600"">{amountDisplay}</td></tr>
+            <tr><td style=""padding:6px 0;color:#64748b"">Điểm lấy hàng (Kho)</td><td style=""padding:6px 0"">{Enc(info.FromAddress)}</td></tr>
+            <tr><td style=""padding:6px 0;color:#64748b"">Người giao tại kho</td><td style=""padding:6px 0"">{Enc(info.SenderName)} ({Enc(info.SenderPhone)})</td></tr>
+            <tr><td style=""padding:6px 0;color:#64748b"">Điểm giao hàng (Nhà máy)</td><td style=""padding:6px 0"">{Enc(info.ToAddress)}</td></tr>
+            <tr><td style=""padding:6px 0;color:#64748b"">Người nhận tại nhà máy</td><td style=""padding:6px 0"">{Enc(info.RecipientContactName)} ({Enc(info.RecipientContactPhone)})</td></tr>
+            {noteRow}
+        </table>
+        {trackingBlock}
+        <p style=""color:#64748b;font-size:12px;margin-top:24px;border-top:1px solid #e2e8f0;padding-top:12px"">
+            Email này được gửi tự động từ hệ thống ReTrack tới địa chỉ email tiếp nhận vận chuyển bạn đã cung cấp khi đặt xe.
+        </p>
+    </div>
+</div>";
+
+                var message = new MimeMessage();
+                message.From.Add(new MailboxAddress(_config["Smtp:FromName"] ?? "ReTrack Platform", _config["Smtp:FromEmail"] ?? "noreply@retrack.vn"));
+                message.To.Add(new MailboxAddress(string.IsNullOrWhiteSpace(info.RecipientName) ? info.ToEmail : info.RecipientName, info.ToEmail));
+                message.Subject = subject;
+                message.Body = new BodyBuilder { HtmlBody = html }.ToMessageBody();
+
+                var port = int.TryParse(_config["Smtp:Port"], out var p) ? p : 587;
+                using var client = new SmtpClient();
+                await client.ConnectAsync(host, port, SecureSocketOptions.StartTls, ct);
+                await client.AuthenticateAsync(username, password, ct);
+                await client.SendAsync(message, ct);
+                await client.DisconnectAsync(true, ct);
+
+                _logger.LogInformation("✅ Gửi email thông báo vận chuyển thành công tới {Email} (Order {OrderId}, Status {Status}).",
+                    info.ToEmail, orderDisplay, info.Status);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "❌ Gửi email thông báo vận chuyển thất bại tới {Email} (Order {OrderId}).", info.ToEmail, orderDisplay);
+            }
+        }
+
         public async Task SendPasswordResetOtpAsync(string toEmail, string otpCode, string? recipientName = null)
         {
             var host = _config["Smtp:Host"];
