@@ -615,7 +615,7 @@ public sealed class InventoryBatchTests : IAsyncLifetime
         }
         await using (var failed = Open())
             await Assert.ThrowsAsync<DbUpdateException>(() => new Retrack.API.Services.Factory.FactoryQCService(failed, new ConfigurationBuilder().Build())
-                .QualityAsync(factoryOwnerId, id, new() { Accept = true, Grade = null!, PurityPercent = 99 }, default));
+                .QualityAsync(factoryOwnerId, id, new() { Accept = true, PurityPercent = 99999 }, default));
         await using var check = Open();
         Assert.Equal("WEIGHED", (await check.InventoryBatches.SingleAsync(x => x.Id == id)).Status);
         Assert.False(await check.Notifications.AnyAsync(x => x.UserId == ownerId && x.BatchId == id));

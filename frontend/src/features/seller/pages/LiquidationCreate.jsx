@@ -61,6 +61,14 @@ function validate(f) {
   return errors;
 }
 
+const SELLER_TERMS = [
+  'Thông tin, ảnh và số lượng hạng mục bạn đăng phải đúng thực tế; giá khởi điểm và bước giá không đổi sau khi đăng.',
+  'Phiên đóng đúng giờ đã đặt, không gia hạn. Giá trả cao nhất tại thời điểm đóng là giá trúng.',
+  'Bạn không được hủy hoặc bỏ phiên sau khi đã có kho trả giá; bỏ ngang có thể bị hạn chế đăng phiên mới.',
+  'Bạn phải để kho trúng thu gom đúng lịch hẹn trong thời hạn thu gom đã đặt.',
+  'RETRACK không thu phí hay giữ hộ tiền; hai bên tự thanh toán theo thỏa thuận đã ký.',
+];
+
 export default function LiquidationCreate() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -71,6 +79,8 @@ export default function LiquidationCreate() {
     surveyStart: inHours(0), surveyEnd: inHours(24), biddingStart: inHours(48), biddingEnd: inHours(72), collectionDays: '7',
     items: [emptyItem()],
   });
+  // Điều kiện đấu giá phải được đồng ý trước khi đăng (server kiểm tra lại và gửi email nội dung này).
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [images, setImages] = useState([]);
   const [uploading, setUploading] = useState(false);
   const [errors, setErrors] = useState({});
@@ -115,10 +125,11 @@ export default function LiquidationCreate() {
     const found = validate(form);
     setErrors(found);
     if (Object.keys(found).length) return toast.error('Vui lòng kiểm tra lại các trường được đánh dấu.');
+    if (!acceptedTerms) return toast.error('Bạn cần đồng ý điều kiện đấu giá trước khi đăng phiên.');
     // Khu vực công khai chỉ gồm phường/xã + tỉnh; số nhà và điện thoại chỉ kho đã đăng ký mới xem.
     const publicArea = `${form.area.ward.name}, ${form.area.province.name}`;
     createMutation.mutate({
-      operationId: operationId.current, title: form.title.trim(), description: form.description.trim(),
+      operationId: operationId.current, acceptedTerms, title: form.title.trim(), description: form.description.trim(),
       collectionTerms: form.collectionTerms.trim(), publicArea, address: `${form.street.trim()}, ${publicArea}`,
       contactPhone: form.contactPhone.trim(), imageUrls: images,
       surveyStart: new Date(form.surveyStart).toISOString(), surveyEnd: new Date(form.surveyEnd).toISOString(),
@@ -204,9 +215,20 @@ export default function LiquidationCreate() {
         <div className="md:col-span-2">{err('schedule')}</div>
       </section>
 
+      <section className="flex flex-col gap-3 rounded-2xl border border-d-border-subtle bg-d-surface-container-lowest p-5">
+        <h2 className="text-sm font-bold text-d-on-surface">Điều kiện đấu giá</h2>
+        <ol className="list-decimal space-y-1 pl-5 text-xs text-d-on-surface-variant">
+          {SELLER_TERMS.map((line) => <li key={line}>{line}</li>)}
+        </ol>
+        <label className="flex cursor-pointer items-start gap-3 text-sm text-d-on-surface">
+          <input type="checkbox" className="mt-0.5 h-4 w-4" checked={acceptedTerms} disabled={busy} onChange={(e) => setAcceptedTerms(e.target.checked)} />
+          <span>Tôi đã đọc và đồng ý các điều kiện trên. Nội dung này cũng được gửi tới email của tôi sau khi đăng.</span>
+        </label>
+      </section>
+
       <div className="flex justify-end gap-3">
         <Link to="/seller/liquidations" className="rounded-full border border-d-border-subtle px-6 py-3 text-sm font-semibold text-d-on-surface-variant">Hủy</Link>
-        <button type="submit" disabled={busy} className="rounded-full bg-d-primary px-6 py-3 text-sm font-semibold text-d-on-primary transition-all active:scale-95 disabled:opacity-50">
+        <button type="submit" disabled={busy || !acceptedTerms} className="rounded-full bg-d-primary px-6 py-3 text-sm font-semibold text-d-on-primary transition-all active:scale-95 disabled:opacity-50">
           {createMutation.isPending ? 'Đang đăng...' : 'Đăng phiên'}
         </button>
       </div>

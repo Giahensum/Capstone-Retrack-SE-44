@@ -10,6 +10,11 @@ namespace Retrack.API.Repositories;
 public sealed class LiquidationV2Repository(AppDbContext db) : ILiquidationV2Repository
 {
     public Task<bool> IsActiveSellerAsync(Guid id) => db.Users.AnyAsync(x => x.Id == id && x.Role == "SELLER" && x.IsActive);
+    public async Task<(string Email, string Name)?> ContactAsync(Guid userId)
+    {
+        var u = await db.Users.AsNoTracking().Where(x => x.Id == userId).Select(x => new { x.Email, x.FullName }).SingleOrDefaultAsync();
+        return u == null || string.IsNullOrWhiteSpace(u.Email) ? null : (u.Email, u.FullName);
+    }
     public Task LockOperationAsync(Guid id) => db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({id.ToString()}, 0))");
     public Task<LiquidationLot?> FindLotAsync(Guid id) => db.LiquidationLots.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id && x.FormatVersion == 2);
     public async Task<LiquidationLot?> LockLotAsync(Guid id)

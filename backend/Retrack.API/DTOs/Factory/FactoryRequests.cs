@@ -71,7 +71,8 @@ public class QualityRequest
     [Range(0, 100)] public decimal PurityPercent { get; set; }
     [Range(0, 100)] public decimal MoisturePercent { get; set; }
     [Range(0, 100)] public decimal ContaminationPercent { get; set; }
-    [Required, RegularExpression("^[ABC]$")] public string Grade { get; set; } = "";
+    /// <summary>Không còn dùng: phẩm cấp do server tự tính từ độ tinh khiết và tạp chất (giữ để client cũ không lỗi).</summary>
+    [RegularExpression("^([ABC])?$")] public string? Grade { get; set; }
     [StringLength(2000)] public string? Note { get; set; }
     [RegularExpression("^(RENEGOTIATE)?$")] public string? Resolution { get; set; }
 }
