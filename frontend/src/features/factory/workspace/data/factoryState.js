@@ -1,3 +1,4 @@
+import { qualityGrade } from "./qualityGrade.js";
 import { money as formatMoney } from '../../../../lib/money.js';
 export const STORAGE_KEY = "retrack.factory.v2";
 export const materials = {
@@ -326,7 +327,6 @@ export function transition(state, action) {
             Number(p[field]) <= 100,
           "Các tỷ lệ chất lượng phải từ 0 đến 100%.",
         );
-      requireThat(["A", "B", "C"].includes(p.grade), "Chọn Grade A, B hoặc C.");
       requireThat(
         ["accept", "reject"].includes(p.decision),
         "Chọn quyết định nghiệm thu.",
@@ -338,6 +338,7 @@ export function transition(state, action) {
       );
       order.qc = {
         ...p,
+        grade: qualityGrade(p.purity, p.contamination),
         purity: Number(p.purity),
         moisture: Number(p.moisture),
         contamination: Number(p.contamination),

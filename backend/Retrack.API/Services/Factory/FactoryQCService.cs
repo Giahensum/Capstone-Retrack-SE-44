@@ -87,7 +87,7 @@ public class FactoryQCService(AppDbContext db, IConfiguration configuration, Fac
         qc.PurityPercent = request.PurityPercent;
         qc.MoisturePercent = request.MoisturePercent;
         qc.ContaminationPercent = request.ContaminationPercent;
-        qc.Grade = request.Grade;
+        qc.Grade = QualityGradeRules.Compute(request.PurityPercent, request.ContaminationPercent);
         qc.Resolution = request.Accept ? null : request.Resolution;
         qc.QualityNote = request.Accept ? request.Note?.Trim() : $"{request.Resolution}: {request.Note?.Trim()}";
         qc.IsAccepted = request.Accept;

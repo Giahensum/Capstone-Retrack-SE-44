@@ -22,6 +22,7 @@ import {
   settlement,
   weigh,
 } from "../data/factoryState";
+import { qualityGrade } from "../data/qualityGrade";
 import { useFactoryOrder, useFactoryPage } from "../data/useFactoryData";
 import { downloadFactoryAttachment, uploadFactoryFeeProof } from "../data/factoryApi";
 
@@ -506,7 +507,6 @@ function QualityForm({ order, close }) {
     purity: "",
     moisture: "",
     contamination: "",
-    grade: "",
     decision: "accept",
     note: "",
     resolution: "RENEGOTIATE",
@@ -550,17 +550,15 @@ function QualityForm({ order, close }) {
             onChange={(e) => set(key, e.target.value)}
           />
         ))}
-        <Field label="Grade">
-          <Select
-            required
-            value={form.grade}
-            onChange={(e) => set("grade", e.target.value)}
-          >
-            <option value="">Chọn phẩm cấp</option>
-            {["A", "B", "C"].map((g) => (
-              <option key={g}>{g}</option>
-            ))}
-          </Select>
+        <Field label="Phẩm cấp (tự động)">
+          <input
+            readOnly
+            value={
+              form.purity !== "" && form.contamination !== ""
+                ? `Loại ${qualityGrade(form.purity, form.contamination)}`
+                : "Nhập độ tinh khiết và tạp chất"
+            }
+          />
         </Field>
       </div>
       {form.purity !== "" &&

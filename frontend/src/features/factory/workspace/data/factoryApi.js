@@ -286,7 +286,6 @@ export async function performFactoryAction(type, payload) {
         purityPercent: Number(payload.purity),
         moisturePercent: Number(payload.moisture),
         contaminationPercent: Number(payload.contamination),
-        grade: payload.grade,
         note: payload.note,
         resolution: payload.decision === "reject" ? payload.resolution : null,
       } });
