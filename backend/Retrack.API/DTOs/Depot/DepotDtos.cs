@@ -32,7 +32,8 @@ public record DepotPaymentDto(Guid Id, Guid DepotId, string SellerName, string S
     string? CollectorName, string Address, string Status, decimal GrossAmount,
     decimal NetAmount,
     string? PaymentProofUrl, string? CheckinImageUrl, DateTime CreatedAt, List<PaymentItemDto> Items,
-    string? PaymentMethod = null, string? PaymentReference = null);
+    string? PaymentMethod = null, string? PaymentReference = null,
+    string? ShiftIntakeStatus = null, Guid? ShiftIntakeReceiptId = null);
 public record PaymentSummaryDto(int PendingCount, decimal PendingAmount, int SentTodayCount, decimal SentTodayAmount);
 
 public sealed class PaymentProofDto

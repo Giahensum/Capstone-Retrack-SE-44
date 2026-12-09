@@ -34,16 +34,18 @@ public sealed class DepotPaymentReadRepository(AppDbContext db) : IDepotPaymentR
             _ => throw new ArgumentException("Thứ tự không hợp lệ.")
         };
         var offset = (long)(query.Page - 1) * query.PageSize;
+        var rows = offset > int.MaxValue ? [] : await Project(source.Skip((int)offset).Take(query.PageSize)).ToListAsync();
         return new PagedResult<DepotPaymentDto>
         {
-            Items = offset > int.MaxValue ? [] : await Project(source.Skip((int)offset).Take(query.PageSize)).ToListAsync(),
+            Items = rows.Select(ToDto).ToList(),
             TotalCount = count, Page = query.Page, PageSize = query.PageSize
         };
     }
 
     public async Task<DepotPaymentDto?> FindAsync(Guid depotId, Guid requestId)
     {
-        return await Project(Payments(depotId).Where(p => p.Id == requestId)).SingleOrDefaultAsync();
+        var row = await Project(Payments(depotId).Where(p => p.Id == requestId)).SingleOrDefaultAsync();
+        return row is null ? null : ToDto(row);
     }
 
     public async Task<PaymentSummaryDto> SummaryAsync(Guid depotId, DateTime start)
@@ -55,10 +57,40 @@ public sealed class DepotPaymentReadRepository(AppDbContext db) : IDepotPaymentR
             await sent.CountAsync(), await sent.SumAsync(p => p.NetAmount));
     }
 
-    private static IQueryable<DepotPaymentDto> Project(IQueryable<PickupRequest> source) => source.Select(p =>
-        new DepotPaymentDto(p.Id, p.TargetDepotId!.Value, p.Seller.FullName, p.Seller.Phone,
+    private sealed record PaymentProjection(Guid Id, Guid DepotId, string SellerName, string SellerPhone,
+        string? CollectorName, string Address, string Status, decimal GrossAmount, decimal NetAmount,
+        string? PaymentProofUrl, string? CheckinImageUrl, DateTime CreatedAt, List<PaymentItemDto> Items,
+        string? PaymentMethod, string? PaymentReference, string? DispatchReviewReason);
+
+    private static string? ParseShiftIntakeStatus(string? reason) => reason switch
+    {
+        "SHIFT_INTAKE_PENDING" => "PENDING",
+        var r when r != null && r.StartsWith("SHIFT_INTAKE_DRAFTED:", StringComparison.Ordinal) => "DRAFTED",
+        var r when r != null && r.StartsWith("SHIFT_INTAKE_VERIFIED:", StringComparison.Ordinal) => "VERIFIED",
+        var r when r != null && r.StartsWith("SHIFT_INTAKE_REJECTED:", StringComparison.Ordinal) => "REJECTED",
+        _ => null,
+    };
+
+    private static Guid? ParseShiftIntakeReceiptId(string? reason)
+    {
+        if (string.IsNullOrEmpty(reason)) return null;
+        var idx = reason.IndexOf(':');
+        if (idx < 0 || !reason.StartsWith("SHIFT_INTAKE_", StringComparison.Ordinal)) return null;
+        return Guid.TryParse(reason[(idx + 1)..], out var id) ? id : null;
+    }
+
+    private static DepotPaymentDto ToDto(PaymentProjection p) =>
+        new(p.Id, p.DepotId, p.SellerName, p.SellerPhone, p.CollectorName, p.Address, p.Status,
+            p.GrossAmount, p.NetAmount, p.PaymentProofUrl, p.CheckinImageUrl, p.CreatedAt, p.Items,
+            p.PaymentMethod, p.PaymentReference,
+            ParseShiftIntakeStatus(p.DispatchReviewReason),
+            ParseShiftIntakeReceiptId(p.DispatchReviewReason));
+
+    private static IQueryable<PaymentProjection> Project(IQueryable<PickupRequest> source) => source.Select(p =>
+        new PaymentProjection(p.Id, p.TargetDepotId!.Value, p.Seller.FullName, p.Seller.Phone,
             p.AcceptedCollector == null ? null : p.AcceptedCollector.FullName,
             p.Address, p.Status, p.GrossAmount, p.NetAmount,
             p.PaymentProofUrl, p.CheckinImageUrl, p.CreatedAt,
-            p.Items.OrderBy(i => i.Id).Select(i => new PaymentItemDto(i.MaterialType, i.WeightKg, i.PricePerKg, i.SubTotal)).ToList(), p.PaymentMethod, p.PaymentReference));
+            p.Items.OrderBy(i => i.Id).Select(i => new PaymentItemDto(i.MaterialType, i.WeightKg, i.PricePerKg, i.SubTotal)).ToList(),
+            p.PaymentMethod, p.PaymentReference, p.DispatchReviewReason));
 }

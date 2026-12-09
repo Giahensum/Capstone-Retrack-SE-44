@@ -369,4 +369,112 @@ public sealed class EmployeeDispatchTests : IAsyncLifetime
         Assert.Equal(5m, postedKg + pickupAutoKg);
     }
 
+    [Fact]
+    public async Task PaymentIsBlockedUntilGoodsReturnToDepotAndOwnerPostsVerifiedReceipt()
+    {
+        var pickup = new PickupRequest
+        {
+            SellerId = seller.Id,
+            TargetDepotId = depot.Id,
+            AcceptedCollectorId = first.Id,
+            Latitude = 16.05m,
+            Longitude = 108.22m,
+            Address = "Điểm thu gom kiểm soát thanh toán",
+            Status = "AWAITING_PAYMENT",
+            DispatchReviewReason = "SHIFT_INTAKE_PENDING",
+            GrossAmount = 100000m,
+            NetAmount = 100000m,
+            StockReceivedAt = TestNow,
+            Items = [new PickupRequestItem { MaterialType = "PET", WeightKg = 10m, PricePerKg = 10000m, SubTotal = 100000m }],
+        };
+        db.PickupRequests.Add(pickup);
+        await db.SaveChangesAsync();
+
+        var ownerRepo = new Retrack.API.Repositories.DepotOwnerRepository(db);
+        var payRead = new Retrack.API.Repositories.DepotPaymentReadRepository(db);
+        var scope = new DepotService(ownerRepo, payRead);
+        var uow = new Retrack.API.Repositories.DepotUnitOfWork(db);
+        var stock = new DepotStockService(new Retrack.API.Repositories.DepotStockRepository(db), new Retrack.API.Repositories.DepotBatchRepository(db), uow, scope);
+        var payments = new DepotPaymentService(ownerRepo, new Retrack.API.Repositories.DepotPaymentRepository(db), uow);
+
+        // 1. Hàng đang trên xe nhân viên (SHIFT_INTAKE_PENDING) -> CẤM thanh toán.
+        var detailPending = await payRead.FindAsync(depot.Id, pickup.Id);
+        Assert.Equal("PENDING", detailPending!.ShiftIntakeStatus);
+        await Assert.ThrowsAsync<DepotConflictException>(() =>
+            payments.MarkSentAsync(pickup.Id, depot.OwnerId, "https://proof.test/1.jpg", "BANK_TRANSFER", null));
+
+        // 2. Nhân viên bấm FULL mang hàng về kho -> tạo phiếu nháp (DRAFTED), VẪN CẤM thanh toán trước khi kiểm đếm.
+        await Service.ChangeAvailabilityAsync(first.Id, a.Id, new("FULL", "Chở hàng về kho kiểm đếm thực tế"), default);
+        var draft = Assert.Single(await db.DepotStockReceipts.Include(r => r.Lines).Where(r => r.DepotId == depot.Id).ToListAsync());
+        var detailDrafted = await payRead.FindAsync(depot.Id, pickup.Id);
+        Assert.Equal("DRAFTED", detailDrafted!.ShiftIntakeStatus);
+        Assert.Equal(draft.Id, detailDrafted.ShiftIntakeReceiptId);
+        await Assert.ThrowsAsync<DepotConflictException>(() =>
+            payments.MarkSentAsync(pickup.Id, depot.OwnerId, "https://proof.test/1.jpg", "BANK_TRANSFER", null));
+
+        // 3. Chủ kho cân lại thực tế còn 5 kg và ghi sổ nhập kho (POSTED) -> mở khóa thanh toán (VERIFIED).
+        draft.ReceivedAt = DateTime.UtcNow.AddMinutes(-1);
+        await db.SaveChangesAsync();
+        var loaded = await stock.GetAsync(depot.OwnerId, depot.Id, draft.Id);
+        await stock.UpdateDraftAsync(depot.OwnerId, depot.Id, draft.Id, new()
+        {
+            ExpectedRevision = loaded.Revision,
+            Reference = loaded.Reference,
+            PurchaseCost = loaded.PurchaseCost,
+            CostsConfirmed = true,
+            Lines = [new() { Kind = "MATERIAL", MaterialType = "PET", Name = "Nhựa PET", Unit = "kg", Quantity = 5m, ReferencePrice = 10000m, DirectCost = 0 }],
+            Expenses = [],
+        });
+        await stock.ReviewAsync(depot.OwnerId, depot.Id, draft.Id, "POSTED");
+
+        var detailVerified = await payRead.FindAsync(depot.Id, pickup.Id);
+        Assert.Equal("VERIFIED", detailVerified!.ShiftIntakeStatus);
+        Assert.Equal($"SHIFT_INTAKE_VERIFIED:{draft.Id:N}", (await Read(pickup.Id)).DispatchReviewReason);
+
+        // 4. Sau khi đã kiểm đếm nhập kho -> thanh toán cho Seller đúng số tiền đã thỏa thuận (100.000 đ) thành công.
+        var sent = await payments.MarkSentAsync(pickup.Id, depot.OwnerId, "https://proof.test/1.jpg", "BANK_TRANSFER", null);
+        Assert.Equal("PAYMENT_SENT", sent.Status);
+        var tx = Assert.Single(await db.PlatformTransactions.ToListAsync());
+        Assert.Equal(100000m, tx.TransactionAmount);
+        Assert.Equal(0m, tx.FeeAmount);
+    }
+
+    [Fact]
+    public async Task RejectedShiftHandoverReceiptKeepsPaymentBlocked()
+    {
+        var pickup = new PickupRequest
+        {
+            SellerId = seller.Id,
+            TargetDepotId = depot.Id,
+            AcceptedCollectorId = first.Id,
+            Latitude = 16.05m,
+            Longitude = 108.22m,
+            Address = "Điểm thu gom bị từ chối phiếu",
+            Status = "AWAITING_PAYMENT",
+            DispatchReviewReason = "SHIFT_INTAKE_PENDING",
+            GrossAmount = 50000m,
+            NetAmount = 50000m,
+            StockReceivedAt = TestNow,
+            Items = [new PickupRequestItem { MaterialType = "IRON", WeightKg = 5m, PricePerKg = 10000m, SubTotal = 50000m }],
+        };
+        db.PickupRequests.Add(pickup);
+        await db.SaveChangesAsync();
+
+        var ownerRepo = new Retrack.API.Repositories.DepotOwnerRepository(db);
+        var payRead = new Retrack.API.Repositories.DepotPaymentReadRepository(db);
+        var scope = new DepotService(ownerRepo, payRead);
+        var uow = new Retrack.API.Repositories.DepotUnitOfWork(db);
+        var stock = new DepotStockService(new Retrack.API.Repositories.DepotStockRepository(db), new Retrack.API.Repositories.DepotBatchRepository(db), uow, scope);
+        var payments = new DepotPaymentService(ownerRepo, new Retrack.API.Repositories.DepotPaymentRepository(db), uow);
+
+        await Service.ChangeAvailabilityAsync(first.Id, a.Id, new("FULL", "Chở hàng về kho kiểm đếm"), default);
+        var draft = Assert.Single(await db.DepotStockReceipts.Where(r => r.DepotId == depot.Id).ToListAsync());
+        await stock.ReviewAsync(depot.OwnerId, depot.Id, draft.Id, "REJECTED", "Thiếu hàng nghiêm trọng, cần làm việc lại với nhân viên");
+
+        var detailRejected = await payRead.FindAsync(depot.Id, pickup.Id);
+        Assert.Equal("REJECTED", detailRejected!.ShiftIntakeStatus);
+        await Assert.ThrowsAsync<DepotConflictException>(() =>
+            payments.MarkSentAsync(pickup.Id, depot.OwnerId, "https://proof.test/2.jpg", "BANK_TRANSFER", null));
+    }
+
 }

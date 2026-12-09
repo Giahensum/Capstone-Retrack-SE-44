@@ -171,6 +171,25 @@ public sealed partial class DepotStockService(IDepotStockRepository repository, 
         }
         if (action == "POSTED") { receipt.PostedAt = DateTime.UtcNow; receipt.PostedBy = userId; }
         receipt.Status = action; receipt.ReviewedBy = userId; receipt.ReviewedAt = DateTime.UtcNow; receipt.ReviewNote = reason?.Trim();
+        // Nếu là phiếu bàn giao ca thu gom của nhân viên: ghi sổ (POSTED) sẽ mở khóa thanh toán cho các đơn liên kết; từ chối (REJECTED) giữ khóa thanh toán.
+        if (receipt.SourceRevision != null && receipt.SourceRevision.StartsWith("EMPLOYEE_SHIFT_HANDOVER:", StringComparison.Ordinal))
+        {
+            if (action == "POSTED")
+            {
+                var unlocked = await repository.MarkShiftHandoverPickupsAsync(depotId, receipt.Id, "SHIFT_INTAKE_VERIFIED");
+                if (unlocked > 0)
+                {
+                    repository.AddNotice(Notification.ForDepot(await repository.OwnerIdAsync(depotId), depotId, "PAYMENT",
+                        "Đã kiểm đếm nhập kho — sẵn sàng thanh toán",
+                        $"Đã ghi sổ phiếu {receipt.Reference}. {unlocked} đơn thu gom đã được mở khóa để thanh toán cho người bán.",
+                        targetType: "RECEIPT", targetId: receipt.Id));
+                }
+            }
+            else if (action == "REJECTED")
+            {
+                await repository.MarkShiftHandoverPickupsAsync(depotId, receipt.Id, "SHIFT_INTAKE_REJECTED");
+            }
+        }
         if (action == "SUBMITTED" && !isOwner)
             repository.AddNotice(Notification.ForDepot(await repository.OwnerIdAsync(depotId), depotId, "STOCK",
                 "Phiếu nhập kho đang chờ duyệt", $"Nhân viên đã gửi phiếu {receipt.Reference}. Vui lòng kiểm tra hàng thực nhận và chi phí trước khi ghi sổ.", targetType: "RECEIPT", targetId: receipt.Id));

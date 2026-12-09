@@ -57,15 +57,24 @@ public sealed partial class EmployeeCollectionService
                 throw new DepotConflictException("Kết quả cân không còn khớp bản đã gửi. Liên hệ chủ kho để kiểm tra.");
             pickup.Status = "AWAITING_PAYMENT";
             pickup.StockReceivedAt ??= DateTime.UtcNow;
-            // Nếu nhân viên đang chạy ca thu gom, hàng chỉ lưu tạm chờ đưa về kho kiểm đếm khi báo đầy xe / ngừng ca.
-            if (pickup.TargetDepotId.HasValue
-                && await repository.HasShiftTodayAsync(userId, pickup.TargetDepotId.Value, DateTime.UtcNow, ct))
+            var isShiftIntake = pickup.TargetDepotId.HasValue
+                && await repository.HasShiftTodayAsync(userId, pickup.TargetDepotId.Value, DateTime.UtcNow, ct);
+            if (isShiftIntake)
             {
                 pickup.DispatchReviewReason = "SHIFT_INTAKE_PENDING";
             }
             var ownerId = await repository.OwnerIdAsync(pickup.TargetDepotId, ct);
-            Notify(ownerId, "Đơn thu gom chờ thanh toán", $"Đơn #{code}: người bán đã đồng ý kết quả cân. Nhân viên đã bàn giao, vui lòng kiểm tra và thanh toán.", pickup.Id);
-            Notify(pickup.SellerId, "Đang chờ chủ kho thanh toán", $"Đơn #{code} đã được bàn giao cho chủ kho để thực hiện thanh toán.", pickup.Id);
+            Notify(ownerId,
+                isShiftIntake ? "Đơn thu gom chờ hàng về kho kiểm đếm" : "Đơn thu gom chờ thanh toán",
+                isShiftIntake
+                    ? $"Đơn #{code}: người bán đã đồng ý kết quả cân. Hàng đang trên xe nhân viên, vui lòng kiểm đếm nhập kho khi nhân viên chở hàng về rồi mới thanh toán."
+                    : $"Đơn #{code}: người bán đã đồng ý kết quả cân. Nhân viên đã bàn giao, vui lòng kiểm tra và thanh toán.",
+                pickup.Id);
+            Notify(pickup.SellerId, "Đang chờ chủ kho thanh toán",
+                isShiftIntake
+                    ? $"Đơn #{code} đã hoàn tất thu gom. Chủ kho sẽ thanh toán cho bạn ngay sau khi nhận hàng về kho kiểm đếm."
+                    : $"Đơn #{code} đã được bàn giao cho chủ kho để thực hiện thanh toán.",
+                pickup.Id);
         }
         pickup.UpdatedAt = DateTime.UtcNow;
         repository.AddEvent(new EmployeeCollectionEvent
@@ -100,12 +109,13 @@ public sealed partial class EmployeeCollectionService
 
     private static readonly decimal[] QuickSampleWeights = [5m, 6m, 8m, 9m, 10m, 12m, 14m, 15m, 16m, 18m, 20m, 22m, 25m];
 
-    // Hoàn tất nhanh đơn trong khung giờ (phục vụ demo thu gom nhiều đơn rồi gom 1 lần về kho khi báo đầy xe / ngừng ca).
+    // Hoàn tất nhanh bước hiện trường (Demo): chọn ngẫu nhiên 2–3 phế liệu theo giá kho, chuyển AWAITING_PAYMENT
+    // và gắn SHIFT_INTAKE_PENDING để vẫn đi qua đúng quy trình: báo đầy xe/ngừng ca -> Chủ kho kiểm đếm nhập kho -> mở khóa thanh toán.
     public async Task<EmployeeCollectionDto> QuickCompleteAsync(Guid userId, Guid pickupId, CancellationToken ct)
     {
         await using var transaction = await work.BeginAsync(ct);
         var pickup = await OwnAsync(userId, pickupId, true, ct);
-        if (pickup.Status == "DONE")
+        if (pickup.Status is "AWAITING_PAYMENT" or "PAYMENT_SENT" or "DONE")
         {
             var alreadyDone = await Snapshot(pickup, ct);
             await transaction.CommitAsync(ct);
@@ -189,13 +199,12 @@ public sealed partial class EmployeeCollectionService
         pickup.CheckinImageUrl ??= checkIn.ImageUrl;
         pickup.GrossAmount = gross;
         pickup.NetAmount = gross;
-        pickup.Status = "DONE";
+        pickup.Status = "AWAITING_PAYMENT";
         pickup.StockReceivedAt ??= now;
-        pickup.PaymentMethod ??= "CASH";
-        pickup.PaymentReference ??= $"QUICK-{code}";
         pickup.UpdatedAt = now;
-        if (pickup.TargetDepotId.HasValue
-            && await repository.HasShiftTodayAsync(userId, pickup.TargetDepotId.Value, now, ct))
+        var isShiftIntake = pickup.TargetDepotId.HasValue
+            && await repository.HasShiftTodayAsync(userId, pickup.TargetDepotId.Value, now, ct);
+        if (isShiftIntake)
         {
             pickup.DispatchReviewReason = "SHIFT_INTAKE_PENDING";
         }
@@ -231,14 +240,25 @@ public sealed partial class EmployeeCollectionService
                 Kind = "HANDED_OVER",
                 Revision = revision,
                 FromStatus = "SELLER_CONFIRMED",
-                ToStatus = "DONE",
+                ToStatus = "AWAITING_PAYMENT",
                 SnapshotJson = snapshotJson,
                 CreatedAt = now,
             });
         }
 
-        Notify(pickup.SellerId, "Đơn thu gom đã hoàn tất", $"Đơn #{code} đã hoàn tất thu gom ({finalItems.Sum(i => i.WeightKg):0.##} kg · {gross:N0} đ).", pickup.Id);
-        Notify(userId, "Đã hoàn tất đơn thu gom", $"Đơn #{code} đã hoàn tất ({finalItems.Sum(i => i.WeightKg):0.##} kg). Hàng được lưu tạm chờ báo đầy xe / ngừng ca để nhập kho.", pickup.Id);
+        var ownerId = await repository.OwnerIdAsync(pickup.TargetDepotId, ct);
+        Notify(ownerId,
+            isShiftIntake ? "Đơn thu gom chờ hàng về kho kiểm đếm" : "Đơn thu gom chờ thanh toán",
+            isShiftIntake
+                ? $"Đơn #{code} đã hoàn tất thu gom ({finalItems.Sum(i => i.WeightKg):0.##} kg · {gross:N0} đ). Chờ nhân viên chở hàng về kho kiểm đếm nhập kho trước khi thanh toán."
+                : $"Đơn #{code} đã hoàn tất thu gom ({finalItems.Sum(i => i.WeightKg):0.##} kg · {gross:N0} đ), chờ thanh toán.",
+            pickup.Id);
+        Notify(pickup.SellerId, "Đang chờ chủ kho thanh toán",
+            $"Đơn #{code} đã hoàn tất thu gom ({finalItems.Sum(i => i.WeightKg):0.##} kg · {gross:N0} đ). Chủ kho sẽ thanh toán sau khi hàng về kho kiểm đếm.",
+            pickup.Id);
+        Notify(userId, "Đã hoàn tất thu gom tại điểm bán",
+            $"Đơn #{code} ({finalItems.Sum(i => i.WeightKg):0.##} kg) đang chờ báo đầy xe / ngừng ca để mang về kho kiểm đếm và mở thanh toán.",
+            pickup.Id);
 
         await work.SaveAsync(ct);
         var result = await Snapshot(pickup, ct);
