@@ -5,6 +5,7 @@ import time
 import base64
 import logging
 import unicodedata
+from functools import lru_cache
 from typing import Optional, List
 from fastapi import FastAPI, File, UploadFile, HTTPException, Form
 from fastapi.middleware.cors import CORSMiddleware
@@ -13,6 +14,7 @@ from pydantic import BaseModel
 import torch
 import torchvision.transforms as transforms
 from torchvision import models
+from torchvision.ops import nms
 from PIL import Image
 import numpy as np
 import cv2
@@ -735,21 +737,6 @@ def _run_classification(image_np_rgb: np.ndarray):
     }
 
 
-BULK_DENSITIES = {
-    'metal': 3.8,
-    'battery': 6.5,
-    'brown-glass': 2.5,
-    'green-glass': 2.5,
-    'white-glass': 2.5,
-    'paper': 1.4,
-    'cardboard': 1.2,
-    'clothes': 1.0,
-    'shoes': 0.9,
-    'trash': 0.8,
-    'biological': 0.8,
-    'plastic': 0.45,
-}
-
 YOLO_TO_RETRACK_PRIMARY = {
     'bottle': 'plastic',
     'wine glass': 'white-glass',
@@ -834,113 +821,217 @@ def _suppress_contained_boxes(raw_boxes, img_area=1):
     return kept
 
 
-def _run_mixed_classification(image_np_rgb: np.ndarray):
-    ih, iw = image_np_rgb.shape[:2]
-    # Dùng imgsz=960 và agnostic_nms=True để bắt nhạy các chai/lon nhỏ trong đống rác và chống vẽ trùng 2 khung trên cùng 1 vật thể
-    yolo_res = yolo_model(image_np_rgb, imgsz=960, conf=0.18, iou=0.45, agnostic_nms=True, verbose=False)
-
-    raw_candidates = []
-    if yolo_res and len(yolo_res[0].boxes) > 0:
-        img_area = ih * iw
-        for idx, box in enumerate(yolo_res[0].boxes):
+def _detect_mixed_candidates(image_bgr, regions):
+    ih, iw = image_bgr.shape[:2]
+    crops = [np.ascontiguousarray(image_bgr[y1:y2, x1:x2]) for x1, y1, x2, y2 in regions]
+    results = yolo_model(crops, imgsz=960, conf=0.18, iou=0.45, agnostic_nms=True, verbose=False)
+    candidates = []
+    for (x1, y1, x2, y2), result in zip(regions, results):
+        width, height = x2 - x1, y2 - y1
+        for box in result.boxes:
             conf = float(box.conf[0])
             cls_name = yolo_model.names.get(int(box.cls[0]), "").lower()
             if cls_name in NON_WASTE_COCO_CLASSES:
                 continue
             if cls_name in FOOD_COCO_CLASSES and conf < 0.45:
                 continue
-
-            bx1, by1, bx2, by2 = map(int, box.xyxy[0])
-            bx1 = max(0, min(iw - 1, bx1))
-            by1 = max(0, min(ih - 1, by1))
-            bx2 = max(bx1 + 15, min(iw, bx2))
-            by2 = max(by1 + 15, min(ih, by2))
-            area = max((bx2 - bx1) * (by2 - by1), 1)
-            if area / img_area < 0.015 or area / img_area > 0.92:
+            if cls_name not in YOLO_TO_RETRACK_PRIOR and cls_name not in CLASS_IDX and conf < 0.50:
                 continue
 
-            raw_candidates.append({
-                'idx': idx,
-                'box': (bx1, by1, bx2, by2),
+            bx1, by1, bx2, by2 = map(int, box.xyxy[0])
+            bx1, by1 = max(0, bx1), max(0, by1)
+            bx2, by2 = min(width, bx2), min(height, by2)
+            if min(bx2 - bx1, by2 - by1) < 12:
+                continue
+            area = (bx2 - bx1) * (by2 - by1)
+            if not 0.001 <= area / (ih * iw) <= 0.92:
+                continue
+            # Bỏ vật thể bị cắt bởi biên trong của ô. Ô chồng lấn hoặc ảnh gốc có thể thấy đủ vật thể.
+            if ((x1 > 0 and bx1 <= 3) or (y1 > 0 and by1 <= 3)
+                    or (x2 < iw and bx2 >= width - 3) or (y2 < ih and by2 >= height - 3)):
+                continue
+            candidates.append({
+                'box': (x1 + bx1, y1 + by1, x1 + bx2, y1 + by2),
                 'yolo_cls': cls_name,
                 'yolo_conf': conf,
                 'area': area,
             })
+    return candidates
 
-    filtered_candidates = _suppress_contained_boxes(raw_candidates, img_area=ih * iw)
+
+MIXED_MATERIAL_PROMPTS = (
+    'a clear plastic water bottle', 'a crushed plastic beverage bottle', 'a colored plastic bottle',
+    'a metal beer can', 'an aluminum soda can', 'a crushed aluminum can',
+    'a glass drink bottle', 'a cardboard carton', 'a plastic sack', 'a shoe', 'a person',
+)
+MIXED_MATERIAL_LABELS = ('plastic',) * 3 + ('metal',) * 3
+MIXED_MATERIAL_THRESHOLDS = {'plastic': 0.33, 'metal': 0.40}
+
+
+@lru_cache(maxsize=1)
+def _load_mixed_material_detector():
+    # Làm việc ngoại tuyến với mô hình tùy chọn. Chỉ Multi Scan nạp trọng số này.
+    model_dir = os.environ.get('RETRACK_MULTI_OWLV2_PATH') or os.path.join(BASE_DIR, 'models', 'multiscan-owlv2')
+    if not os.path.isfile(os.path.join(model_dir, 'model.safetensors')):
+        return None
+    try:
+        from transformers import Owlv2ForObjectDetection, Owlv2Processor
+        processor = Owlv2Processor.from_pretrained(model_dir, local_files_only=True)
+        detector = Owlv2ForObjectDetection.from_pretrained(
+            model_dir, local_files_only=True, use_safetensors=True,
+        ).eval().to(DEVICE)
+    except (ImportError, OSError, RuntimeError, ValueError) as error:
+        logger.warning("Không nạp được OWLv2 cho Multi Scan: %s", error)
+        return None
+    return processor, detector
+
+
+def _merge_mixed_material_boxes(candidates):
+    ordered = sorted(candidates, key=lambda item: item['conf'] * item['objectness'], reverse=True)
+    boxes = np.asarray([item['box'] for item in ordered], dtype=np.float32)
+    areas = np.asarray([item['area'] for item in ordered], dtype=np.float32)
+    remaining = np.arange(len(ordered))
+    kept = []
+    while remaining.size:
+        best, remaining = remaining[0], remaining[1:]
+        kept.append(ordered[best])
+        top_left = np.maximum(boxes[best, :2], boxes[remaining, :2])
+        bottom_right = np.minimum(boxes[best, 2:], boxes[remaining, 2:])
+        intersection = np.prod(np.maximum(0, bottom_right - top_left), axis=1)
+        smaller = np.minimum(areas[best], areas[remaining])
+        larger = np.maximum(areas[best], areas[remaining])
+        overlap = intersection / (areas[best] + areas[remaining] - intersection)
+        nested = (intersection / smaller > 0.85) & (larger < 2.7 * smaller)
+        remaining = remaining[(overlap <= 0.38) & ~nested]
+    return kept
+
+
+def _detect_mixed_materials(image_rgb):
+    detector_bundle = _load_mixed_material_detector()
+    if detector_bundle is None:
+        return []
+    processor, detector = detector_bundle
+    height, width = image_rgb.shape[:2]
+    use_tiles = min(width, height) >= 480
+    thresholds = MIXED_MATERIAL_THRESHOLDS if use_tiles else {'plastic': 0.38, 'metal': 0.50}
+    regions = [(0, 0, width, height, 512 if use_tiles else 640)]
+    if use_tiles:
+        # Chồng lấn hai chiều để thấy trọn vật thể nằm trên đường chia ô.
+        tile_w, tile_h = round(width * 0.44), round(height * 0.44)
+        regions.extend(
+            (x, y, x + tile_w, y + tile_h, 416)
+            for y in (0, (height - tile_h) // 2, height - tile_h)
+            for x in (0, (width - tile_w) // 2, width - tile_w)
+        )
+
+    candidates = []
+    min_threshold = min(thresholds.values())
+    with torch.inference_mode():
+        for left, top, right, bottom, size in regions:
+            image = Image.fromarray(image_rgb[top:bottom, left:right])
+            inputs = processor(
+                text=[list(MIXED_MATERIAL_PROMPTS)], images=image,
+                size={'height': size, 'width': size}, return_tensors='pt',
+            ).to(DEVICE)
+            outputs = detector(**inputs, interpolate_pos_encoding=True)
+            group_scores = torch.stack([
+                outputs.logits[..., :3].amax(dim=-1),
+                outputs.logits[..., 3:6].amax(dim=-1),
+                outputs.logits[..., 6:].amax(dim=-1),
+            ], dim=-1).sigmoid()
+            leaders = group_scores.topk(2, dim=-1).values
+            objectness = outputs.objectness_logits.sigmoid()
+            supported = (leaders[..., 0] - leaders[..., 1] >= 0.025) & (objectness >= 0.28)
+            outputs.logits = outputs.logits.masked_fill(~supported.unsqueeze(-1), -torch.inf)
+            result = processor.image_processor.post_process_object_detection(
+                outputs, threshold=min_threshold, target_sizes=[(image.height, image.width)],
+            )[0]
+            kept_objectness = objectness[supported & (leaders[..., 0] > min_threshold)]
+            for coords, confidence, label, object_score in zip(
+                result['boxes'].tolist(), result['scores'].tolist(),
+                result['labels'].tolist(), kept_objectness.tolist(),
+            ):
+                # Các prompt nền giúp phân biệt chai thủy tinh, túi và người với chai/lon.
+                if label >= len(MIXED_MATERIAL_LABELS):
+                    continue
+                key = MIXED_MATERIAL_LABELS[label]
+                if confidence < thresholds[key]:
+                    continue
+                x1, y1, x2, y2 = map(round, coords)
+                if ((left > 0 and x1 < 3) or (right < width and x2 > image.width - 3)
+                        or (top > 0 and y1 < 3) or (bottom < height and y2 > image.height - 3)):
+                    continue
+                x1, y1 = max(0, x1), max(0, y1)
+                x2, y2 = min(image.width, x2), min(image.height, y2)
+                if min(x2 - x1, y2 - y1) < 9:
+                    continue
+                area = (x2 - x1) * (y2 - y1)
+                if area > width * height * 0.18:
+                    continue
+                candidates.append({
+                    'box': (x1 + left, y1 + top, x2 + left, y2 + top),
+                    'retrack_cls': key,
+                    'conf': confidence,
+                    'objectness': object_score,
+                    'area': area,
+                })
+    return _merge_mixed_material_boxes(candidates) if candidates else []
+
+
+def _run_mixed_classification(image_np_rgb: np.ndarray):
+    ih, iw = image_np_rgb.shape[:2]
+    # Ultralytics nhận NumPy ở BGR. EfficientNet vẫn nhận vùng ảnh ở RGB.
+    image_bgr = np.ascontiguousarray(image_np_rgb[:, :, ::-1])
+    candidates = _detect_mixed_candidates(image_bgr, [(0, 0, iw, ih)])
+    filtered = _suppress_contained_boxes(candidates, img_area=ih * iw)
+    if len(filtered) < 4 and min(ih, iw) >= 480:
+        tile_w, tile_h = round(iw * 0.62), round(ih * 0.62)
+        regions = [(x, y, x + tile_w, y + tile_h)
+                   for y in (0, ih - tile_h) for x in (0, iw - tile_w)]
+        candidates.extend(_detect_mixed_candidates(image_bgr, regions))
+        filtered = _suppress_contained_boxes(candidates, img_area=ih * iw)
+
     detected_boxes = []
-    for cand in filtered_candidates:
-        bx1, by1, bx2, by2 = cand['box']
-        cls_name = cand['yolo_cls']
-        conf = cand['yolo_conf']
-        area = cand['area']
+    # Giới hạn số vùng và xử lý theo lô để dự báo giữ thời gian phản hồi ổn định.
+    filtered = filtered[:24]
+    with torch.inference_mode():
+        for start in range(0, len(filtered), 8):
+            batch = filtered[start:start + 8]
+            crops = [_padded_crop(image_np_rgb, *cand['box'], pad=0.06) for cand in batch]
+            tensors = torch.stack([img_transform(Image.fromarray(crop)) for crop in crops]).to(DEVICE)
+            for cand, crop, logits in zip(batch, crops, classifier_model(tensors).cpu().numpy()):
+                cls_name, conf = cand['yolo_cls'], cand['yolo_conf']
+                prior = _get_yolo_semantic_prior(cls_name, conf)
+                boost = _apply_visual_heuristics(logits, crop, '', yolo_cls=cls_name)
+                probs = torch.softmax(torch.from_numpy(logits + prior + boost), dim=0)
+                scores, indices = torch.topk(probs, 2)
+                best_conf = float(scores[0])
+                if best_conf < 0.30 or best_conf - float(scores[1]) < 0.06:
+                    continue
+                detected_boxes.append({
+                    **cand,
+                    'retrack_cls': CLASSES[int(indices[0])],
+                    'conf': best_conf,
+                })
 
-        crop = _padded_crop(image_np_rgb, bx1, by1, bx2, by2, pad=0.06)
-        if crop.shape[0] < 12 or crop.shape[1] < 12:
-            continue
+    material_boxes = []
+    if min(ih, iw) >= 320:
+        try:
+            material_boxes = _detect_mixed_materials(image_np_rgb)
+        except (RuntimeError, ValueError):
+            logger.warning("OWLv2 không xử lý được ảnh Multi Scan, dùng kết quả YOLO/EfficientNet.", exc_info=True)
+    if material_boxes:
+        # Với vật thể xuất hiện ở cả hai mô hình, dùng nhãn trực tiếp từ detector chai/lon.
+        if len(material_boxes) >= 6:
+            detected_boxes = [item for item in detected_boxes if item['conf'] >= 0.70]
+        combined = material_boxes + detected_boxes
+        coordinates = torch.tensor([item['box'] for item in combined], dtype=torch.float32)
+        scores = torch.tensor([item['conf'] + (1 if i < len(material_boxes) else 0)
+                               for i, item in enumerate(combined)])
+        detected_boxes = [combined[i] for i in nms(coordinates, scores, 0.45).tolist()]
 
-        pil_crop = Image.fromarray(crop).convert('RGB')
-        tensor = img_transform(pil_crop).unsqueeze(0).to(DEVICE)
-        with torch.no_grad():
-            logits = classifier_model(tensor)[0].cpu().numpy()
-
-        yolo_prior = _get_yolo_semantic_prior(cls_name, max(conf, 0.35))
-        vis_boost = _apply_visual_heuristics(logits, crop, '', yolo_cls=cls_name)
-        adj_logits = torch.tensor(logits + yolo_prior + vis_boost)
-        probs = torch.softmax(adj_logits, dim=0)
-
-        best_idx = probs.argmax().item()
-        eff_cls = CLASSES[best_idx]
-        eff_conf = float(probs[best_idx])
-
-        detected_boxes.append({
-            'idx': cand['idx'],
-            'box': (bx1, by1, bx2, by2),
-            'yolo_cls': cls_name,
-            'retrack_cls': eff_cls,
-            'conf': eff_conf,
-            'area': area
-        })
-
-    # Nếu YOLO không phát hiện đủ >= 2 vật thể trong đống phế liệu (hoặc ảnh phế liệu dẹp hỗn hợp):
-    # Áp dụng cơ chế Multi-Region Spatial Classification bằng EfficientNet-B4 trên các phân vùng ảnh
-    if len(detected_boxes) < 2:
-        # Chia ảnh thành 3 phân vùng không gian trọng điểm (trái, giữa, phải) để phân loại chuyên sâu
-        segment_regions = [
-            (int(iw * 0.02), int(ih * 0.05), int(iw * 0.36), int(ih * 0.95)),
-            (int(iw * 0.35), int(ih * 0.05), int(iw * 0.68), int(ih * 0.95)),
-            (int(iw * 0.67), int(ih * 0.05), int(iw * 0.98), int(ih * 0.95)),
-        ]
-        detected_boxes = []
-        for s_idx, (sx1, sy1, sx2, sy2) in enumerate(segment_regions):
-            crop = image_np_rgb[sy1:sy2, sx1:sx2]
-            pil_crop = Image.fromarray(crop).convert('RGB')
-            tensor = img_transform(pil_crop).unsqueeze(0).to(DEVICE)
-            with torch.no_grad():
-                logits = classifier_model(tensor)[0].cpu()
-            probs = torch.softmax(logits, dim=0)
-            best_idx = probs.argmax().item()
-            seg_cls = CLASSES[best_idx]
-            seg_conf = float(probs[best_idx])
-            s_area = max((sx2 - sx1) * (sy2 - sy1), 1)
-
-            detected_boxes.append({
-                'idx': s_idx,
-                'box': (sx1, sy1, sx2, sy2),
-                'yolo_cls': 'segment',
-                'retrack_cls': seg_cls,
-                'conf': seg_conf,
-                'area': s_area
-            })
-
-    # Calculate physical bulk density mass scores
+    has_multiple = len(detected_boxes) >= 2
     total_area = sum(b['area'] for b in detected_boxes)
-    for b in detected_boxes:
-        density = BULK_DENSITIES.get(b['retrack_cls'], 1.0)
-        b['density'] = density
-        b['mass_score'] = b['area'] * density * b['conf']
-
-    total_mass = sum(b['mass_score'] for b in detected_boxes)
 
     detected_objects = []
     for i, b in enumerate(detected_boxes):
@@ -948,7 +1039,6 @@ def _run_mixed_classification(image_np_rgb: np.ndarray):
         meta = METADATA.get(b['retrack_cls'], {})
         color = BOX_COLORS[i % len(BOX_COLORS)]
         vis_pct = round((b['area'] / total_area) * 100.0, 1) if total_area > 0 else 0.0
-        wt_pct = round((b['mass_score'] / total_mass) * 100.0, 1) if total_mass > 0 else 0.0
 
         detected_objects.append({
             'id': f"box_{b['retrack_cls']}_{i+1:02d}",
@@ -957,9 +1047,8 @@ def _run_mixed_classification(image_np_rgb: np.ndarray):
             'material_type': meta.get('material_type', 'OTHER'),
             'confidence': round(b['conf'] * 100.0, 1),
             'visual_area_percent': vis_pct,
-            'physical_weight_percent': wt_pct,
-            'estimated_share_percent': wt_pct,
-            'bulk_density': b['density'],
+            'physical_weight_percent': 0.0,
+            'estimated_share_percent': 0.0,
             'color': color,
             'is_recyclable': meta.get('is_recyclable', True),
             'price_range': meta.get('price_range', ''),
@@ -975,12 +1064,15 @@ def _run_mixed_classification(image_np_rgb: np.ndarray):
             }
         })
 
-    obj_summary = ", ".join([f"{o.get('name_vi', '')} ~{o.get('estimated_share_percent', 0)} %" for o in detected_objects])
-    unique_names = list(dict.fromkeys([o.get('name_vi', '') for o in detected_objects if o.get('name_vi')]))
-    natural_names_str = ", ".join(unique_names) if unique_names else "nhiều loại vật liệu tái chế"
-
     real_avg_conf = round(sum(o['confidence'] for o in detected_objects) / max(len(detected_objects), 1), 1)
-    is_yolo_multi = any(b.get('yolo_cls') != 'segment' for b in detected_boxes)
+    bounds = None
+    if detected_objects:
+        x1 = min(b['box'][0] for b in detected_boxes)
+        y1 = min(b['box'][1] for b in detected_boxes)
+        x2 = max(b['box'][2] for b in detected_boxes)
+        y2 = max(b['box'][3] for b in detected_boxes)
+        bounds = {"x1": x1, "y1": y1, "x2": x2, "y2": y2, "width": x2 - x1,
+                  "height": y2 - y1, "image_width": iw, "image_height": ih}
 
     return {
         "success": True,
@@ -988,33 +1080,27 @@ def _run_mixed_classification(image_np_rgb: np.ndarray):
         "primary_class": "mixed_pile",
         "name_vi": "Đống phế liệu hỗn hợp đa vật thể",
         "material_type": "MIXED",
-        "is_recyclable": True,
+        "is_recyclable": any(obj['is_recyclable'] for obj in detected_objects),
         "confidence": real_avg_conf,
-        "box_status": f"YOLO: {len(detected_objects)} Objects Detected" if is_yolo_multi else f"Spatial Regions: {len(detected_objects)} Zones",
-        "bounding_box": {
-            "x1": min(b['bounding_box']['x1'] for b in detected_objects),
-            "y1": min(b['bounding_box']['y1'] for b in detected_objects),
-            "x2": max(b['bounding_box']['x2'] for b in detected_objects),
-            "y2": max(b['bounding_box']['y2'] for b in detected_objects),
-            "width": max(b['bounding_box']['x2'] for b in detected_objects) - min(b['bounding_box']['x1'] for b in detected_objects),
-            "height": max(b['bounding_box']['y2'] for b in detected_objects) - min(b['bounding_box']['y1'] for b in detected_objects),
-            "image_width": iw,
-            "image_height": ih,
-        },
+        "box_status": f"{'OWLv2 + YOLO' if material_boxes else 'YOLO'}: {len(detected_objects)} Objects Detected",
+        "mixed_scan_status": "review_required" if has_multiple else "insufficient_evidence",
+        "bounding_box": bounds,
         "icon": "layers",
         "unit": "kg",
-        "price_range": "3.000 - 26.000 đ/kg (Định giá tổng hợp)",
-        "recycling_tip": "Đống phế liệu có nhiều thành phần giá trị cao. Tỷ lệ % đã được chuẩn hóa theo hệ số tỷ trọng khối lượng riêng vật lý.",
-        "suggested_description": f"Cần bán đợt phế liệu tổng hợp gồm: {natural_names_str}. Hàng đã gom tập trung tại điểm hẹn, nhờ nhân viên kho đến hỗ trợ phân loại và cân thực tế.",
+        "price_range": "",
+        "recycling_tip": "Kiểm tra vật liệu và bổ sung vật thể bị che. Khối lượng thực tế được xác định khi cân.",
+        "suggested_description": "",
         "top_predictions": [],
         "detected_objects": detected_objects,
-        "mixed_summary": f"Đống phế liệu hỗn hợp gồm {len(detected_objects)} nhóm vật liệu, đã áp dụng chuẩn hóa tỷ trọng khối lượng riêng (Bulk Density Factor).",
+        "mixed_summary": (
+            "Kiểm tra các vật thể AI gợi ý trước khi dùng để tạo đơn." if has_multiple
+            else "AI chưa nhận diện đủ vật thể. Hãy chụp gần hơn hoặc tự chọn vật liệu."
+        ),
         "annotated_image": "",
         "ensemble_details": {
-            "fusion_mode": "MULTI_MODEL_KNOWLEDGE_STACKING_WITH_BULK_DENSITY",
+            "fusion_mode": "MIXED_OBJECT_DETECTION_AND_CLASSIFICATION",
             "models_combined": [
                 "YOLOv8n Multi-Object Detection (Instance Localization)",
-                "Bulk Density Physics Formulation (Volumetric Weighting)",
                 "EfficientNet-B4 & Visual Heuristics"
             ]
         }
