@@ -23,6 +23,7 @@ const ROLE_HOME = {
 const SEED_ACCOUNTS = [
     { role: 'SELLER', email: 'seller@retrack.vn', pass: 'Seller@123' },
     { role: 'DEPOT_OWNER', email: 'depot@retrack.vn', pass: 'Depot@123' },
+    { role: 'DEPOT_OWNER', email: 'depot2@retrack.vn', pass: 'Depot@123' },
     { role: 'DRIVER', email: 'driver@retrack.vn', pass: 'Driver@123' },
     { role: 'FACTORY', email: 'factory@retrack.vn', pass: 'Factory@123' },
     { role: 'ADMIN', email: 'admin@retrack.vn', pass: 'Admin@123' },
@@ -209,7 +210,7 @@ export default function LoginPage() {
               🔧 Tài khoản demo
             </summary>
             <div className="p-4 space-y-2">
-              {SEED_ACCOUNTS.map((a) => (<button key={a.role} onClick={() => fillAccount(a.email, a.pass)} className="w-full text-left flex items-center justify-between px-3 py-2 rounded-xl hover:bg-[#f3f4f6] transition-colors group">
+              {SEED_ACCOUNTS.map((a) => (<button key={a.email} onClick={() => fillAccount(a.email, a.pass)} className="w-full text-left flex items-center justify-between px-3 py-2 rounded-xl hover:bg-[#f3f4f6] transition-colors group">
                   <div>
                     <span className="text-xs font-bold text-[#446900] bg-[#a3e635]/20 px-2 py-0.5 rounded-full mr-2">
                       {a.role}
