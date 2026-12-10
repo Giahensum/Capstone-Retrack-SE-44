@@ -40,7 +40,7 @@ namespace Retrack.API.Data
             var sellerUser = new User
             {
                 Id = Guid.Parse("00000000-0000-0000-0000-000000000002"),
-                Email = "seller@retrack.vn",
+                Email = "nguyenlanviet224@gmail.com",
                 PasswordHash = BCrypt.Net.BCrypt.HashPassword("Seller@123"),
                 Role = "SELLER",
                 FullName = "Nguyễn Thị Lan",
@@ -51,7 +51,7 @@ namespace Retrack.API.Data
             var depotOwnerUser = new User
             {
                 Id = Guid.Parse("00000000-0000-0000-0000-000000000003"),
-                Email = "depot@retrack.vn",
+                Email = "giango9981@gmail.com",
                 PasswordHash = BCrypt.Net.BCrypt.HashPassword("Depot@123"),
                 Role = "DEPOT_OWNER",
                 FullName = "Trần Văn Bình",

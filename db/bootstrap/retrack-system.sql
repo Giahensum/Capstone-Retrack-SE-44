@@ -1652,6 +1652,43 @@ WHERE (deadline AT TIME ZONE 'UTC')::time = TIME '23:59:59';
 -- RETRACK_SCHEMA_END
 
 -- RETRACK_SEED_BEGIN
+-- RETRACK_ACCOUNT_EMAIL_SEED_BEGIN
+-- Đổi email hai Owner và Seller seed đã có; giữ UUID, mật khẩu, ngân hàng và liên kết kho/giao dịch.
+-- DB đang dùng: backup, chạy riêng khối này trong transaction với SET LOCAL retrack.seed_demo='on'.
+DO $depot_seed_emails$
+DECLARE item RECORD; previous TEXT; seed_role TEXT;
+BEGIN
+    IF current_setting('retrack.seed_demo',true) IS DISTINCT FROM 'on' THEN RETURN; END IF;
+    PERFORM id FROM users WHERE id IN ('00000000-0000-0000-0000-000000000003','fb000000-0000-4000-8000-000000000001',
+        '063ea15d-151f-5cac-9c09-58555d7e31f9','00000000-0000-0000-0000-000000000002')
+        OR lower(email) IN ('giango9981@gmail.com','giansde180117@fpt.edu.vn','nguyenlanviet224@gmail.com') ORDER BY id FOR UPDATE;
+    FOR item IN SELECT * FROM (VALUES
+        ('00000000-0000-0000-0000-000000000003'::uuid,'depot@retrack.vn','giango9981@gmail.com','DEPOT_OWNER'),
+        ('fb000000-0000-4000-8000-000000000001'::uuid,'depot2@retrack.vn','giansde180117@fpt.edu.vn','DEPOT_OWNER'),
+        ('00000000-0000-0000-0000-000000000002'::uuid,'seller@retrack.vn','nguyenlanviet224@gmail.com','SELLER')
+    ) v(id,old_email,new_email,expected_role) LOOP
+        -- Bộ seed cũ dùng UUID khác cho Depot 2; giữ ID cũ để không đứt liên kết kho/nhân viên.
+        IF item.id='fb000000-0000-4000-8000-000000000001' AND NOT EXISTS(SELECT 1 FROM users WHERE id=item.id)
+            AND EXISTS(SELECT 1 FROM users WHERE id='063ea15d-151f-5cac-9c09-58555d7e31f9') THEN
+            item.id := '063ea15d-151f-5cac-9c09-58555d7e31f9'::uuid;
+        END IF;
+        IF EXISTS(SELECT 1 FROM users WHERE lower(email)=item.new_email AND id<>item.id) THEN
+            RAISE EXCEPTION 'Email mới của tài khoản seed % đã thuộc người khác; không gộp hoặc ghi đè.',item.id;
+        END IF;
+        SELECT email,role INTO previous,seed_role FROM users WHERE id=item.id;
+        IF NOT FOUND THEN CONTINUE; END IF;
+        IF seed_role<>item.expected_role OR lower(previous) NOT IN (item.old_email,item.new_email) THEN
+            RAISE EXCEPTION 'Tài khoản seed % không khớp email/role dự kiến; không đổi tài khoản khác.',item.id;
+        END IF;
+        IF previous=item.new_email THEN CONTINUE; END IF;
+        UPDATE users SET email=item.new_email WHERE id=item.id;
+        INSERT INTO audit_logs(user_id,action,entity_name,entity_id,old_data,new_data,created_at)
+        VALUES(item.id,'SEED_ACCOUNT_EMAIL','users',item.id,jsonb_build_object('Email',previous)::text,
+            jsonb_build_object('Email',item.new_email,'Source','SEED_ACCOUNT_EMAIL_V1')::text,NOW());
+    END LOOP;
+END $depot_seed_emails$;
+-- RETRACK_ACCOUNT_EMAIL_SEED_END
+
 -- RETRACK_SEED_LABELS_BEGIN
 -- Chỉ đổi nội dung hiển thị của UUID seed có nhãn cũ khớp chính xác.
 -- Không đổi tài khoản, ảnh minh chứng, tham chiếu thanh toán, tiền, lượng hoặc trạng thái.
@@ -1775,8 +1812,8 @@ WHERE id='00000000-0000-0000-0000-00000000000c' AND email='employee2@retrack.vn'
 INSERT INTO users (id, email, password_hash, role, full_name, phone, is_active, created_at, updated_at)
 VALUES
     ('00000000-0000-0000-0000-000000000001', 'admin@retrack.vn',    '$2a$11$eNEiPwGZnOqVlHiSydDe4exEtVDa5h2t8vR.VBK/tTAv/W1mHBOwW', 'ADMIN',          'Quản trị viên ReTrack', '0900000001', TRUE, NOW(), NOW()),
-    ('00000000-0000-0000-0000-000000000002', 'seller@retrack.vn',   '$2a$11$J/edu1SVelH8SrExp6JGNuuWmaRMULzpLjFhA.1/WcMzB2.O8Hsom', 'SELLER',         'Nguyễn Thị Lan',        '0911111111', TRUE, NOW(), NOW()),
-    ('00000000-0000-0000-0000-000000000003', 'depot@retrack.vn',    '$2a$11$i0GJ0.h60xsCKWZ8XvYkJ.guY1aYe9ykxcsg22/KvM4PZ7kXr6Sce', 'DEPOT_OWNER',    'Ngô Sỹ Giá',             '0922222222', TRUE, NOW(), NOW()),
+    ('00000000-0000-0000-0000-000000000002', 'nguyenlanviet224@gmail.com',   '$2a$11$J/edu1SVelH8SrExp6JGNuuWmaRMULzpLjFhA.1/WcMzB2.O8Hsom', 'SELLER',         'Nguyễn Thị Lan',        '0911111111', TRUE, NOW(), NOW()),
+    ('00000000-0000-0000-0000-000000000003', 'giango9981@gmail.com',    '$2a$11$i0GJ0.h60xsCKWZ8XvYkJ.guY1aYe9ykxcsg22/KvM4PZ7kXr6Sce', 'DEPOT_OWNER',    'Ngô Sỹ Giá',             '0922222222', TRUE, NOW(), NOW()),
     ('00000000-0000-0000-0000-000000000004', 'employee.dispatch01@retrack.test', '$2a$11$7cergszHVwtBQKDOOIM.POdnPLveC9s7edhE2hY6/rStLyg.889hm', 'DEPOT_EMPLOYEE', 'Lê Hoàng Phúc',           '0933333333', TRUE, NOW(), NOW()),
     ('00000000-0000-0000-0000-000000000005', 'driver@retrack.vn',   '$2a$11$d7vd3QQIgwwE8U/3VvpwGuThZU0vhoxsA2jrzvkQ5qkL3KiWgx3UG', 'DRIVER',         'Phạm Văn Hùng',          '0944444444', TRUE, NOW(), NOW()),
     ('00000000-0000-0000-0000-000000000006', 'factory@retrack.vn',  '$2a$11$mIHozvQGf7pIuXnWk4j03OKdxo7q27HVkx3LzqUu3cm2rrhjNCzmG', 'FACTORY',        'Eco Plastics Vietnam',   '0955555551', TRUE, NOW(), NOW()),
@@ -1796,8 +1833,8 @@ BEGIN
         SELECT 1
         FROM (VALUES
             ('00000000-0000-0000-0000-000000000001'::uuid, 'admin@retrack.vn', 'ADMIN'),
-            ('00000000-0000-0000-0000-000000000002'::uuid, 'seller@retrack.vn', 'SELLER'),
-            ('00000000-0000-0000-0000-000000000003'::uuid, 'depot@retrack.vn', 'DEPOT_OWNER'),
+            ('00000000-0000-0000-0000-000000000002'::uuid, 'nguyenlanviet224@gmail.com', 'SELLER'),
+            ('00000000-0000-0000-0000-000000000003'::uuid, 'giango9981@gmail.com', 'DEPOT_OWNER'),
             ('00000000-0000-0000-0000-000000000004'::uuid, 'employee.dispatch01@retrack.test', 'DEPOT_EMPLOYEE'),
             ('00000000-0000-0000-0000-000000000005'::uuid, 'driver@retrack.vn', 'DRIVER'),
             ('00000000-0000-0000-0000-000000000006'::uuid, 'factory@retrack.vn', 'FACTORY'),
@@ -2261,8 +2298,8 @@ DECLARE
 BEGIN
  IF current_setting('retrack.seed_demo',true) IS DISTINCT FROM 'on' THEN RETURN; END IF;
  SELECT password_hash INTO employee_hash FROM users WHERE email='employee.dispatch01@retrack.test';
- SELECT password_hash INTO seller_hash FROM users WHERE email='seller@retrack.vn';
- SELECT id INTO owner FROM users WHERE email='depot@retrack.vn' AND role='DEPOT_OWNER';
+ SELECT password_hash INTO seller_hash FROM users WHERE email='nguyenlanviet224@gmail.com';
+ SELECT id INTO owner FROM users WHERE email='giango9981@gmail.com' AND role='DEPOT_OWNER';
  IF employee_hash IS NULL OR seller_hash IS NULL OR owner IS NULL THEN RAISE EXCEPTION 'Thiếu tài khoản nguồn seed'; END IF;
  day_start := demo_day::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh';
  FOR k IN 1..2 LOOP
@@ -2702,9 +2739,13 @@ DECLARE d record; n int; m int; receipt uuid; existing numeric; reserved numeric
  ];
 BEGIN
  IF current_setting('retrack.seed_demo',true) IS DISTINCT FROM 'on' THEN RETURN; END IF;
+ -- Tương thích bộ seed cũ đã có Depot 2, không tạo thêm Owner trùng email.
+ SELECT id INTO owner_two FROM users WHERE email='giansde180117@fpt.edu.vn' AND role='DEPOT_OWNER'
+  AND id IN ('fb000000-0000-4000-8000-000000000001','063ea15d-151f-5cac-9c09-58555d7e31f9');
+ owner_two := coalesce(owner_two,'fb000000-0000-4000-8000-000000000001'::uuid);
  INSERT INTO users(id,email,password_hash,role,full_name,phone,is_active,created_at,updated_at)
- SELECT owner_two,'depot2@retrack.vn',password_hash,'DEPOT_OWNER','Trần Quốc Bảo','0918456723',true,NOW(),NOW()
- FROM users WHERE email='depot@retrack.vn' ON CONFLICT(id) DO NOTHING;
+ SELECT owner_two,'giansde180117@fpt.edu.vn',password_hash,'DEPOT_OWNER','Trần Quốc Bảo','0918456723',true,NOW(),NOW()
+ FROM users WHERE email='giango9981@gmail.com' ON CONFLICT(id) DO NOTHING;
  UPDATE depots SET owner_id=owner_two,
  name=CASE WHEN id='00000000-0000-0000-0000-000000000010' THEN 'Kho Thu Mua An Phú' ELSE 'Kho Phế Liệu Hòa Bình' END,
  address=CASE WHEN id='00000000-0000-0000-0000-000000000010' THEN '120 Cách Mạng Tháng 8, phường Khuê Trung, quận Cẩm Lệ, Đà Nẵng' ELSE address END,
@@ -2726,7 +2767,7 @@ BEGIN
   INSERT INTO users(id,email,password_hash,role,full_name,phone,is_active,created_at,updated_at)
   SELECT ('fb400000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,'seller.dispatch'||n||'@retrack.test',
    password_hash,'SELLER',sellers[n-20],'090961'||lpad(n::text,4,'0'),true,NOW(),NOW()
-  FROM users WHERE email='seller@retrack.vn' ON CONFLICT(id) DO NOTHING;
+  FROM users WHERE email='nguyenlanviet224@gmail.com' ON CONFLICT(id) DO NOTHING;
  END LOOP;
  INSERT INTO pickup_requests(id,seller_id,target_depot_id,description,address,latitude,longitude,
   collection_date,preferred_datetime,preferred_end_datetime,status,gross_amount,platform_fee_percentage,platform_fee_amount,net_amount,created_at,updated_at)
@@ -3013,7 +3054,7 @@ BEGIN
         '00000000-0000-0000-0000-000000000006','00000000-0000-0000-0000-000000000007',
         '00000000-0000-0000-0000-000000000008','d8300000-0000-4000-8000-000000000001') ORDER BY id FOR UPDATE;
     IF NOT EXISTS(SELECT 1 FROM users WHERE id=seed_admin AND email='admin@retrack.vn' AND role='ADMIN')
-        OR NOT EXISTS(SELECT 1 FROM users WHERE id=seed_owner AND email='depot@retrack.vn' AND role='DEPOT_OWNER') THEN
+        OR NOT EXISTS(SELECT 1 FROM users WHERE id=seed_owner AND email='giango9981@gmail.com' AND role='DEPOT_OWNER') THEN
         RAISE EXCEPTION 'Không khớp tài khoản Admin/Depot seed; không tự đổi hồ sơ của tài khoản khác.';
     END IF;
     IF NOT EXISTS(SELECT 1 FROM users WHERE id=seed_admin AND is_active) THEN RETURN; END IF;

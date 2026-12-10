@@ -167,8 +167,8 @@ public sealed class SchemaScriptTests
                 (SELECT COUNT(*) FROM inventory_batches WHERE status = 'PENDING_APPROVAL' AND direct_offer_factory_id IS NOT NULL),
                 (SELECT COUNT(*) FROM factory_depot_partnerships WHERE status = 'PENDING'),
                 (SELECT COUNT(*) FROM market_prices),
-                (SELECT COUNT(*) FROM users WHERE email = 'depot@retrack.vn' AND full_name = 'Ngô Sỹ Giá'),
-                (SELECT password_hash FROM users WHERE email = 'depot@retrack.vn'),
+                (SELECT COUNT(*) FROM users WHERE email = 'giango9981@gmail.com' AND full_name = 'Ngô Sỹ Giá'),
+                (SELECT password_hash FROM users WHERE email = 'giango9981@gmail.com'),
                 (SELECT COUNT(*) FROM inventory_batches WHERE status = 'MARKETPLACE'),
                 (SELECT COUNT(*) FROM transport_jobs),
                 (SELECT COUNT(*) FROM notifications WHERE transport_job_id IS NOT NULL)
@@ -369,6 +369,70 @@ public sealed class SchemaScriptTests
             """, db, tx);
         columns.Parameters.AddWithValue("schema", schema);
         Assert.Equal(9L, (long)(await columns.ExecuteScalarAsync())!);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("EMAIL_IN_USE")]
+    [InlineData("ROLE_MISMATCH")]
+    [InlineData("OWNER_EMAIL_CHANGED")]
+    [InlineData("LEGACY_OWNER_ID")]
+    [InlineData("SELLER_EMAIL_IN_USE")]
+    public async Task AccountSeedEmailUpgradePreservesIdentityAndRejectsConflicts(string? conflict)
+    {
+        var connection = Environment.GetEnvironmentVariable("RETRACK_TEST_CONNECTION")!;
+        Assert.Equal("Retrack_TV2_test", new NpgsqlConnectionStringBuilder(connection).Database);
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory != null && !File.Exists(Path.Combine(directory.FullName, "db", "bootstrap", "retrack-system.sql"))) directory = directory.Parent;
+        var sql = await File.ReadAllTextAsync(Path.Combine(directory!.FullName, "db", "bootstrap", "retrack-system.sql"));
+        var block = sql[sql.IndexOf("-- RETRACK_ACCOUNT_EMAIL_SEED_BEGIN", StringComparison.Ordinal)..sql.IndexOf("-- RETRACK_ACCOUNT_EMAIL_SEED_END", StringComparison.Ordinal)];
+        await using var db = new NpgsqlConnection(connection); await db.OpenAsync();
+        await using var tx = await db.BeginTransactionAsync();
+        async Task Run(string text) { await using var command = new NpgsqlCommand(text, db, tx); await command.ExecuteNonQueryAsync(); }
+        async Task<string> Snapshot(bool includeEmail = true)
+        {
+            var value = includeEmail ? "to_jsonb(u)" : "to_jsonb(u)-'email'";
+            await using var command = new NpgsqlCommand($"SELECT jsonb_agg({value} ORDER BY id)::text FROM users u", db, tx);
+            return (string)(await command.ExecuteScalarAsync())!;
+        }
+        var schema = "depot_emails_" + Guid.NewGuid().ToString("N");
+        await Run($"CREATE SCHEMA {schema}; SET LOCAL search_path TO {schema},public;");
+        await Run("""
+            CREATE TABLE users(id uuid PRIMARY KEY,email text UNIQUE,role text,password_hash text,bank_status text,is_active bool);
+            CREATE TABLE audit_logs(user_id uuid,action text,entity_name text,entity_id uuid,old_data text,new_data text,created_at timestamptz);
+            INSERT INTO users VALUES
+              ('00000000-0000-0000-0000-000000000003','depot@retrack.vn','DEPOT_OWNER','unchanged-hash-1','VERIFIED',true),
+              ('fb000000-0000-4000-8000-000000000001','depot2@retrack.vn','DEPOT_OWNER','unchanged-hash-2','PENDING_VERIFICATION',false),
+              ('00000000-0000-0000-0000-000000000002','seller@retrack.vn','SELLER','unchanged-hash-3',null,true);
+            """);
+        if (conflict == "LEGACY_OWNER_ID") await Run("UPDATE users SET id='063ea15d-151f-5cac-9c09-58555d7e31f9' WHERE email='depot2@retrack.vn';");
+        if (conflict == "EMAIL_IN_USE") await Run("INSERT INTO users(id,email,role) VALUES(gen_random_uuid(),'giansde180117@fpt.edu.vn','FACTORY');");
+        if (conflict == "SELLER_EMAIL_IN_USE") await Run("INSERT INTO users(id,email,role) VALUES(gen_random_uuid(),'nguyenlanviet224@gmail.com','FACTORY');");
+        if (conflict == "ROLE_MISMATCH") await Run("UPDATE users SET role='SELLER' WHERE email='depot2@retrack.vn';");
+        if (conflict == "OWNER_EMAIL_CHANGED") await Run("UPDATE users SET email='changed@example.test' WHERE email='depot2@retrack.vn';");
+        var before = await Snapshot(); var protectedBefore = await Snapshot(false);
+        await Run("SET LOCAL retrack.seed_demo='off';"); await Run(block);
+        Assert.Equal(before, await Snapshot());
+        await Run("SET LOCAL retrack.seed_demo='on'; SAVEPOINT email_upgrade;");
+        if (conflict is not (null or "LEGACY_OWNER_ID"))
+        {
+            var error = await Assert.ThrowsAsync<PostgresException>(() => Run(block));
+            Assert.Equal(PostgresErrorCodes.RaiseException, error.SqlState);
+            await Run("ROLLBACK TO SAVEPOINT email_upgrade;");
+            Assert.Equal(before, await Snapshot());
+        }
+        else
+        {
+            await Run(block);
+            Assert.Equal(protectedBefore, await Snapshot(false));
+            Assert.Contains("giango9981@gmail.com", await Snapshot());
+            Assert.Contains("giansde180117@fpt.edu.vn", await Snapshot());
+            Assert.Contains("nguyenlanviet224@gmail.com", await Snapshot());
+            var after = await Snapshot(); await Run(block); Assert.Equal(after, await Snapshot());
+            await using var count = new NpgsqlCommand("SELECT count(*) FROM audit_logs", db, tx);
+            Assert.Equal(3L, (long)(await count.ExecuteScalarAsync())!);
+        }
+        await tx.RollbackAsync();
     }
 
     // Giữ giao dịch ngoài của test; không bỏ BEGIN/END bên trong function/DO.
