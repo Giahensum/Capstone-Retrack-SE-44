@@ -2,11 +2,26 @@
 
 **File duy nhất: [`bootstrap/retrack-system.sql`](bootstrap/retrack-system.sql).** Gồm schema toàn hệ thống và seed chung cho Admin, Seller, Depot Owner, Employee, Driver, Factory. Không cần chạy thêm SQL theo role.
 
+## Factory seed nhận đủ danh mục — 10/12/2026
+
+Sau phần khởi tạo hồ sơ bên dưới, khối `RETRACK_FACTORY_ALL_MATERIALS_SEED_BEGIN/END`
+bổ sung **đủ 11 loại phế liệu** cho từng Factory seed: PET, HDPE, PVC, giấy,
+bìa carton, nhôm, sắt, thép, đồng, phế liệu điện tử và khác.
+Áp dụng cho ba tài khoản `factory@retrack.vn`, `factory2@retrack.vn`, `factory3@retrack.vn`
+và `factory.driver-local@retrack.test` nếu đã có. Đây là cấu hình để kiểm thử nhiều
+vật liệu; không thay giấy phép hoặc phạm vi pháp lý thực tế của nhà máy.
+
+DB đang dùng: backup rồi chạy **riêng khối mới** trong Query Tool của đúng DB,
+với `BEGIN; SET LOCAL retrack.seed_demo='on';` trước khối và `COMMIT;` sau khối.
+Không chạy toàn bộ bootstrap. Khối chỉ bổ sung vật liệu, giữ trạng thái duyệt,
+ngân hàng, nhu cầu và giao dịch hiện tại; có audit riêng. Chạy lại không tạo trùng
+hoặc phục hồi vật liệu đã được người dùng tự bỏ sau lần seed này.
+
 ## Hồ sơ Factory và ngân hàng Depot — 10/12/2026
 
 Khối `RETRACK_FACTORY_PROFILE_BANK_SEED_BEGIN/END` nằm trong cùng file SQL:
 
-| Tài khoản | Nhà máy | Nhận thu mua |
+| Tài khoản | Nhà máy | Vật liệu khởi tạo trước khi mở đủ danh mục |
 |---|---|---|
 | `factory@retrack.vn` | Eco Plastics Vietnam | PET, HDPE, PVC |
 | `factory2@retrack.vn` | Công Ty Kim Loại Phú Lợi | Nhôm, sắt, thép, đồng |

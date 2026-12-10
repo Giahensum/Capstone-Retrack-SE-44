@@ -3071,6 +3071,58 @@ BEGIN
 END $factory_bank_seed$;
 -- RETRACK_FACTORY_PROFILE_BANK_SEED_END
 
+-- RETRACK_FACTORY_ALL_MATERIALS_SEED_BEGIN
+-- Mở đủ danh mục cho Factory seed để kiểm thử; không đổi hồ sơ pháp lý/ngân hàng/nhu cầu.
+-- DB đã có dữ liệu: sao lưu và chạy riêng khối này với SET LOCAL retrack.seed_demo='on'.
+DO $factory_all_materials$
+DECLARE
+    seed_admin UUID := '00000000-0000-0000-0000-000000000001';
+    item RECORD; marker UUID; previous TEXT; materials TEXT;
+    all_codes TEXT := 'PET,HDPE,PVC,PAPER,CARDBOARD,ALUMINUM,IRON,STEEL,COPPER,ELECTRONIC_WASTE,OTHER';
+BEGIN
+    IF current_setting('retrack.seed_demo',true) IS DISTINCT FROM 'on' THEN RETURN; END IF;
+    PERFORM id FROM users WHERE id=seed_admin AND email='admin@retrack.vn' AND role='ADMIN' AND is_active FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Cần đúng tài khoản Admin seed đang hoạt động.'; END IF;
+    FOR item IN SELECT * FROM (VALUES
+        ('00000000-0000-0000-0000-000000000020'::uuid,'00000000-0000-0000-0000-000000000006'::uuid,'factory@retrack.vn'),
+        ('00000000-0000-0000-0000-000000000021'::uuid,'00000000-0000-0000-0000-000000000007'::uuid,'factory2@retrack.vn'),
+        ('00000000-0000-0000-0000-000000000022'::uuid,'00000000-0000-0000-0000-000000000008'::uuid,'factory3@retrack.vn'),
+        ('d8200000-0000-4000-8000-000000000001'::uuid,'d8300000-0000-4000-8000-000000000001'::uuid,'factory.driver-local@retrack.test')
+    ) v(factory_id,owner_id,email) LOOP
+        IF item.email='factory.driver-local@retrack.test'
+            AND NOT EXISTS(SELECT 1 FROM factories WHERE id=item.factory_id)
+            AND NOT EXISTS(SELECT 1 FROM users WHERE id=item.owner_id) THEN CONTINUE; END IF;
+        PERFORM id FROM users WHERE id=item.owner_id FOR UPDATE;
+        PERFORM id FROM factories WHERE id=item.factory_id FOR UPDATE;
+        IF NOT EXISTS(SELECT 1 FROM factories f JOIN users u ON u.id=f.owner_id
+            WHERE f.id=item.factory_id AND f.owner_id=item.owner_id AND u.email=item.email AND u.role='FACTORY') THEN
+            RAISE EXCEPTION 'Factory seed % không khớp tài khoản; không ghi đè.',item.factory_id;
+        END IF;
+        IF NOT EXISTS(SELECT 1 FROM users WHERE id=item.owner_id AND is_active) THEN CONTINUE; END IF;
+        marker := md5('retrack-factory-all-materials-v1-'||item.factory_id)::uuid;
+        IF EXISTS(SELECT 1 FROM audit_logs WHERE id=marker) THEN
+            IF NOT EXISTS(SELECT 1 FROM audit_logs WHERE id=marker AND user_id=seed_admin
+                AND action='SEED_FACTORY_MATERIALS' AND entity_name='Factory' AND entity_id=item.factory_id
+                AND new_data::jsonb->>'Source'='SEED_FACTORY_ALL_MATERIALS_V1') THEN
+                RAISE EXCEPTION 'Mã lịch sử bổ sung vật liệu đã được dùng cho dữ liệu khác.';
+            END IF;
+            CONTINUE;
+        END IF;
+        SELECT accepted_materials INTO previous FROM factories WHERE id=item.factory_id;
+        SELECT string_agg(code,',' ORDER BY code) INTO materials FROM (
+            SELECT DISTINCT upper(trim(value)) AS code
+            FROM unnest(string_to_array(coalesce(previous,'')||','||all_codes,',')) value
+            WHERE trim(value)<>''
+        ) codes;
+        UPDATE factories SET accepted_materials=materials WHERE id=item.factory_id;
+        INSERT INTO audit_logs(id,user_id,action,entity_name,entity_id,old_data,new_data,created_at)
+        VALUES(marker,seed_admin,'SEED_FACTORY_MATERIALS','Factory',item.factory_id,
+            jsonb_build_object('AcceptedMaterials',previous)::text,
+            jsonb_build_object('AcceptedMaterials',materials,'Source','SEED_FACTORY_ALL_MATERIALS_V1')::text,NOW());
+    END LOOP;
+END $factory_all_materials$;
+-- RETRACK_FACTORY_ALL_MATERIALS_SEED_END
+
 -- RETRACK_SEED_END
 
 COMMIT;
