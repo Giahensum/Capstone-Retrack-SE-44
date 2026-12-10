@@ -2,6 +2,29 @@
 
 **File duy nhất: [`bootstrap/retrack-system.sql`](bootstrap/retrack-system.sql).** Gồm schema toàn hệ thống và seed chung cho Admin, Seller, Depot Owner, Employee, Driver, Factory. Không cần chạy thêm SQL theo role.
 
+## Email đăng nhập Depot và Seller seed — 10/12/2026
+
+| Tài khoản | Email mới | Email seed cũ | Mật khẩu mẫu khi khởi tạo mới |
+|---|---|---|---|
+| Ngô Sỹ Giá | `giango9981@gmail.com` | `depot@retrack.vn` | `Depot@123` |
+| Trần Quốc Bảo | `giansde180117@fpt.edu.vn` | `depot2@retrack.vn` | `Depot@123` |
+| Seller chính | `nguyenlanviet224@gmail.com` | `seller@retrack.vn` | `Seller@123` |
+
+Máy mới chạy file SQL chung như bình thường. DB đã dùng email cũ: backup và chạy
+**riêng khối `RETRACK_ACCOUNT_EMAIL_SEED_BEGIN/END`** trong Query Tool của đúng DB,
+với `BEGIN; SET LOCAL retrack.seed_demo='on';` trước khối và `COMMIT;` sau khối.
+Không chạy toàn bộ bootstrap lên DB đang dùng. Sau khi cập nhật, đăng nhập bằng email mới;
+thông tin hiển thị trong phiên cũ có thể cần đăng xuất/đăng nhập lại.
+
+Khối giữ UUID, mật khẩu đã lưu, trạng thái hoạt động, ngân hàng và liên kết kho/tồn/giao dịch.
+Nếu email mới đã thuộc tài khoản khác hoặc UUID seed không khớp role/email dự kiến,
+toàn khối bị hoàn tác; không tự gộp/xóa tài khoản. Chạy lại không tạo trùng audit.
+Nút đăng nhập nhanh trên web dùng email mới. Việc này không xác minh quyền sở hữu
+các hộp thư và không tự gửi email kiểm thử. Khối nhận diện cả UUID Depot 2 cũ
+`063ea15d-151f-5cac-9c09-58555d7e31f9` và UUID chuẩn mới (không đổi ID).
+DB production cần TV5 chạy khối này trước
+khi phát hành frontend mới; sửa file SQL trên Git không tự đổi dữ liệu production.
+
 ## Factory seed nhận đủ danh mục — 10/12/2026
 
 Sau phần khởi tạo hồ sơ bên dưới, khối `RETRACK_FACTORY_ALL_MATERIALS_SEED_BEGIN/END`
@@ -36,7 +59,7 @@ chính và ba nhu cầu mới; không tạo thêm tài khoản/chuyến vận ch
 Không tạo giấy phép pháp lý giả hoặc URL tệp không tồn tại. Đây là trạng thái
 khởi tạo dữ liệu kiểm thử; hồ sơ người dùng thật vẫn qua quy trình upload/Admin duyệt.
 
-Chỉ tài khoản `depot@retrack.vn` (Ngô Sỹ Giá, UUID kết thúc `000003`) được seed
+Chỉ tài khoản `giango9981@gmail.com` (Ngô Sỹ Giá, UUID kết thúc `000003`) được seed
 ngân hàng **MB Bank**, BIN `970422`, STK `9011010199999`, chủ tài khoản `NGO SY GIA`,
 trạng thái `VERIFIED`. Các kho thuộc Owner này dùng chung hồ sơ ngân hàng này;
 không cập nhật snapshot nhận tiền của lô cũ, không tạo giao dịch hoặc chuyển tiền.

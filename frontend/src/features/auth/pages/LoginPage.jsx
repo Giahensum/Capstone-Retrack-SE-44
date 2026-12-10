@@ -21,9 +21,9 @@ const ROLE_HOME = {
 };
 // ── Seed account hints (chỉ cho dev) ───────────────────
 const SEED_ACCOUNTS = [
-    { role: 'SELLER', email: 'seller@retrack.vn', pass: 'Seller@123' },
-    { role: 'DEPOT_OWNER', email: 'depot@retrack.vn', pass: 'Depot@123' },
-    { role: 'DEPOT_OWNER', email: 'depot2@retrack.vn', pass: 'Depot@123' },
+    { role: 'SELLER', email: 'nguyenlanviet224@gmail.com', pass: 'Seller@123' },
+    { role: 'DEPOT_OWNER', email: 'giango9981@gmail.com', pass: 'Depot@123' },
+    { role: 'DEPOT_OWNER', email: 'giansde180117@fpt.edu.vn', pass: 'Depot@123' },
     { role: 'FACTORY', email: 'factory@retrack.vn', pass: 'Factory@123' },
     { role: 'ADMIN', email: 'admin@retrack.vn', pass: 'Admin@123' },
 ];
