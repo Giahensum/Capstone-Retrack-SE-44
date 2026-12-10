@@ -313,10 +313,16 @@ export function Operations({ mode, focusId, navigate }) {
           )}
           {order.rating && (
             <Card title="Đánh giá sau quyết toán">
-              <p>
-                <strong>★ {order.rating.stars}/5</strong> ·{" "}
-                {order.rating.comment || "Không có nhận xét."}
-              </p>
+              <div className="factory-rating-stars" aria-label={`${order.rating.stars} trên 5 sao`}>
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <span key={n} className={n <= order.rating.stars ? "selected" : ""} aria-hidden="true">★</span>
+                ))}
+              </div>
+              {order.rating.comment && (
+                <p className="factory-rating-comment">
+                  “{order.rating.comment}”
+                </p>
+              )}
               <Button secondary onClick={() => navigate("partners")}>
                 Xem quan hệ đối tác →
               </Button>
@@ -740,21 +746,27 @@ function RatingForm({ order, close }) {
         Đánh giá gắn với đơn <strong>{order.id}</strong> đã quyết toán.
       </p>
       <Field label="Chất lượng lô hàng">
-        <Select
-          value={form.stars}
-          onChange={(e) => setForm({ ...form, stars: e.target.value })}
-        >
-          {[5, 4, 3, 2, 1].map((n) => (
-            <option value={n} key={n}>
-              {n} sao
-            </option>
+        <div className="factory-rating-stars" role="group" aria-label="Chất lượng lô hàng">
+          {[1, 2, 3, 4, 5].map((n) => (
+            <button
+              key={n}
+              type="button"
+              aria-label={`${n} sao`}
+              aria-pressed={Number(form.stars) === n}
+              onClick={() => setForm({ ...form, stars: String(n) })}
+              className={n <= Number(form.stars) ? "selected" : ""}
+            >
+              ★
+            </button>
           ))}
-        </Select>
+        </div>
       </Field>
       <Field label="Nhận xét">
         <Textarea
           value={form.comment}
           onChange={(e) => setForm({ ...form, comment: e.target.value })}
+          placeholder="Nhận xét về chất lượng lô hàng và trải nghiệm hợp tác (tùy chọn)..."
+          rows={3}
         />
       </Field>
       <Field label="Quyết định sau đánh giá">
