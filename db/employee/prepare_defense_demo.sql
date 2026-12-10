@@ -65,7 +65,10 @@ FROM defense_employees t WHERE u.email=t.email AND u.role='DEPOT_EMPLOYEE' AND u
 INSERT INTO pickup_requests(id,seller_id,target_depot_id,description,address,latitude,longitude,
  collection_date,preferred_datetime,preferred_end_datetime,status,gross_amount,platform_fee_percentage,platform_fee_amount,net_amount,created_at,updated_at)
 SELECT ('fa500000-0000-4000-8000-' || lpad((100+(v.region_index-1)*6+v.order_index-10)::text,12,'0'))::uuid,
- ('fa400000-0000-4000-8000-' || lpad(((v.region_index-1)*2+1+(v.order_index-1)%2)::text,12,'0'))::uuid,
+ COALESCE(
+  (SELECT u.id FROM users u WHERE u.id = ('fa400000-0000-4000-8000-' || lpad((100+(v.region_index-1)*6+v.order_index-10)::text,12,'0'))::uuid),
+  ('fa400000-0000-4000-8000-' || lpad(((v.region_index-1)*2+1+(v.order_index-1)%2)::text,12,'0'))::uuid
+ ),
  CASE WHEN v.region_index<=5 THEN 'fa100000-0000-4000-8000-000000000001'::uuid ELSE 'fa100000-0000-4000-8000-000000000002'::uuid END,
  (ARRAY['Tôi có vài bao vỏ chai nước và giấy bìa, đã để riêng ở cửa.','Cần thu mua sách cũ và giấy in, vui lòng báo trước khi đến.','Cửa hàng có lon nhôm sạch và vỏ hộp, đã đóng gọn trong túi.','Gia đình thay đồ dùng có chậu nhôm và mấy thanh sắt nhỏ.','Tôi có thùng carton sau khi nhận hàng, có người phụ mang ra xe.','Nhờ đến cân bao giấy vụn và chai nhựa, tôi có mặt theo giờ hẹn.'])[v.order_index-10],
  v.address,v.lat,v.lng,current_setting('retrack.demo_date')::date,t.starts,t.starts+interval '2 hours',

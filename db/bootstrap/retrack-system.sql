@@ -2237,9 +2237,26 @@ DO $auto_dispatch_bulk$
 DECLARE
  demo_day date := DATE '2026-12-07';
  depot uuid;emp uuid;seller uuid;owner uuid;employee_hash text;seller_hash text;
- n integer;j integer;k integer;point record;day_start timestamptz;scheduled timestamptz;
+ n integer;j integer;k integer;order_no integer;point record;day_start timestamptz;scheduled timestamptz;
  employee_names text[] := ARRAY['Lê Hoàng Phúc','Trần Minh Quân','Nguyễn Đức Thành','Phạm Quốc Huy','Võ Thanh Tùng','Nguyễn Anh Khoa','Đặng Thu Trang','Hoàng Đức Hải','Bùi Thị Hạnh','Đỗ Thanh Bình'];
- seller_names text[] := ARRAY['Nguyễn Thị Mai','Trần Văn Sơn','Lê Thu Hà','Phạm Ngọc Anh','Võ Thị Hương','Đặng Quốc Bảo','Hoàng Thanh Bình','Bùi Thị Loan','Đỗ Minh Khang','Ngô Thị Thảo','Hồ Văn Phúc','Dương Hải Yến','Nguyễn Thanh Tâm','Trần Ngọc Linh','Lê Hoàng Nam','Phạm Thu Thủy','Võ Minh Đức','Đặng Thị Ánh','Hoàng Văn Dũng','Bùi Thanh Hằng'];
+ seller_names text[] := ARRAY[
+  'Nguyễn Thị Mai','Trần Văn Sơn','Lê Thu Hà','Phạm Ngọc Anh','Võ Thị Hương','Đặng Quốc Bảo','Hoàng Thanh Bình','Bùi Thị Loan','Đỗ Minh Khang','Ngô Thị Thảo',
+  'Hồ Văn Phúc','Dương Hải Yến','Nguyễn Thanh Tâm','Trần Ngọc Linh','Lê Hoàng Nam','Phạm Thu Thủy','Võ Minh Đức','Đặng Thị Ánh','Hoàng Văn Dũng','Bùi Thanh Hằng',
+  'Đỗ Quang Vinh','Ngô Minh Châu','Hồ Thị Bích','Dương Văn Hậu','Nguyễn Văn Hòa','Trần Thị Bích Ngọc','Lê Minh Tuấn','Phạm Thị Kiều','Võ Quang Huy','Đặng Thị Kim Oanh',
+  'Hoàng Ngọc Sơn','Bùi Văn Tấn','Đỗ Thị Thu Hiền','Ngô Văn Lợi','Hồ Thị Mỹ Linh','Dương Quốc Trung','Nguyễn Thị Kim Anh','Trần Đức Thịnh','Lê Thị Phương Thảo','Phạm Văn Hào',
+  'Võ Thị Thanh Nhàn','Đặng Minh Hiếu','Hoàng Thị Kim Chi','Bùi Quốc Khánh','Đỗ Văn Cường','Ngô Thị Kim Dung','Hồ Minh Nhật','Dương Thị Thanh Xuân','Nguyễn Xuân Trường','Trần Thị Hồng Nhung',
+  'Lê Văn Khánh','Phạm Thị Bảo Trâm','Võ Đức Trọng','Đặng Thị Hải Yến','Hoàng Minh Khôi','Bùi Thị Ngọc Bích','Đỗ Hoàng Long','Ngô Thanh Tùng','Hồ Thị Minh Thư','Dương Minh Khoa',
+  'Nguyễn Hữu Nghĩa','Trần Thị Tuyết Mai','Lê Quang Dũng','Phạm Thị Mỹ Duyên','Võ Văn Lộc','Đặng Hoàng Anh','Hoàng Thị Thu Trang','Bùi Minh Trí','Đỗ Thị Mỹ Hạnh','Ngô Quốc Hưng',
+  'Hồ Văn Tài','Dương Thị Lan Anh','Nguyễn Thị Thanh Trúc','Trần Văn Đạt','Lê Thị Ngọc Hân','Phạm Hữu Phước','Võ Thị Kim Ngân','Đặng Văn Toàn','Hoàng Quốc Đạt','Bùi Thị Thu Phương',
+  'Đỗ Ngọc Hải','Ngô Thị Hồng Hạnh','Hồ Đức Thắng','Dương Văn Kiên','Nguyễn Minh Quân','Trần Thị Thúy Nga','Lê Đức Mạnh','Phạm Thị Diễm My','Võ Hoàng Minh','Đặng Thị Minh Nguyệt',
+  'Hoàng Văn Sang','Bùi Thị Yến Nhi','Đỗ Gia Huy','Ngô Văn Thành','Hồ Thị Thanh Vân','Dương Thị Ngọc Ánh','Nguyễn Quốc Cường','Trần Minh Đức','Lê Thị Bích Thủy','Phạm Thanh Hải',
+  'Võ Thị Cẩm Tú','Đặng Công Minh','Hoàng Thị Ánh Tuyết','Bùi Văn Lâm','Đỗ Thị Kim Phượng','Ngô Đình Phong','Hồ Thị Kim Liên','Dương Hoàng Nam','Nguyễn Thị Khánh Linh','Trần Hoàng Lâm',
+  'Lê Văn Khanh','Phạm Thị Ngọc Lan','Võ Quốc Thịnh','Đặng Thị Thanh Tâm','Hoàng Gia Bảo','Bùi Thị Mỹ Dung','Đỗ Thanh Sang','Ngô Thị Bảo Ngọc','Hồ Anh Tuấn','Dương Thị Thu Hà',
+  'Nguyễn Đức Duy','Trần Thị Kiều Trang','Lê Minh Nhật','Phạm Văn Trung','Võ Thị Ngọc Trâm','Đặng Thanh Phong','Hoàng Thị Bích Thảo','Bùi Văn Hào','Đỗ Thị Hồng Vân','Ngô Quang Minh',
+  'Hồ Thị Kim Tuyến','Dương Thanh Sơn','Nguyễn Thị Minh Anh','Trần Quốc Khánh','Lê Hoàng Vũ','Phạm Thị Thùy Linh','Võ Văn Nhân','Đặng Thị Tố Uyên','Hoàng Đình Khôi','Bùi Thị Thanh Thảo',
+  'Đỗ Văn Hải','Ngô Thị Phương Anh','Hồ Thanh Liêm','Dương Thị Bích Loan','Nguyễn Tuấn Kiệt','Trần Thị Kim Chi','Lê Đình Hiếu','Phạm Thị Thanh Loan','Võ Minh Nhật','Đặng Thị Hồng Thắm',
+  'Hoàng Hữu Tài','Bùi Thị Diễm Quỳnh','Đỗ Minh Tâm','Ngô Thị Mỹ Lệ','Hồ Quốc Việt','Dương Văn Thắng','Nguyễn Thị Quỳnh Như','Trần Anh Quân','Lê Thị Kim Hoa','Phạm Đình Khang'
+ ];
  descriptions text[] := ARRAY['Tôi có thùng carton sau khi nhập hàng, đã gấp và buộc gọn.','Nhờ thu gom chai nước suối và lon nhôm, tôi đã để riêng.','Gia đình có sách giáo khoa cũ và giấy báo đóng trong bao.','Cửa hàng vừa thay kệ, có một số thanh sắt tháo rời.','Có nồi nhôm và chậu nhựa cũ, vui lòng gọi trước.','Văn phòng dọn giấy in cũ, có người hỗ trợ mang xuống.','Tôi có bìa carton và hộp giấy sạch đã xếp cạnh cửa.','Có dây điện cũ và vài đồ kim loại nhỏ cần thu mua.','Nhờ đến xem chai nhựa và can nhựa rỗng đã rửa sạch.','Gia đình dọn kho có giấy vụn và lon nước ngọt, gọi trước giúp tôi.','Tôi có vài bao vỏ chai nước và giấy bìa, đã để riêng ở cửa.','Cần thu mua sách cũ và giấy in, vui lòng báo trước khi đến.','Cửa hàng có lon nhôm sạch và vỏ hộp, đã đóng gọn trong túi.','Gia đình thay đồ dùng có chậu nhôm và mấy thanh sắt nhỏ.','Tôi có thùng carton sau khi nhận hàng, có người phụ mang ra xe.','Nhờ đến cân bao giấy vụn và chai nhựa, tôi có mặt theo giờ hẹn.'];
 BEGIN
  IF current_setting('retrack.seed_demo',true) IS DISTINCT FROM 'on' THEN RETURN; END IF;
@@ -2264,10 +2281,10 @@ BEGIN
   INSERT INTO depot_staffs(id,depot_id,user_id,staff_type,is_active)
   VALUES(('fa300000-0000-4000-8000-' || lpad(n::text,12,'0'))::uuid,depot,emp,'DEPOT_EMPLOYEE',true) ON CONFLICT(id) DO NOTHING;
  END LOOP;
- FOR n IN 1..20 LOOP
+ FOR n IN 1..160 LOOP
   seller := ('fa400000-0000-4000-8000-' || lpad(n::text,12,'0'))::uuid;
   INSERT INTO users(id,email,password_hash,role,full_name,phone,is_active,created_at,updated_at)
-  VALUES(seller,'seller.dispatch' || lpad(n::text,2,'0') || '@retrack.test',seller_hash,'SELLER',seller_names[n],'090960' || lpad(n::text,4,'0'),true,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) ON CONFLICT(id) DO NOTHING;
+  VALUES(seller,CASE WHEN n<=20 THEN 'seller.dispatch' || lpad(n::text,2,'0') || '@retrack.test' ELSE 'seller.pickup' || lpad(n::text,3,'0') || '@retrack.test' END,seller_hash,'SELLER',seller_names[n],'090960' || lpad(n::text,4,'0'),true,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) ON CONFLICT(id) DO NOTHING;
  END LOOP;
  -- Không seed ca/phân công; mỗi vùng 16 đơn (4 linh hoạt + 2 đơn mỗi khung giờ).
  -- Giữ nguyên ID 001–100; bổ sung ID 101–160 để không đổi danh tính đơn cũ.
@@ -2436,16 +2453,17 @@ BEGIN
  ) AS v(region_index,order_index,address,lat,lng)
  LOOP
   n := point.region_index;j := point.order_index;
+  order_no := CASE WHEN j<=10 THEN (n-1)*10+j ELSE 100+(n-1)*6+j-10 END;
   depot := ('fa100000-0000-4000-8000-' || lpad((CASE WHEN n<=5 THEN 1 ELSE 2 END)::text,12,'0'))::uuid;
-  seller := ('fa400000-0000-4000-8000-' || lpad(((n-1)*2+1+(j-1)%2)::text,12,'0'))::uuid;
+  seller := ('fa400000-0000-4000-8000-' || lpad(order_no::text,12,'0'))::uuid;
   scheduled := CASE WHEN j<=4 THEN NULL ELSE day_start + make_interval(hours => CASE WHEN j<=10 THEN 11+2*((j-5)/2) WHEN j<=14 THEN 7+2*((j-11)/2) ELSE 17 END) END;
   INSERT INTO pickup_requests(id,seller_id,target_depot_id,description,address,latitude,longitude,
    preferred_datetime,preferred_end_datetime,collection_date,status,gross_amount,platform_fee_percentage,platform_fee_amount,net_amount,created_at,updated_at)
-  VALUES(('fa500000-0000-4000-8000-' || lpad((CASE WHEN j<=10 THEN (n-1)*10+j ELSE 100+(n-1)*6+j-10 END)::text,12,'0'))::uuid,seller,depot,
-   descriptions[j] || ' Vui lòng liên hệ ' || seller_names[(n-1)*2+1+(j-1)%2] || ' trước khi đến.',point.address,point.lat,point.lng,scheduled,scheduled+interval '2 hours',demo_day,'PENDING',0,5,0,0,
+  VALUES(('fa500000-0000-4000-8000-' || lpad(order_no::text,12,'0'))::uuid,seller,depot,
+   descriptions[j] || ' Vui lòng liên hệ ' || seller_names[order_no] || ' trước khi đến.',point.address,point.lat,point.lng,scheduled,scheduled+interval '2 hours',demo_day,'PENDING',0,5,0,0,
    day_start+interval '6 hours',CURRENT_TIMESTAMP) ON CONFLICT(id) DO NOTHING;
  END LOOP;
- RAISE NOTICE '160 đơn ngày %, 10 nhân viên (01–05 Thành Đạt, 06–10 Minh Phát), 20 Seller. Mỗi vùng 4 đơn linh hoạt và 2 đơn/mỗi khung 07–09, 09–11, 11–13, 13–15, 15–17, 17–19. Không reset lịch sử.',demo_day;
+ RAISE NOTICE '160 đơn ngày %, 10 nhân viên (01–05 Thành Đạt, 06–10 Minh Phát), 160 Seller riêng biệt. Mỗi vùng 4 đơn linh hoạt và 2 đơn/mỗi khung 07–09, 09–11, 11–13, 13–15, 15–17, 17–19. Không reset lịch sử.',demo_day;
 END $auto_dispatch_bulk$;
 -- RETRACK_AUTO_DISPATCH_BULK_SEED_END
 
@@ -2674,7 +2692,14 @@ DECLARE d record; n int; m int; receipt uuid; existing numeric; reserved numeric
  base_costs numeric[] := ARRAY[6000,8000,2500,28000,9000,4500,3000,7500,65000,12000];
  owner_two uuid := 'fb000000-0000-4000-8000-000000000001';
  names text[] := ARRAY['Hồ Quang Hưng','Đinh Văn Hòa','Lý Thành Trung','Mai Đức Long','Cao Văn Kiệt','Tạ Thị Ngân','Lâm Quốc Bảo','Vũ Minh Hiếu','Trịnh Tuấn Anh','Đoàn Thanh Trúc'];
- sellers text[] := ARRAY['Đinh Thị Thanh','Mai Ngọc Tú','Lâm Thị Huệ','Cao Quốc Tuấn','Tạ Thị Dung','Lý Minh Châu','Đoàn Ngọc Linh','Trịnh Văn Khải','Vũ Thị Liên','Hồ Bảo Ngọc','Đinh Quốc Việt','Mai Thanh Nga','Lâm Văn Thiện','Cao Thị Quỳnh','Tạ Minh Trí','Lý Thị Hồng','Đoàn Quốc An','Trịnh Thị Nhung','Vũ Thanh Hải','Hồ Thị Cẩm'];
+ sellers text[] := ARRAY[
+  'Đinh Thị Thanh','Mai Ngọc Tú','Lâm Thị Huệ','Cao Quốc Tuấn','Tạ Thị Dung','Lý Minh Châu','Đoàn Ngọc Linh','Trịnh Văn Khải','Vũ Thị Liên','Hồ Bảo Ngọc',
+  'Đinh Quốc Việt','Mai Thanh Nga','Lâm Văn Thiện','Cao Thị Quỳnh','Tạ Minh Trí','Lý Thị Hồng','Đoàn Quốc An','Trịnh Thị Nhung','Vũ Thanh Hải','Hồ Thị Cẩm',
+  'Đinh Hoàng Phúc','Mai Thị Thúy Hằng','Lâm Minh Tuấn','Cao Thị Ngọc Diệp','Tạ Quốc Hùng','Lý Thị Thanh Nhã','Đoàn Văn Lâm','Trịnh Thị Hồng Ánh','Vũ Hoàng Nam','Hồ Văn Minh',
+  'Đinh Thị Mỹ Tiên','Mai Văn Khánh','Lâm Thị Phương Uyên','Cao Minh Đức','Tạ Thị Kim Xuyến','Lý Văn Hòa','Đoàn Thị Mai Anh','Trịnh Quốc Hưng','Vũ Thị Ngọc Bích','Hồ Thị Thảo Vy',
+  'Phan Văn Hùng','Châu Thị Ngọc Trinh','Huỳnh Minh Sang','Trương Thị Thu Thủy','Tô Văn Khải','Chu Thị Bích Hằng','Lương Quốc Đạt','Hà Thị Mỹ Hạnh','Kiều Văn Tuấn','Nghiêm Thị Lan Phương',
+  'Phan Thị Minh Thư','Châu Quốc Bảo','Huỳnh Thị Kim Ngân','Trương Hoàng Anh','Tô Thị Thanh Trúc','Chu Minh Hiếu','Lương Thị Hải Yến','Hà Văn Phong','Kiều Thị Thùy Dương','Nghiêm Đức Trọng'
+ ];
 BEGIN
  IF current_setting('retrack.seed_demo',true) IS DISTINCT FROM 'on' THEN RETURN; END IF;
  INSERT INTO users(id,email,password_hash,role,full_name,phone,is_active,created_at,updated_at)
@@ -2697,7 +2722,7 @@ BEGIN
    CASE WHEN n<=15 THEN '00000000-0000-0000-0000-000000000010'::uuid ELSE '00000000-0000-0000-0000-000000000011'::uuid END,
    ('fb200000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,'DEPOT_EMPLOYEE',true) ON CONFLICT(id) DO NOTHING;
  END LOOP;
- FOR n IN 21..40 LOOP
+ FOR n IN 21..80 LOOP
   INSERT INTO users(id,email,password_hash,role,full_name,phone,is_active,created_at,updated_at)
   SELECT ('fb400000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,'seller.dispatch'||n||'@retrack.test',
    password_hash,'SELLER',sellers[n-20],'090961'||lpad(n::text,4,'0'),true,NOW(),NOW()
@@ -2706,16 +2731,19 @@ BEGIN
  INSERT INTO pickup_requests(id,seller_id,target_depot_id,description,address,latitude,longitude,
   collection_date,preferred_datetime,preferred_end_datetime,status,gross_amount,platform_fee_percentage,platform_fee_amount,net_amount,created_at,updated_at)
  SELECT replace(p.id::text,'fa500000','fb500000')::uuid,
-  ('fb400000-0000-4000-8000-'||lpad((right(p.seller_id::text,12)::int+20)::text,12,'0'))::uuid,
+  ('fb400000-0000-4000-8000-'||lpad((20+p.seq)::text,12,'0'))::uuid,
   CASE WHEN p.target_depot_id='fa100000-0000-4000-8000-000000000001' THEN '00000000-0000-0000-0000-000000000010'::uuid ELSE '00000000-0000-0000-0000-000000000011'::uuid END,
   CASE WHEN right(p.id::text,12)::int%2=0 THEN 'Cửa hàng có giấy bìa và vỏ chai đã đóng bao, nhờ gọi trước khi đến. '
    ELSE 'Gia đình dọn kho có sách và đồ kim loại để riêng, có người hỗ trợ cân. ' END
    ||'Liên hệ '||u.full_name||'. Đã để riêng tại '||p.address||'.',p.address,p.latitude,p.longitude,p.collection_date,p.preferred_datetime,p.preferred_end_datetime,
   'PENDING',0,5,0,0,NOW(),NOW()
- FROM pickup_requests p JOIN users u ON u.id=('fb400000-0000-4000-8000-'||lpad((right(p.seller_id::text,12)::int+20)::text,12,'0'))::uuid
- WHERE p.id BETWEEN 'fa500000-0000-4000-8000-000000000001' AND 'fa500000-0000-4000-8000-000000000160'
- AND ((right(p.id::text,12)::int<=100 AND right(p.id::text,12)::int%10 IN (5,7,9))
- OR (right(p.id::text,12)::int>100 AND (right(p.id::text,12)::int-101)%6 IN (0,2,4)))
+ FROM (
+  SELECT pr.*,row_number() OVER(ORDER BY pr.id)::int AS seq
+  FROM pickup_requests pr
+  WHERE pr.id BETWEEN 'fa500000-0000-4000-8000-000000000001' AND 'fa500000-0000-4000-8000-000000000160'
+  AND ((right(pr.id::text,12)::int<=100 AND right(pr.id::text,12)::int%10 IN (5,7,9))
+  OR (right(pr.id::text,12)::int>100 AND (right(pr.id::text,12)::int-101)%6 IN (0,2,4)))
+ ) p JOIN users u ON u.id=('fb400000-0000-4000-8000-'||lpad((20+p.seq)::text,12,'0'))::uuid
  ON CONFLICT(id) DO NOTHING;
  -- Giữ nguyên tài xế sẵn có; chỉ bổ sung tài khoản riêng cho kho chưa có Driver hoạt động.
  FOR n IN 1..2 LOOP

@@ -43,7 +43,8 @@ public sealed class EmployeeDispatchPostgresTests
             var fixtureOrders=db.PickupRequests.Where(p=>(p.TargetDepotId==depotId || p.TargetDepotId==otherDepotId) && p.CollectionDate==demoDate);
             Assert.Equal(160,await fixtureOrders.CountAsync());
             Assert.Equal(160,await fixtureOrders.Select(p=>new{p.Latitude,p.Longitude}).Distinct().CountAsync());
-            Assert.Equal(20,await fixtureOrders.Select(p=>p.SellerId).Distinct().CountAsync());
+            Assert.Equal(160,await fixtureOrders.Select(p=>p.SellerId).Distinct().CountAsync());
+            Assert.Equal(160,await fixtureOrders.Select(p=>p.Seller.FullName).Distinct().CountAsync());
             Assert.Equal(20,await db.Users.CountAsync(u=>u.Role=="DEPOT_EMPLOYEE"));
             Assert.Equal(20,await db.Users.CountAsync(u=>u.Role=="DEPOT_EMPLOYEE" && u.IsActive));
             Assert.Equal(40,await fixtureOrders.CountAsync(p=>p.PreferredDatetime==null && p.CollectionDate==demoDate));
