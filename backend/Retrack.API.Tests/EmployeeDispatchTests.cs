@@ -104,6 +104,14 @@ public sealed class EmployeeDispatchTests : IAsyncLifetime
         Assert.Equal("PENDING", (await Read(id)).Status);
         Assert.Equal(first.Id, (await Read(started)).AcceptedCollectorId);
 
+        // Lý do chờ hiển thị cho Chủ kho phải thân thiện, có tên nhân viên, không lộ mã nội bộ HELD_BY_FULL:<guid>.
+        var depotDispatchRepo = new Retrack.API.Repositories.DepotDispatchRepository(db);
+        var pendingPage = await depotDispatchRepo.PickupsAsync(depot.Id, new Retrack.API.DTOs.Depot.DepotQuery { Status = "PENDING" });
+        var pendingRow = Assert.Single(pendingPage.Items, x => x.Id == id);
+        Assert.Equal($"Đang giữ đơn cho nhân viên {first.FullName} (tạm dừng ca về kho bàn giao hàng)", pendingRow.QueueReason);
+        var pendingDetail = await depotDispatchRepo.DetailAsync(depot.Id, id);
+        Assert.Equal(pendingRow.QueueReason, pendingDetail?.QueueReason);
+
         // 2. Mở nhận đơn lại (AVAILABLE) -> tự khôi phục đúng các đơn đã tạm giữ về pool của nhân viên.
         await Service.ChangeAvailabilityAsync(first.Id, a.Id, new("AVAILABLE", null), default);
         Assert.Equal(first.Id, (await Read(id)).AcceptedCollectorId);

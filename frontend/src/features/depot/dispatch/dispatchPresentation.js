@@ -12,5 +12,8 @@ export function isDispatchDue(preferredDatetime, now = Date.now()) {
 export function dispatchReason(value) {
   if (value === 'ASSIGNED') return 'Hệ thống đã phân công';
   if (value === 'ASSIGNED_MANUAL') return 'Chủ kho đã phân công';
+  if (typeof value === 'string' && value.startsWith('HELD_BY_FULL:')) {
+    return 'Đang giữ đơn cho nhân viên tạm dừng ca về kho bàn giao hàng';
+  }
   return value || 'Đang chờ hệ thống xét nhân viên phù hợp';
 }

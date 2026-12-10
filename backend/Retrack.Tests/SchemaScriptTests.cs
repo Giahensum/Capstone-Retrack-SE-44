@@ -176,7 +176,7 @@ public sealed class SchemaScriptTests
         {
             await using var reader = await verify.ExecuteReaderAsync();
             Assert.True(await reader.ReadAsync());
-            Assert.Equal(75L, reader.GetInt64(0));
+            Assert.Equal(255L, reader.GetInt64(0));
             Assert.Equal(4L, reader.GetInt64(1));
             Assert.Equal(4L, reader.GetInt64(2));
             Assert.Equal(27L, reader.GetInt64(3));
@@ -193,6 +193,24 @@ public sealed class SchemaScriptTests
             Assert.Equal(6L, reader.GetInt64(11));
             Assert.Equal(12L, reader.GetInt64(12));
             Assert.Equal(7L, reader.GetInt64(13));
+        }
+
+        await using (var dispatchSellers = new NpgsqlCommand("""
+            SELECT
+                COUNT(*),
+                COUNT(DISTINCT p.seller_id),
+                COUNT(DISTINCT u.full_name)
+            FROM pickup_requests p
+            JOIN users u ON u.id = p.seller_id
+            WHERE p.id BETWEEN 'fa500000-0000-4000-8000-000000000001' AND 'fa500000-0000-4000-8000-000000000160'
+               OR p.id BETWEEN 'fb500000-0000-4000-8000-000000000001' AND 'fb500000-0000-4000-8000-000000000160'
+            """, db, tx))
+        {
+            await using var reader = await dispatchSellers.ExecuteReaderAsync();
+            Assert.True(await reader.ReadAsync());
+            Assert.Equal(220L, reader.GetInt64(0));
+            Assert.Equal(220L, reader.GetInt64(1));
+            Assert.Equal(220L, reader.GetInt64(2));
         }
 
         await using (var mergedRoles = new NpgsqlCommand("""
