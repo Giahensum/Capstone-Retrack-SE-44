@@ -2237,9 +2237,26 @@ DO $auto_dispatch_bulk$
 DECLARE
  demo_day date := DATE '2026-12-07';
  depot uuid;emp uuid;seller uuid;owner uuid;employee_hash text;seller_hash text;
- n integer;j integer;k integer;point record;day_start timestamptz;scheduled timestamptz;
+ n integer;j integer;k integer;order_no integer;point record;day_start timestamptz;scheduled timestamptz;
  employee_names text[] := ARRAY['Lê Hoàng Phúc','Trần Minh Quân','Nguyễn Đức Thành','Phạm Quốc Huy','Võ Thanh Tùng','Nguyễn Anh Khoa','Đặng Thu Trang','Hoàng Đức Hải','Bùi Thị Hạnh','Đỗ Thanh Bình'];
- seller_names text[] := ARRAY['Nguyễn Thị Mai','Trần Văn Sơn','Lê Thu Hà','Phạm Ngọc Anh','Võ Thị Hương','Đặng Quốc Bảo','Hoàng Thanh Bình','Bùi Thị Loan','Đỗ Minh Khang','Ngô Thị Thảo','Hồ Văn Phúc','Dương Hải Yến','Nguyễn Thanh Tâm','Trần Ngọc Linh','Lê Hoàng Nam','Phạm Thu Thủy','Võ Minh Đức','Đặng Thị Ánh','Hoàng Văn Dũng','Bùi Thanh Hằng'];
+ seller_names text[] := ARRAY[
+  'Nguyễn Thị Mai','Trần Văn Sơn','Lê Thu Hà','Phạm Ngọc Anh','Võ Thị Hương','Đặng Quốc Bảo','Hoàng Thanh Bình','Bùi Thị Loan','Đỗ Minh Khang','Ngô Thị Thảo',
+  'Hồ Văn Phúc','Dương Hải Yến','Nguyễn Thanh Tâm','Trần Ngọc Linh','Lê Hoàng Nam','Phạm Thu Thủy','Võ Minh Đức','Đặng Thị Ánh','Hoàng Văn Dũng','Bùi Thanh Hằng',
+  'Đỗ Quang Vinh','Ngô Minh Châu','Hồ Thị Bích','Dương Văn Hậu','Nguyễn Văn Hòa','Trần Thị Bích Ngọc','Lê Minh Tuấn','Phạm Thị Kiều','Võ Quang Huy','Đặng Thị Kim Oanh',
+  'Hoàng Ngọc Sơn','Bùi Văn Tấn','Đỗ Thị Thu Hiền','Ngô Văn Lợi','Hồ Thị Mỹ Linh','Dương Quốc Trung','Nguyễn Thị Kim Anh','Trần Đức Thịnh','Lê Thị Phương Thảo','Phạm Văn Hào',
+  'Võ Thị Thanh Nhàn','Đặng Minh Hiếu','Hoàng Thị Kim Chi','Bùi Quốc Khánh','Đỗ Văn Cường','Ngô Thị Kim Dung','Hồ Minh Nhật','Dương Thị Thanh Xuân','Nguyễn Xuân Trường','Trần Thị Hồng Nhung',
+  'Lê Văn Khánh','Phạm Thị Bảo Trâm','Võ Đức Trọng','Đặng Thị Hải Yến','Hoàng Minh Khôi','Bùi Thị Ngọc Bích','Đỗ Hoàng Long','Ngô Thanh Tùng','Hồ Thị Minh Thư','Dương Minh Khoa',
+  'Nguyễn Hữu Nghĩa','Trần Thị Tuyết Mai','Lê Quang Dũng','Phạm Thị Mỹ Duyên','Võ Văn Lộc','Đặng Hoàng Anh','Hoàng Thị Thu Trang','Bùi Minh Trí','Đỗ Thị Mỹ Hạnh','Ngô Quốc Hưng',
+  'Hồ Văn Tài','Dương Thị Lan Anh','Nguyễn Thị Thanh Trúc','Trần Văn Đạt','Lê Thị Ngọc Hân','Phạm Hữu Phước','Võ Thị Kim Ngân','Đặng Văn Toàn','Hoàng Quốc Đạt','Bùi Thị Thu Phương',
+  'Đỗ Ngọc Hải','Ngô Thị Hồng Hạnh','Hồ Đức Thắng','Dương Văn Kiên','Nguyễn Minh Quân','Trần Thị Thúy Nga','Lê Đức Mạnh','Phạm Thị Diễm My','Võ Hoàng Minh','Đặng Thị Minh Nguyệt',
+  'Hoàng Văn Sang','Bùi Thị Yến Nhi','Đỗ Gia Huy','Ngô Văn Thành','Hồ Thị Thanh Vân','Dương Thị Ngọc Ánh','Nguyễn Quốc Cường','Trần Minh Đức','Lê Thị Bích Thủy','Phạm Thanh Hải',
+  'Võ Thị Cẩm Tú','Đặng Công Minh','Hoàng Thị Ánh Tuyết','Bùi Văn Lâm','Đỗ Thị Kim Phượng','Ngô Đình Phong','Hồ Thị Kim Liên','Dương Hoàng Nam','Nguyễn Thị Khánh Linh','Trần Hoàng Lâm',
+  'Lê Văn Khanh','Phạm Thị Ngọc Lan','Võ Quốc Thịnh','Đặng Thị Thanh Tâm','Hoàng Gia Bảo','Bùi Thị Mỹ Dung','Đỗ Thanh Sang','Ngô Thị Bảo Ngọc','Hồ Anh Tuấn','Dương Thị Thu Hà',
+  'Nguyễn Đức Duy','Trần Thị Kiều Trang','Lê Minh Nhật','Phạm Văn Trung','Võ Thị Ngọc Trâm','Đặng Thanh Phong','Hoàng Thị Bích Thảo','Bùi Văn Hào','Đỗ Thị Hồng Vân','Ngô Quang Minh',
+  'Hồ Thị Kim Tuyến','Dương Thanh Sơn','Nguyễn Thị Minh Anh','Trần Quốc Khánh','Lê Hoàng Vũ','Phạm Thị Thùy Linh','Võ Văn Nhân','Đặng Thị Tố Uyên','Hoàng Đình Khôi','Bùi Thị Thanh Thảo',
+  'Đỗ Văn Hải','Ngô Thị Phương Anh','Hồ Thanh Liêm','Dương Thị Bích Loan','Nguyễn Tuấn Kiệt','Trần Thị Kim Chi','Lê Đình Hiếu','Phạm Thị Thanh Loan','Võ Minh Nhật','Đặng Thị Hồng Thắm',
+  'Hoàng Hữu Tài','Bùi Thị Diễm Quỳnh','Đỗ Minh Tâm','Ngô Thị Mỹ Lệ','Hồ Quốc Việt','Dương Văn Thắng','Nguyễn Thị Quỳnh Như','Trần Anh Quân','Lê Thị Kim Hoa','Phạm Đình Khang'
+ ];
  descriptions text[] := ARRAY['Tôi có thùng carton sau khi nhập hàng, đã gấp và buộc gọn.','Nhờ thu gom chai nước suối và lon nhôm, tôi đã để riêng.','Gia đình có sách giáo khoa cũ và giấy báo đóng trong bao.','Cửa hàng vừa thay kệ, có một số thanh sắt tháo rời.','Có nồi nhôm và chậu nhựa cũ, vui lòng gọi trước.','Văn phòng dọn giấy in cũ, có người hỗ trợ mang xuống.','Tôi có bìa carton và hộp giấy sạch đã xếp cạnh cửa.','Có dây điện cũ và vài đồ kim loại nhỏ cần thu mua.','Nhờ đến xem chai nhựa và can nhựa rỗng đã rửa sạch.','Gia đình dọn kho có giấy vụn và lon nước ngọt, gọi trước giúp tôi.','Tôi có vài bao vỏ chai nước và giấy bìa, đã để riêng ở cửa.','Cần thu mua sách cũ và giấy in, vui lòng báo trước khi đến.','Cửa hàng có lon nhôm sạch và vỏ hộp, đã đóng gọn trong túi.','Gia đình thay đồ dùng có chậu nhôm và mấy thanh sắt nhỏ.','Tôi có thùng carton sau khi nhận hàng, có người phụ mang ra xe.','Nhờ đến cân bao giấy vụn và chai nhựa, tôi có mặt theo giờ hẹn.'];
 BEGIN
  IF current_setting('retrack.seed_demo',true) IS DISTINCT FROM 'on' THEN RETURN; END IF;
@@ -2264,10 +2281,10 @@ BEGIN
   INSERT INTO depot_staffs(id,depot_id,user_id,staff_type,is_active)
   VALUES(('fa300000-0000-4000-8000-' || lpad(n::text,12,'0'))::uuid,depot,emp,'DEPOT_EMPLOYEE',true) ON CONFLICT(id) DO NOTHING;
  END LOOP;
- FOR n IN 1..20 LOOP
+ FOR n IN 1..160 LOOP
   seller := ('fa400000-0000-4000-8000-' || lpad(n::text,12,'0'))::uuid;
   INSERT INTO users(id,email,password_hash,role,full_name,phone,is_active,created_at,updated_at)
-  VALUES(seller,'seller.dispatch' || lpad(n::text,2,'0') || '@retrack.test',seller_hash,'SELLER',seller_names[n],'090960' || lpad(n::text,4,'0'),true,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) ON CONFLICT(id) DO NOTHING;
+  VALUES(seller,CASE WHEN n<=20 THEN 'seller.dispatch' || lpad(n::text,2,'0') || '@retrack.test' ELSE 'seller.pickup' || lpad(n::text,3,'0') || '@retrack.test' END,seller_hash,'SELLER',seller_names[n],'090960' || lpad(n::text,4,'0'),true,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) ON CONFLICT(id) DO NOTHING;
  END LOOP;
  -- Không seed ca/phân công; mỗi vùng 16 đơn (4 linh hoạt + 2 đơn mỗi khung giờ).
  -- Giữ nguyên ID 001–100; bổ sung ID 101–160 để không đổi danh tính đơn cũ.
@@ -2436,16 +2453,17 @@ BEGIN
  ) AS v(region_index,order_index,address,lat,lng)
  LOOP
   n := point.region_index;j := point.order_index;
+  order_no := CASE WHEN j<=10 THEN (n-1)*10+j ELSE 100+(n-1)*6+j-10 END;
   depot := ('fa100000-0000-4000-8000-' || lpad((CASE WHEN n<=5 THEN 1 ELSE 2 END)::text,12,'0'))::uuid;
-  seller := ('fa400000-0000-4000-8000-' || lpad(((n-1)*2+1+(j-1)%2)::text,12,'0'))::uuid;
+  seller := ('fa400000-0000-4000-8000-' || lpad(order_no::text,12,'0'))::uuid;
   scheduled := CASE WHEN j<=4 THEN NULL ELSE day_start + make_interval(hours => CASE WHEN j<=10 THEN 11+2*((j-5)/2) WHEN j<=14 THEN 7+2*((j-11)/2) ELSE 17 END) END;
   INSERT INTO pickup_requests(id,seller_id,target_depot_id,description,address,latitude,longitude,
    preferred_datetime,preferred_end_datetime,collection_date,status,gross_amount,platform_fee_percentage,platform_fee_amount,net_amount,created_at,updated_at)
-  VALUES(('fa500000-0000-4000-8000-' || lpad((CASE WHEN j<=10 THEN (n-1)*10+j ELSE 100+(n-1)*6+j-10 END)::text,12,'0'))::uuid,seller,depot,
-   descriptions[j] || ' Vui lòng liên hệ ' || seller_names[(n-1)*2+1+(j-1)%2] || ' trước khi đến.',point.address,point.lat,point.lng,scheduled,scheduled+interval '2 hours',demo_day,'PENDING',0,5,0,0,
+  VALUES(('fa500000-0000-4000-8000-' || lpad(order_no::text,12,'0'))::uuid,seller,depot,
+   descriptions[j] || ' Vui lòng liên hệ ' || seller_names[order_no] || ' trước khi đến.',point.address,point.lat,point.lng,scheduled,scheduled+interval '2 hours',demo_day,'PENDING',0,5,0,0,
    day_start+interval '6 hours',CURRENT_TIMESTAMP) ON CONFLICT(id) DO NOTHING;
  END LOOP;
- RAISE NOTICE '160 đơn ngày %, 10 nhân viên (01–05 Thành Đạt, 06–10 Minh Phát), 20 Seller. Mỗi vùng 4 đơn linh hoạt và 2 đơn/mỗi khung 07–09, 09–11, 11–13, 13–15, 15–17, 17–19. Không reset lịch sử.',demo_day;
+ RAISE NOTICE '160 đơn ngày %, 10 nhân viên (01–05 Thành Đạt, 06–10 Minh Phát), 160 Seller riêng biệt. Mỗi vùng 4 đơn linh hoạt và 2 đơn/mỗi khung 07–09, 09–11, 11–13, 13–15, 15–17, 17–19. Không reset lịch sử.',demo_day;
 END $auto_dispatch_bulk$;
 -- RETRACK_AUTO_DISPATCH_BULK_SEED_END
 
@@ -2674,7 +2692,14 @@ DECLARE d record; n int; m int; receipt uuid; existing numeric; reserved numeric
  base_costs numeric[] := ARRAY[6000,8000,2500,28000,9000,4500,3000,7500,65000,12000];
  owner_two uuid := 'fb000000-0000-4000-8000-000000000001';
  names text[] := ARRAY['Hồ Quang Hưng','Đinh Văn Hòa','Lý Thành Trung','Mai Đức Long','Cao Văn Kiệt','Tạ Thị Ngân','Lâm Quốc Bảo','Vũ Minh Hiếu','Trịnh Tuấn Anh','Đoàn Thanh Trúc'];
- sellers text[] := ARRAY['Đinh Thị Thanh','Mai Ngọc Tú','Lâm Thị Huệ','Cao Quốc Tuấn','Tạ Thị Dung','Lý Minh Châu','Đoàn Ngọc Linh','Trịnh Văn Khải','Vũ Thị Liên','Hồ Bảo Ngọc','Đinh Quốc Việt','Mai Thanh Nga','Lâm Văn Thiện','Cao Thị Quỳnh','Tạ Minh Trí','Lý Thị Hồng','Đoàn Quốc An','Trịnh Thị Nhung','Vũ Thanh Hải','Hồ Thị Cẩm'];
+ sellers text[] := ARRAY[
+  'Đinh Thị Thanh','Mai Ngọc Tú','Lâm Thị Huệ','Cao Quốc Tuấn','Tạ Thị Dung','Lý Minh Châu','Đoàn Ngọc Linh','Trịnh Văn Khải','Vũ Thị Liên','Hồ Bảo Ngọc',
+  'Đinh Quốc Việt','Mai Thanh Nga','Lâm Văn Thiện','Cao Thị Quỳnh','Tạ Minh Trí','Lý Thị Hồng','Đoàn Quốc An','Trịnh Thị Nhung','Vũ Thanh Hải','Hồ Thị Cẩm',
+  'Đinh Hoàng Phúc','Mai Thị Thúy Hằng','Lâm Minh Tuấn','Cao Thị Ngọc Diệp','Tạ Quốc Hùng','Lý Thị Thanh Nhã','Đoàn Văn Lâm','Trịnh Thị Hồng Ánh','Vũ Hoàng Nam','Hồ Văn Minh',
+  'Đinh Thị Mỹ Tiên','Mai Văn Khánh','Lâm Thị Phương Uyên','Cao Minh Đức','Tạ Thị Kim Xuyến','Lý Văn Hòa','Đoàn Thị Mai Anh','Trịnh Quốc Hưng','Vũ Thị Ngọc Bích','Hồ Thị Thảo Vy',
+  'Phan Văn Hùng','Châu Thị Ngọc Trinh','Huỳnh Minh Sang','Trương Thị Thu Thủy','Tô Văn Khải','Chu Thị Bích Hằng','Lương Quốc Đạt','Hà Thị Mỹ Hạnh','Kiều Văn Tuấn','Nghiêm Thị Lan Phương',
+  'Phan Thị Minh Thư','Châu Quốc Bảo','Huỳnh Thị Kim Ngân','Trương Hoàng Anh','Tô Thị Thanh Trúc','Chu Minh Hiếu','Lương Thị Hải Yến','Hà Văn Phong','Kiều Thị Thùy Dương','Nghiêm Đức Trọng'
+ ];
 BEGIN
  IF current_setting('retrack.seed_demo',true) IS DISTINCT FROM 'on' THEN RETURN; END IF;
  INSERT INTO users(id,email,password_hash,role,full_name,phone,is_active,created_at,updated_at)
@@ -2697,7 +2722,7 @@ BEGIN
    CASE WHEN n<=15 THEN '00000000-0000-0000-0000-000000000010'::uuid ELSE '00000000-0000-0000-0000-000000000011'::uuid END,
    ('fb200000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,'DEPOT_EMPLOYEE',true) ON CONFLICT(id) DO NOTHING;
  END LOOP;
- FOR n IN 21..40 LOOP
+ FOR n IN 21..80 LOOP
   INSERT INTO users(id,email,password_hash,role,full_name,phone,is_active,created_at,updated_at)
   SELECT ('fb400000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,'seller.dispatch'||n||'@retrack.test',
    password_hash,'SELLER',sellers[n-20],'090961'||lpad(n::text,4,'0'),true,NOW(),NOW()
@@ -2706,16 +2731,19 @@ BEGIN
  INSERT INTO pickup_requests(id,seller_id,target_depot_id,description,address,latitude,longitude,
   collection_date,preferred_datetime,preferred_end_datetime,status,gross_amount,platform_fee_percentage,platform_fee_amount,net_amount,created_at,updated_at)
  SELECT replace(p.id::text,'fa500000','fb500000')::uuid,
-  ('fb400000-0000-4000-8000-'||lpad((right(p.seller_id::text,12)::int+20)::text,12,'0'))::uuid,
+  ('fb400000-0000-4000-8000-'||lpad((20+p.seq)::text,12,'0'))::uuid,
   CASE WHEN p.target_depot_id='fa100000-0000-4000-8000-000000000001' THEN '00000000-0000-0000-0000-000000000010'::uuid ELSE '00000000-0000-0000-0000-000000000011'::uuid END,
   CASE WHEN right(p.id::text,12)::int%2=0 THEN 'Cửa hàng có giấy bìa và vỏ chai đã đóng bao, nhờ gọi trước khi đến. '
    ELSE 'Gia đình dọn kho có sách và đồ kim loại để riêng, có người hỗ trợ cân. ' END
    ||'Liên hệ '||u.full_name||'. Đã để riêng tại '||p.address||'.',p.address,p.latitude,p.longitude,p.collection_date,p.preferred_datetime,p.preferred_end_datetime,
   'PENDING',0,5,0,0,NOW(),NOW()
- FROM pickup_requests p JOIN users u ON u.id=('fb400000-0000-4000-8000-'||lpad((right(p.seller_id::text,12)::int+20)::text,12,'0'))::uuid
- WHERE p.id BETWEEN 'fa500000-0000-4000-8000-000000000001' AND 'fa500000-0000-4000-8000-000000000160'
- AND ((right(p.id::text,12)::int<=100 AND right(p.id::text,12)::int%10 IN (5,7,9))
- OR (right(p.id::text,12)::int>100 AND (right(p.id::text,12)::int-101)%6 IN (0,2,4)))
+ FROM (
+  SELECT pr.*,row_number() OVER(ORDER BY pr.id)::int AS seq
+  FROM pickup_requests pr
+  WHERE pr.id BETWEEN 'fa500000-0000-4000-8000-000000000001' AND 'fa500000-0000-4000-8000-000000000160'
+  AND ((right(pr.id::text,12)::int<=100 AND right(pr.id::text,12)::int%10 IN (5,7,9))
+  OR (right(pr.id::text,12)::int>100 AND (right(pr.id::text,12)::int-101)%6 IN (0,2,4)))
+ ) p JOIN users u ON u.id=('fb400000-0000-4000-8000-'||lpad((20+p.seq)::text,12,'0'))::uuid
  ON CONFLICT(id) DO NOTHING;
  -- Giữ nguyên tài xế sẵn có; chỉ bổ sung tài khoản riêng cho kho chưa có Driver hoạt động.
  FOR n IN 1..2 LOOP
@@ -2971,6 +2999,158 @@ BEGIN
     END LOOP;
 END $pet_fifo_demo$;
 -- RETRACK_PET_FIFO_DEMO_END
+-- RETRACK_FACTORY_PROFILE_BANK_SEED_BEGIN
+-- Dữ liệu khởi tạo kiểm thử: không phải hồ sơ pháp lý hoặc xác minh ngân hàng thực tế.
+-- DB đang có dữ liệu: sao lưu, chạy riêng khối này với SET LOCAL retrack.seed_demo='on'.
+DO $factory_bank_seed$
+DECLARE
+    seed_admin UUID := '00000000-0000-0000-0000-000000000001';
+    seed_owner UUID := '00000000-0000-0000-0000-000000000003';
+    item RECORD; approval UUID; previous JSONB; materials TEXT; applied_at TIMESTAMPTZ := NOW();
+BEGIN
+    IF current_setting('retrack.seed_demo',true) IS DISTINCT FROM 'on' THEN RETURN; END IF;
+    PERFORM id FROM users WHERE id IN (seed_admin,seed_owner,
+        '00000000-0000-0000-0000-000000000006','00000000-0000-0000-0000-000000000007',
+        '00000000-0000-0000-0000-000000000008','d8300000-0000-4000-8000-000000000001') ORDER BY id FOR UPDATE;
+    IF NOT EXISTS(SELECT 1 FROM users WHERE id=seed_admin AND email='admin@retrack.vn' AND role='ADMIN')
+        OR NOT EXISTS(SELECT 1 FROM users WHERE id=seed_owner AND email='depot@retrack.vn' AND role='DEPOT_OWNER') THEN
+        RAISE EXCEPTION 'Không khớp tài khoản Admin/Depot seed; không tự đổi hồ sơ của tài khoản khác.';
+    END IF;
+    IF NOT EXISTS(SELECT 1 FROM users WHERE id=seed_admin AND is_active) THEN RETURN; END IF;
+
+    FOR item IN SELECT * FROM (VALUES
+        ('00000000-0000-0000-0000-000000000020'::uuid,'00000000-0000-0000-0000-000000000006'::uuid,'factory@retrack.vn','PET,HDPE,PVC'),
+        ('00000000-0000-0000-0000-000000000021'::uuid,'00000000-0000-0000-0000-000000000007'::uuid,'factory2@retrack.vn','ALUMINUM,IRON,STEEL,COPPER'),
+        ('00000000-0000-0000-0000-000000000022'::uuid,'00000000-0000-0000-0000-000000000008'::uuid,'factory3@retrack.vn','PAPER,CARDBOARD'),
+        ('d8200000-0000-4000-8000-000000000001'::uuid,'d8300000-0000-4000-8000-000000000001'::uuid,'factory.driver-local@retrack.test','PET,HDPE,PVC,IRON,ALUMINUM,COPPER,ELECTRONIC_WASTE')
+    ) v(factory_id,owner_id,email,accepted) LOOP
+        -- DB cũ có thể chưa nạp bộ tài xế tại chỗ; không tạo thêm tài khoản/chuyến chỉ để bổ sung hồ sơ.
+        IF item.email='factory.driver-local@retrack.test'
+            AND NOT EXISTS(SELECT 1 FROM factories WHERE id=item.factory_id)
+            AND NOT EXISTS(SELECT 1 FROM users WHERE id=item.owner_id) THEN CONTINUE; END IF;
+        PERFORM id FROM factories WHERE id=item.factory_id FOR UPDATE;
+        IF NOT EXISTS(SELECT 1 FROM factories f JOIN users u ON u.id=f.owner_id
+            WHERE f.id=item.factory_id AND f.owner_id=item.owner_id AND u.email=item.email AND u.role='FACTORY') THEN
+            RAISE EXCEPTION 'Hồ sơ Factory seed % không khớp chủ tài khoản; không ghi đè.',item.factory_id;
+        END IF;
+        IF NOT EXISTS(SELECT 1 FROM users WHERE id=item.owner_id AND is_active) THEN CONTINUE; END IF;
+        approval := md5('retrack-factory-profile-approved-v1-'||item.factory_id)::uuid;
+        IF EXISTS(SELECT 1 FROM audit_logs WHERE id=approval) THEN
+            IF NOT EXISTS(SELECT 1 FROM audit_logs WHERE id=approval AND user_id=seed_admin
+                AND action='REVIEW_FACTORY_VERIFICATION' AND entity_name='Factory' AND entity_id=item.factory_id
+                AND new_data::jsonb->>'Source'='SEED_FACTORY_BANK_V1') THEN
+                RAISE EXCEPTION 'Mã lịch sử Factory seed đã được dùng cho dữ liệu khác.';
+            END IF;
+            CONTINUE;
+        END IF;
+        SELECT jsonb_build_object('Status',verification_status,'AcceptedMaterials',accepted_materials)
+            INTO previous FROM factories WHERE id=item.factory_id;
+        SELECT string_agg(code,',' ORDER BY code) INTO materials FROM (
+            SELECT DISTINCT upper(trim(value)) AS code FROM factories f,
+                unnest(string_to_array(f.accepted_materials||','||item.accepted,',')) value
+            WHERE f.id=item.factory_id AND trim(value)<>''
+        ) codes;
+        UPDATE factories SET accepted_materials=materials,verification_status='APPROVED',
+            verification_submitted_at=coalesce(verification_submitted_at,applied_at),
+            verification_reviewed_at=applied_at,verification_reviewed_by=seed_admin,verification_reason=NULL,
+            capacity_kg_per_month=greatest(capacity_kg_per_month,20000),province_code=coalesce(province_code,48)
+        WHERE id=item.factory_id;
+        INSERT INTO audit_logs(id,user_id,action,entity_name,entity_id,old_data,new_data,created_at)
+        VALUES(approval,seed_admin,'REVIEW_FACTORY_VERIFICATION','Factory',item.factory_id,previous::text,
+            jsonb_build_object('Status','APPROVED','Reason',NULL,'Source','SEED_FACTORY_BANK_V1')::text,applied_at);
+    END LOOP;
+
+    approval := md5('retrack-depot-ngo-sy-gia-mb-bank-v1')::uuid;
+    IF EXISTS(SELECT 1 FROM audit_logs WHERE id=approval) THEN
+        IF NOT EXISTS(SELECT 1 FROM audit_logs WHERE id=approval AND user_id=seed_admin AND action='OWNER_BANK_VERIFIED'
+            AND entity_name='users' AND entity_id=seed_owner AND new_data::jsonb->>'source'='SEED_FACTORY_BANK_V1') THEN
+            RAISE EXCEPTION 'Mã lịch sử ngân hàng seed đã được dùng cho dữ liệu khác.';
+        END IF;
+    ELSIF EXISTS(SELECT 1 FROM users WHERE id=seed_owner AND is_active) THEN
+        SELECT jsonb_build_object('status',bank_status) INTO previous FROM users WHERE id=seed_owner;
+        UPDATE users SET bank_name='MB Bank',bank_bin='970422',bank_account_number='9011010199999',
+            bank_account_name='NGO SY GIA',bank_status='VERIFIED',bank_verified_at=applied_at,
+            bank_changed_at=applied_at,bank_reject_reason=NULL,bank_qr_url=NULL WHERE id=seed_owner;
+        INSERT INTO audit_logs(id,user_id,action,entity_name,entity_id,old_data,new_data,created_at)
+        VALUES(approval,seed_admin,'OWNER_BANK_VERIFIED','users',seed_owner,previous::text,
+            jsonb_build_object('bin','970422','account','*********9999','source','SEED_FACTORY_BANK_V1')::text,applied_at);
+    END IF;
+
+    -- Nhu cầu mới có UUID cố định, chạy lại không mở lại đơn đã đóng hoặc đổi giá/hạn đã chỉnh.
+    INSERT INTO factory_demands(id,factory_id,material_type,required_weight_kg,min_price_per_kg,max_price_per_kg,
+        deadline,is_active,note,created_at,updated_at)
+    SELECT md5('retrack-factory-multi-material-v1-'||v.factory_id||'-'||v.material)::uuid,
+        v.factory_id::uuid,v.material,v.kg,v.min_price,v.max_price,applied_at+INTERVAL '30 days',TRUE,v.note,applied_at,applied_at
+    FROM (VALUES
+        ('00000000-0000-0000-0000-000000000020','PVC',2000,4000,7000,'Thu mua nhựa PVC đã phân loại, sạch và khô, không lẫn kim loại.'),
+        ('00000000-0000-0000-0000-000000000021','IRON',5000,7000,11000,'Thu mua sắt phế liệu đã phân loại, hạn chế đất cát và phụ kiện phi kim.'),
+        ('00000000-0000-0000-0000-000000000021','STEEL',3000,8000,12000,'Thu mua thép phế liệu đã cắt gọn, thống nhất quy cách trước khi giao.'),
+        ('d8200000-0000-4000-8000-000000000001','PET',2500,7000,10000,'Thu mua chai PET khô, đóng bao hoặc ép kiện, không lẫn rác sinh hoạt.'),
+        ('d8200000-0000-4000-8000-000000000001','HDPE',2000,9000,14000,'Thu mua can và chai HDPE đã làm sạch và tách vật liệu khác.'),
+        ('d8200000-0000-4000-8000-000000000001','IRON',4000,7000,10000,'Thu mua sắt phế liệu đã phân loại, cân đối chiếu khi nhận hàng.'),
+        ('d8200000-0000-4000-8000-000000000001','ALUMINUM',2000,22000,30000,'Thu mua nhôm sạch, đã loại bỏ ốc vít sắt và chi tiết nhựa.'),
+        ('d8200000-0000-4000-8000-000000000001','COPPER',1000,65000,85000,'Thu mua đồng đã tách vỏ và phân loại, giá chốt sau kiểm tra chất lượng.'),
+        ('d8200000-0000-4000-8000-000000000001','ELECTRONIC_WASTE',1500,10000,18000,'Tiếp nhận phế liệu điện tử đã phân loại; thống nhất yêu cầu tiếp nhận trước khi vận chuyển.')
+    ) v(factory_id,material,kg,min_price,max_price,note)
+    JOIN factories f ON f.id=v.factory_id::uuid JOIN users u ON u.id=f.owner_id
+    WHERE u.is_active AND f.verification_status='APPROVED'
+        AND v.material=ANY(string_to_array(f.accepted_materials,','))
+    ON CONFLICT(id) DO NOTHING;
+END $factory_bank_seed$;
+-- RETRACK_FACTORY_PROFILE_BANK_SEED_END
+
+-- RETRACK_FACTORY_ALL_MATERIALS_SEED_BEGIN
+-- Mở đủ danh mục cho Factory seed để kiểm thử; không đổi hồ sơ pháp lý/ngân hàng/nhu cầu.
+-- DB đã có dữ liệu: sao lưu và chạy riêng khối này với SET LOCAL retrack.seed_demo='on'.
+DO $factory_all_materials$
+DECLARE
+    seed_admin UUID := '00000000-0000-0000-0000-000000000001';
+    item RECORD; marker UUID; previous TEXT; materials TEXT;
+    all_codes TEXT := 'PET,HDPE,PVC,PAPER,CARDBOARD,ALUMINUM,IRON,STEEL,COPPER,ELECTRONIC_WASTE,OTHER';
+BEGIN
+    IF current_setting('retrack.seed_demo',true) IS DISTINCT FROM 'on' THEN RETURN; END IF;
+    PERFORM id FROM users WHERE id=seed_admin AND email='admin@retrack.vn' AND role='ADMIN' AND is_active FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Cần đúng tài khoản Admin seed đang hoạt động.'; END IF;
+    FOR item IN SELECT * FROM (VALUES
+        ('00000000-0000-0000-0000-000000000020'::uuid,'00000000-0000-0000-0000-000000000006'::uuid,'factory@retrack.vn'),
+        ('00000000-0000-0000-0000-000000000021'::uuid,'00000000-0000-0000-0000-000000000007'::uuid,'factory2@retrack.vn'),
+        ('00000000-0000-0000-0000-000000000022'::uuid,'00000000-0000-0000-0000-000000000008'::uuid,'factory3@retrack.vn'),
+        ('d8200000-0000-4000-8000-000000000001'::uuid,'d8300000-0000-4000-8000-000000000001'::uuid,'factory.driver-local@retrack.test')
+    ) v(factory_id,owner_id,email) LOOP
+        IF item.email='factory.driver-local@retrack.test'
+            AND NOT EXISTS(SELECT 1 FROM factories WHERE id=item.factory_id)
+            AND NOT EXISTS(SELECT 1 FROM users WHERE id=item.owner_id) THEN CONTINUE; END IF;
+        PERFORM id FROM users WHERE id=item.owner_id FOR UPDATE;
+        PERFORM id FROM factories WHERE id=item.factory_id FOR UPDATE;
+        IF NOT EXISTS(SELECT 1 FROM factories f JOIN users u ON u.id=f.owner_id
+            WHERE f.id=item.factory_id AND f.owner_id=item.owner_id AND u.email=item.email AND u.role='FACTORY') THEN
+            RAISE EXCEPTION 'Factory seed % không khớp tài khoản; không ghi đè.',item.factory_id;
+        END IF;
+        IF NOT EXISTS(SELECT 1 FROM users WHERE id=item.owner_id AND is_active) THEN CONTINUE; END IF;
+        marker := md5('retrack-factory-all-materials-v1-'||item.factory_id)::uuid;
+        IF EXISTS(SELECT 1 FROM audit_logs WHERE id=marker) THEN
+            IF NOT EXISTS(SELECT 1 FROM audit_logs WHERE id=marker AND user_id=seed_admin
+                AND action='SEED_FACTORY_MATERIALS' AND entity_name='Factory' AND entity_id=item.factory_id
+                AND new_data::jsonb->>'Source'='SEED_FACTORY_ALL_MATERIALS_V1') THEN
+                RAISE EXCEPTION 'Mã lịch sử bổ sung vật liệu đã được dùng cho dữ liệu khác.';
+            END IF;
+            CONTINUE;
+        END IF;
+        SELECT accepted_materials INTO previous FROM factories WHERE id=item.factory_id;
+        SELECT string_agg(code,',' ORDER BY code) INTO materials FROM (
+            SELECT DISTINCT upper(trim(value)) AS code
+            FROM unnest(string_to_array(coalesce(previous,'')||','||all_codes,',')) value
+            WHERE trim(value)<>''
+        ) codes;
+        UPDATE factories SET accepted_materials=materials WHERE id=item.factory_id;
+        INSERT INTO audit_logs(id,user_id,action,entity_name,entity_id,old_data,new_data,created_at)
+        VALUES(marker,seed_admin,'SEED_FACTORY_MATERIALS','Factory',item.factory_id,
+            jsonb_build_object('AcceptedMaterials',previous)::text,
+            jsonb_build_object('AcceptedMaterials',materials,'Source','SEED_FACTORY_ALL_MATERIALS_V1')::text,NOW());
+    END LOOP;
+END $factory_all_materials$;
+-- RETRACK_FACTORY_ALL_MATERIALS_SEED_END
+
 -- RETRACK_SEED_END
 
 COMMIT;

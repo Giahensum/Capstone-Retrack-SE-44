@@ -43,11 +43,42 @@ public sealed class DepotDispatchRepository(AppDbContext db) : IDepotDispatchRep
             x.shift.Id, x.area.Id, x.area.Name, x.employee.Id, x.employee.FullName, x.shift.StartsAt, x.shift.EndsAt, x.shift.Availability, x.shift.Reason, x.shift.Vehicle, x.shift.CapacityKg, x.shift.MaxPendingOrders,
             db.PickupRequests.Count(p => p.TargetDepotId == depot && p.AcceptedCollectorId == x.employee.Id && (p.Status == "SCHEDULED" || p.Status == "IN_PROGRESS")), x.shift.IsAutomatic)), query);
     }
+    private const string HeldByFullPrefix = "HELD_BY_FULL:";
+
+    private static bool TryParseHeldByFull(string? reason, out Guid employeeId)
+    {
+        employeeId = Guid.Empty;
+        return !string.IsNullOrEmpty(reason)
+            && reason.StartsWith(HeldByFullPrefix, StringComparison.Ordinal)
+            && Guid.TryParse(reason[HeldByFullPrefix.Length..], out employeeId);
+    }
+
+    private static string FormatHeldByFull(string? employeeName) =>
+        string.IsNullOrWhiteSpace(employeeName)
+            ? "Đang giữ đơn cho nhân viên tạm dừng ca về kho bàn giao hàng"
+            : $"Đang giữ đơn cho nhân viên {employeeName} (tạm dừng ca về kho bàn giao hàng)";
+
+    private async Task<Dictionary<Guid, string>> LoadHeldEmployeeNamesAsync(IEnumerable<string?> reasons)
+    {
+        var ids = new HashSet<Guid>();
+        foreach (var reason in reasons)
+            if (TryParseHeldByFull(reason, out var id)) ids.Add(id);
+        if (ids.Count == 0) return [];
+        return await db.Users.AsNoTracking()
+            .Where(u => ids.Contains(u.Id))
+            .ToDictionaryAsync(u => u.Id, u => u.FullName);
+    }
+
+    private static string? FormatQueueReason(string? reason, IReadOnlyDictionary<Guid, string> employeeNames) =>
+        TryParseHeldByFull(reason, out var id)
+            ? FormatHeldByFull(employeeNames.GetValueOrDefault(id))
+            : reason;
+
     private IQueryable<DispatchPickupDto> MapPickups(IQueryable<PickupRequest> rows) => rows.Select(x => new DispatchPickupDto(
         x.Id, x.Seller.FullName, x.Seller.Phone, x.Address, x.Description, x.Latitude, x.Longitude, x.PreferredDatetime, x.Status, x.AcceptedCollectorId, x.AcceptedCollector == null ? null : x.AcceptedCollector.FullName,
         db.EmployeeDispatchQueues.Where(q => q.PickupId == x.Id).Select(q => q.Reason).FirstOrDefault(),
         x.CheckinImageUrl != null && x.CheckinImageUrl != "" || db.PickupCheckIns.Any(c => c.PickupRequestId == x.Id), x.CreatedAt, x.PreferredEndDatetime, x.CollectionDate, x.RequiresOwnerReview));
-    public Task<PagedResult<DispatchPickupDto>> PickupsAsync(Guid depot, DepotQuery query)
+    public async Task<PagedResult<DispatchPickupDto>> PickupsAsync(Guid depot, DepotQuery query)
     {
         // Filter entity trước projection để truy vấn có thể dịch SQL ổn định.
         var ids = db.PickupRequests.Where(x => x.TargetDepotId == depot);
@@ -58,9 +89,21 @@ public sealed class DepotDispatchRepository(AppDbContext db) : IDepotDispatchRep
         if (query.Status == "UPCOMING") ids = ids.Where(x => x.CollectionDate.HasValue ? x.CollectionDate>today : x.PreferredDatetime >= endDay);
         if (query.Status == "EXCEPTIONS") ids = ids.Where(x => x.RequiresOwnerReview || (x.AcceptedCollectorId == null && db.EmployeeDispatchQueues.Any(q => q.PickupId == x.Id && q.Reason != "ASSIGNED" && q.Reason != "ASSIGNED_MANUAL")));
         if (!string.IsNullOrWhiteSpace(query.Search)) ids = ids.Where(x => x.Address.ToLower().Contains(query.Search.Trim().ToLower()) || x.Seller.FullName.ToLower().Contains(query.Search.Trim().ToLower()));
-        return DepotRepositoryPage.ReadAsync(MapPickups(ids.AsNoTracking().OrderBy(x => x.CreatedAt).ThenBy(x => x.Id)), query);
+        var page = await DepotRepositoryPage.ReadAsync(MapPickups(ids.AsNoTracking().OrderBy(x => x.CreatedAt).ThenBy(x => x.Id)), query);
+        if (page.Items.Any(x => TryParseHeldByFull(x.QueueReason, out _)))
+        {
+            var names = await LoadHeldEmployeeNamesAsync(page.Items.Select(x => x.QueueReason));
+            page.Items = page.Items.Select(x => x with { QueueReason = FormatQueueReason(x.QueueReason, names) }).ToList();
+        }
+        return page;
     }
-    public Task<DispatchPickupDto?> DetailAsync(Guid depot, Guid id) => MapPickups(db.PickupRequests.AsNoTracking().Where(x => x.TargetDepotId == depot && x.Id == id)).SingleOrDefaultAsync();
+    public async Task<DispatchPickupDto?> DetailAsync(Guid depot, Guid id)
+    {
+        var item = await MapPickups(db.PickupRequests.AsNoTracking().Where(x => x.TargetDepotId == depot && x.Id == id)).SingleOrDefaultAsync();
+        if (item == null || !TryParseHeldByFull(item.QueueReason, out var holderId)) return item;
+        var name = await db.Users.AsNoTracking().Where(u => u.Id == holderId).Select(u => u.FullName).SingleOrDefaultAsync();
+        return item with { QueueReason = FormatHeldByFull(name) };
+    }
     public async Task<DispatchSummaryDto> SummaryAsync(Guid depot, DateTime now) => new(
         await db.EmployeeCollectionAreas.CountAsync(x => x.DepotId == depot && x.IsActive),
         await db.EmployeeDispatchShifts.CountAsync(x => x.StartsAt <= now && x.EndsAt > now && x.Availability != "STOPPED" && db.EmployeeCollectionAreas.Any(a => a.Id == x.AreaId && a.DepotId == depot)),
@@ -96,12 +139,14 @@ public sealed class DepotDispatchRepository(AppDbContext db) : IDepotDispatchRep
         var areas = db.EmployeeCollectionAreas.AsNoTracking().Where(a => a.DepotId == depot);
         var waiting = db.EmployeeDispatchQueues.AsNoTracking().Where(q => q.Reason != "ASSIGNED" && q.Reason != "ASSIGNED_MANUAL" &&
             db.PickupRequests.Any(p => p.Id == q.PickupId && p.TargetDepotId == depot && p.Status == "PENDING"));
+        var waitingRows = await waiting.OrderBy(q => q.UpdatedAt).ThenBy(q => q.PickupId).Skip((page - 1) * 20).Take(20).Select(q => new { q.PickupId, q.Reason, q.UpdatedAt }).ToListAsync();
+        var heldNames = await LoadHeldEmployeeNamesAsync(waitingRows.Select(q => q.Reason));
         return new
         {
             areas = await areas.OrderBy(a => a.Name).ThenBy(a => a.Id).Take(100).Select(a => new DispatchAreaDto(a.Id, a.Name, a.Latitude, a.Longitude, a.RadiusMeters, a.IsActive, a.DepotId)).ToListAsync(),
             shifts = await db.EmployeeDispatchShifts.AsNoTracking().Where(s => areas.Any(a => a.Id == s.AreaId)).OrderByDescending(s => s.StartsAt).ThenBy(s => s.Id).Skip((page - 1) * 20).Take(20)
                 .Select(s => new { s.Id, s.AreaId, s.EmployeeId, s.StartsAt, s.EndsAt, s.Availability, s.Reason, s.Vehicle, s.CapacityKg, s.MaxPendingOrders, s.UpdatedAt }).ToListAsync(),
-            waiting = await waiting.OrderBy(q => q.UpdatedAt).ThenBy(q => q.PickupId).Skip((page - 1) * 20).Take(20).Select(q => new { q.PickupId, q.Reason, q.UpdatedAt }).ToListAsync(),
+            waiting = waitingRows.Select(q => new { q.PickupId, Reason = FormatQueueReason(q.Reason, heldNames), q.UpdatedAt }).ToList(),
             waitingCount = await waiting.CountAsync(),
             page,
             pageSize = 20

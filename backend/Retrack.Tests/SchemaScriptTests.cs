@@ -119,15 +119,40 @@ public sealed class SchemaScriptTests
             await setup.ExecuteNonQueryAsync();
         await using (var create = new NpgsqlCommand(sql, db, tx) { CommandTimeout = 120 })
             await create.ExecuteNonQueryAsync();
+        await using (var allMaterials = new NpgsqlCommand("SELECT count(*) FROM factories WHERE string_to_array(accepted_materials,',') @> @codes", db, tx))
+        {
+            allMaterials.Parameters.AddWithValue("codes", Enum.GetNames<Retrack.API.Models.Enums.MaterialType>());
+            Assert.Equal(4L, (long)(await allMaterials.ExecuteScalarAsync())!);
+        }
+        await using (var factoryBank = new NpgsqlCommand("""
+            SELECT
+              (SELECT count(*) FROM factories WHERE verification_status='APPROVED' AND verification_reviewed_by='00000000-0000-0000-0000-000000000001'),
+              (SELECT count(*) FROM factory_demands WHERE id=md5('retrack-factory-multi-material-v1-'||factory_id||'-'||material_type)::uuid),
+              (SELECT count(*) FROM users WHERE id='00000000-0000-0000-0000-000000000003' AND bank_name='MB Bank' AND bank_bin='970422' AND bank_account_number='9011010199999' AND bank_account_name='NGO SY GIA' AND bank_status='VERIFIED'),
+              (SELECT count(*) FROM audit_logs WHERE new_data::jsonb->>'Source'='SEED_FACTORY_BANK_V1' OR new_data::jsonb->>'source'='SEED_FACTORY_BANK_V1')
+            """, db, tx))
+        {
+            await using var reader = await factoryBank.ExecuteReaderAsync(); Assert.True(await reader.ReadAsync());
+            Assert.Equal(4L, reader.GetInt64(0)); Assert.Equal(9L, reader.GetInt64(1));
+            Assert.Equal(1L, reader.GetInt64(2)); Assert.Equal(5L, reader.GetInt64(3));
+        }
         // Chạy lại bootstrap không bật lại ca đã ngừng, phục hồi đơn/chuyến đã hủy hoặc đổi mật khẩu đã sửa.
         await using (var changedDemo = new NpgsqlCommand("""
             UPDATE employee_dispatch_shifts SET availability='STOPPED',reason='Chủ kho ngừng ca trong kiểm thử';
             UPDATE pickup_requests SET status='CANCELLED' WHERE id='fa500000-0000-4000-8000-000000000001';
             UPDATE transport_jobs SET status='CANCELLED' WHERE id='d8600000-0000-4000-8000-000000000001';
             UPDATE users SET password_hash='fixture-custom-hash' WHERE email='employee.dispatch01@retrack.test';
+            UPDATE users SET bank_account_number='0123456789',bank_status='PENDING_VERIFICATION' WHERE id='00000000-0000-0000-0000-000000000003';
+            UPDATE factories SET verification_status='REJECTED',accepted_materials='PET' WHERE id='00000000-0000-0000-0000-000000000020';
             """, db, tx)) await changedDemo.ExecuteNonQueryAsync();
         await using (var repeat = new NpgsqlCommand(sql, db, tx) { CommandTimeout = 120 })
             await repeat.ExecuteNonQueryAsync();
+
+        await using (var preserved = new NpgsqlCommand("""
+            SELECT (SELECT bank_status='PENDING_VERIFICATION' AND bank_account_number='0123456789' FROM users WHERE id='00000000-0000-0000-0000-000000000003')
+                AND (SELECT verification_status='REJECTED' AND accepted_materials='PET' FROM factories WHERE id='00000000-0000-0000-0000-000000000020')
+                AND (SELECT count(*)=5 FROM audit_logs WHERE new_data::jsonb->>'Source'='SEED_FACTORY_BANK_V1' OR new_data::jsonb->>'source'='SEED_FACTORY_BANK_V1')
+            """, db, tx)) Assert.True((bool)(await preserved.ExecuteScalarAsync())!);
 
         await AssertModelColumnsAsync(db, tx, schema);
 
@@ -151,7 +176,7 @@ public sealed class SchemaScriptTests
         {
             await using var reader = await verify.ExecuteReaderAsync();
             Assert.True(await reader.ReadAsync());
-            Assert.Equal(75L, reader.GetInt64(0));
+            Assert.Equal(255L, reader.GetInt64(0));
             Assert.Equal(4L, reader.GetInt64(1));
             Assert.Equal(4L, reader.GetInt64(2));
             Assert.Equal(27L, reader.GetInt64(3));
@@ -168,6 +193,24 @@ public sealed class SchemaScriptTests
             Assert.Equal(6L, reader.GetInt64(11));
             Assert.Equal(12L, reader.GetInt64(12));
             Assert.Equal(7L, reader.GetInt64(13));
+        }
+
+        await using (var dispatchSellers = new NpgsqlCommand("""
+            SELECT
+                COUNT(*),
+                COUNT(DISTINCT p.seller_id),
+                COUNT(DISTINCT u.full_name)
+            FROM pickup_requests p
+            JOIN users u ON u.id = p.seller_id
+            WHERE p.id BETWEEN 'fa500000-0000-4000-8000-000000000001' AND 'fa500000-0000-4000-8000-000000000160'
+               OR p.id BETWEEN 'fb500000-0000-4000-8000-000000000001' AND 'fb500000-0000-4000-8000-000000000160'
+            """, db, tx))
+        {
+            await using var reader = await dispatchSellers.ExecuteReaderAsync();
+            Assert.True(await reader.ReadAsync());
+            Assert.Equal(220L, reader.GetInt64(0));
+            Assert.Equal(220L, reader.GetInt64(1));
+            Assert.Equal(220L, reader.GetInt64(2));
         }
 
         await using (var mergedRoles = new NpgsqlCommand("""

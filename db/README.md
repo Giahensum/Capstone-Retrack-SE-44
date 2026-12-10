@@ -2,6 +2,53 @@
 
 **File duy nhất: [`bootstrap/retrack-system.sql`](bootstrap/retrack-system.sql).** Gồm schema toàn hệ thống và seed chung cho Admin, Seller, Depot Owner, Employee, Driver, Factory. Không cần chạy thêm SQL theo role.
 
+## Factory seed nhận đủ danh mục — 10/12/2026
+
+Sau phần khởi tạo hồ sơ bên dưới, khối `RETRACK_FACTORY_ALL_MATERIALS_SEED_BEGIN/END`
+bổ sung **đủ 11 loại phế liệu** cho từng Factory seed: PET, HDPE, PVC, giấy,
+bìa carton, nhôm, sắt, thép, đồng, phế liệu điện tử và khác.
+Áp dụng cho ba tài khoản `factory@retrack.vn`, `factory2@retrack.vn`, `factory3@retrack.vn`
+và `factory.driver-local@retrack.test` nếu đã có. Đây là cấu hình để kiểm thử nhiều
+vật liệu; không thay giấy phép hoặc phạm vi pháp lý thực tế của nhà máy.
+
+DB đang dùng: backup rồi chạy **riêng khối mới** trong Query Tool của đúng DB,
+với `BEGIN; SET LOCAL retrack.seed_demo='on';` trước khối và `COMMIT;` sau khối.
+Không chạy toàn bộ bootstrap. Khối chỉ bổ sung vật liệu, giữ trạng thái duyệt,
+ngân hàng, nhu cầu và giao dịch hiện tại; có audit riêng. Chạy lại không tạo trùng
+hoặc phục hồi vật liệu đã được người dùng tự bỏ sau lần seed này.
+
+## Hồ sơ Factory và ngân hàng Depot — 10/12/2026
+
+Khối `RETRACK_FACTORY_PROFILE_BANK_SEED_BEGIN/END` nằm trong cùng file SQL:
+
+| Tài khoản | Nhà máy | Vật liệu khởi tạo trước khi mở đủ danh mục |
+|---|---|---|
+| `factory@retrack.vn` | Eco Plastics Vietnam | PET, HDPE, PVC |
+| `factory2@retrack.vn` | Công Ty Kim Loại Phú Lợi | Nhôm, sắt, thép, đồng |
+| `factory3@retrack.vn` | Nhà Máy Giấy Miền Trung | Giấy, bìa carton |
+| `factory.driver-local@retrack.test` | Nhà máy Tái chế Hòa Hải | PET, HDPE, PVC, sắt, nhôm, đồng, phế liệu điện tử |
+
+Bốn hồ sơ seed có trạng thái `APPROVED`, người duyệt là Admin seed và mốc duyệt.
+Thêm 9 nhu cầu thu mua có giá/khoảng lượng/hạn để Depot thử tạo lô; giữ nguyên
+nhu cầu cũ. Danh sách trên là phần bổ sung tối thiểu, không xóa vật liệu kho đã tự thêm.
+DB cũ chưa có tài khoản/nhà máy Hòa Hải của bộ tài xế thì chỉ bổ sung ba nhà máy
+chính và ba nhu cầu mới; không tạo thêm tài khoản/chuyến vận chuyển ngoài yêu cầu.
+Không tạo giấy phép pháp lý giả hoặc URL tệp không tồn tại. Đây là trạng thái
+khởi tạo dữ liệu kiểm thử; hồ sơ người dùng thật vẫn qua quy trình upload/Admin duyệt.
+
+Chỉ tài khoản `depot@retrack.vn` (Ngô Sỹ Giá, UUID kết thúc `000003`) được seed
+ngân hàng **MB Bank**, BIN `970422`, STK `9011010199999`, chủ tài khoản `NGO SY GIA`,
+trạng thái `VERIFIED`. Các kho thuộc Owner này dùng chung hồ sơ ngân hàng này;
+không cập nhật snapshot nhận tiền của lô cũ, không tạo giao dịch hoặc chuyển tiền.
+
+DB đã có dữ liệu: backup, dừng app/worker, mở đúng database và chạy **riêng**
+khối trên trong transaction, kèm `SET LOCAL retrack.seed_demo='on';` trước khối.
+Không chạy toàn bộ bootstrap để bổ sung seed này. Máy mới vẫn chạy một file đầy đủ.
+Khối yêu cầu đúng các tài khoản/UUID seed đã có; sai liên kết sẽ rollback.
+Không tự kích hoạt tài khoản bị vô hiệu hóa. Lịch sử có marker nguồn seed và STK
+được che trong audit. Chạy lại không tự duyệt lại ngân hàng/hồ sơ đã được sửa
+sau lần khởi tạo; không đổi giá/hạn hoặc mở lại nhu cầu đã đóng.
+
 ## Hạn nhu cầu Factory và Depot — 06/12/2026
 
 Hạn ngày `06/12/2026` là `23:59:59` giờ Việt Nam, lưu UTC
