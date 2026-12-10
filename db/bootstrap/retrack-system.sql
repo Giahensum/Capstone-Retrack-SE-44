@@ -2971,6 +2971,106 @@ BEGIN
     END LOOP;
 END $pet_fifo_demo$;
 -- RETRACK_PET_FIFO_DEMO_END
+-- RETRACK_FACTORY_PROFILE_BANK_SEED_BEGIN
+-- Dữ liệu khởi tạo kiểm thử: không phải hồ sơ pháp lý hoặc xác minh ngân hàng thực tế.
+-- DB đang có dữ liệu: sao lưu, chạy riêng khối này với SET LOCAL retrack.seed_demo='on'.
+DO $factory_bank_seed$
+DECLARE
+    seed_admin UUID := '00000000-0000-0000-0000-000000000001';
+    seed_owner UUID := '00000000-0000-0000-0000-000000000003';
+    item RECORD; approval UUID; previous JSONB; materials TEXT; applied_at TIMESTAMPTZ := NOW();
+BEGIN
+    IF current_setting('retrack.seed_demo',true) IS DISTINCT FROM 'on' THEN RETURN; END IF;
+    PERFORM id FROM users WHERE id IN (seed_admin,seed_owner,
+        '00000000-0000-0000-0000-000000000006','00000000-0000-0000-0000-000000000007',
+        '00000000-0000-0000-0000-000000000008','d8300000-0000-4000-8000-000000000001') ORDER BY id FOR UPDATE;
+    IF NOT EXISTS(SELECT 1 FROM users WHERE id=seed_admin AND email='admin@retrack.vn' AND role='ADMIN')
+        OR NOT EXISTS(SELECT 1 FROM users WHERE id=seed_owner AND email='depot@retrack.vn' AND role='DEPOT_OWNER') THEN
+        RAISE EXCEPTION 'Không khớp tài khoản Admin/Depot seed; không tự đổi hồ sơ của tài khoản khác.';
+    END IF;
+    IF NOT EXISTS(SELECT 1 FROM users WHERE id=seed_admin AND is_active) THEN RETURN; END IF;
+
+    FOR item IN SELECT * FROM (VALUES
+        ('00000000-0000-0000-0000-000000000020'::uuid,'00000000-0000-0000-0000-000000000006'::uuid,'factory@retrack.vn','PET,HDPE,PVC'),
+        ('00000000-0000-0000-0000-000000000021'::uuid,'00000000-0000-0000-0000-000000000007'::uuid,'factory2@retrack.vn','ALUMINUM,IRON,STEEL,COPPER'),
+        ('00000000-0000-0000-0000-000000000022'::uuid,'00000000-0000-0000-0000-000000000008'::uuid,'factory3@retrack.vn','PAPER,CARDBOARD'),
+        ('d8200000-0000-4000-8000-000000000001'::uuid,'d8300000-0000-4000-8000-000000000001'::uuid,'factory.driver-local@retrack.test','PET,HDPE,PVC,IRON,ALUMINUM,COPPER,ELECTRONIC_WASTE')
+    ) v(factory_id,owner_id,email,accepted) LOOP
+        -- DB cũ có thể chưa nạp bộ tài xế tại chỗ; không tạo thêm tài khoản/chuyến chỉ để bổ sung hồ sơ.
+        IF item.email='factory.driver-local@retrack.test'
+            AND NOT EXISTS(SELECT 1 FROM factories WHERE id=item.factory_id)
+            AND NOT EXISTS(SELECT 1 FROM users WHERE id=item.owner_id) THEN CONTINUE; END IF;
+        PERFORM id FROM factories WHERE id=item.factory_id FOR UPDATE;
+        IF NOT EXISTS(SELECT 1 FROM factories f JOIN users u ON u.id=f.owner_id
+            WHERE f.id=item.factory_id AND f.owner_id=item.owner_id AND u.email=item.email AND u.role='FACTORY') THEN
+            RAISE EXCEPTION 'Hồ sơ Factory seed % không khớp chủ tài khoản; không ghi đè.',item.factory_id;
+        END IF;
+        IF NOT EXISTS(SELECT 1 FROM users WHERE id=item.owner_id AND is_active) THEN CONTINUE; END IF;
+        approval := md5('retrack-factory-profile-approved-v1-'||item.factory_id)::uuid;
+        IF EXISTS(SELECT 1 FROM audit_logs WHERE id=approval) THEN
+            IF NOT EXISTS(SELECT 1 FROM audit_logs WHERE id=approval AND user_id=seed_admin
+                AND action='REVIEW_FACTORY_VERIFICATION' AND entity_name='Factory' AND entity_id=item.factory_id
+                AND new_data::jsonb->>'Source'='SEED_FACTORY_BANK_V1') THEN
+                RAISE EXCEPTION 'Mã lịch sử Factory seed đã được dùng cho dữ liệu khác.';
+            END IF;
+            CONTINUE;
+        END IF;
+        SELECT jsonb_build_object('Status',verification_status,'AcceptedMaterials',accepted_materials)
+            INTO previous FROM factories WHERE id=item.factory_id;
+        SELECT string_agg(code,',' ORDER BY code) INTO materials FROM (
+            SELECT DISTINCT upper(trim(value)) AS code FROM factories f,
+                unnest(string_to_array(f.accepted_materials||','||item.accepted,',')) value
+            WHERE f.id=item.factory_id AND trim(value)<>''
+        ) codes;
+        UPDATE factories SET accepted_materials=materials,verification_status='APPROVED',
+            verification_submitted_at=coalesce(verification_submitted_at,applied_at),
+            verification_reviewed_at=applied_at,verification_reviewed_by=seed_admin,verification_reason=NULL,
+            capacity_kg_per_month=greatest(capacity_kg_per_month,20000),province_code=coalesce(province_code,48)
+        WHERE id=item.factory_id;
+        INSERT INTO audit_logs(id,user_id,action,entity_name,entity_id,old_data,new_data,created_at)
+        VALUES(approval,seed_admin,'REVIEW_FACTORY_VERIFICATION','Factory',item.factory_id,previous::text,
+            jsonb_build_object('Status','APPROVED','Reason',NULL,'Source','SEED_FACTORY_BANK_V1')::text,applied_at);
+    END LOOP;
+
+    approval := md5('retrack-depot-ngo-sy-gia-mb-bank-v1')::uuid;
+    IF EXISTS(SELECT 1 FROM audit_logs WHERE id=approval) THEN
+        IF NOT EXISTS(SELECT 1 FROM audit_logs WHERE id=approval AND user_id=seed_admin AND action='OWNER_BANK_VERIFIED'
+            AND entity_name='users' AND entity_id=seed_owner AND new_data::jsonb->>'source'='SEED_FACTORY_BANK_V1') THEN
+            RAISE EXCEPTION 'Mã lịch sử ngân hàng seed đã được dùng cho dữ liệu khác.';
+        END IF;
+    ELSIF EXISTS(SELECT 1 FROM users WHERE id=seed_owner AND is_active) THEN
+        SELECT jsonb_build_object('status',bank_status) INTO previous FROM users WHERE id=seed_owner;
+        UPDATE users SET bank_name='MB Bank',bank_bin='970422',bank_account_number='9011010199999',
+            bank_account_name='NGO SY GIA',bank_status='VERIFIED',bank_verified_at=applied_at,
+            bank_changed_at=applied_at,bank_reject_reason=NULL,bank_qr_url=NULL WHERE id=seed_owner;
+        INSERT INTO audit_logs(id,user_id,action,entity_name,entity_id,old_data,new_data,created_at)
+        VALUES(approval,seed_admin,'OWNER_BANK_VERIFIED','users',seed_owner,previous::text,
+            jsonb_build_object('bin','970422','account','*********9999','source','SEED_FACTORY_BANK_V1')::text,applied_at);
+    END IF;
+
+    -- Nhu cầu mới có UUID cố định, chạy lại không mở lại đơn đã đóng hoặc đổi giá/hạn đã chỉnh.
+    INSERT INTO factory_demands(id,factory_id,material_type,required_weight_kg,min_price_per_kg,max_price_per_kg,
+        deadline,is_active,note,created_at,updated_at)
+    SELECT md5('retrack-factory-multi-material-v1-'||v.factory_id||'-'||v.material)::uuid,
+        v.factory_id::uuid,v.material,v.kg,v.min_price,v.max_price,applied_at+INTERVAL '30 days',TRUE,v.note,applied_at,applied_at
+    FROM (VALUES
+        ('00000000-0000-0000-0000-000000000020','PVC',2000,4000,7000,'Thu mua nhựa PVC đã phân loại, sạch và khô, không lẫn kim loại.'),
+        ('00000000-0000-0000-0000-000000000021','IRON',5000,7000,11000,'Thu mua sắt phế liệu đã phân loại, hạn chế đất cát và phụ kiện phi kim.'),
+        ('00000000-0000-0000-0000-000000000021','STEEL',3000,8000,12000,'Thu mua thép phế liệu đã cắt gọn, thống nhất quy cách trước khi giao.'),
+        ('d8200000-0000-4000-8000-000000000001','PET',2500,7000,10000,'Thu mua chai PET khô, đóng bao hoặc ép kiện, không lẫn rác sinh hoạt.'),
+        ('d8200000-0000-4000-8000-000000000001','HDPE',2000,9000,14000,'Thu mua can và chai HDPE đã làm sạch và tách vật liệu khác.'),
+        ('d8200000-0000-4000-8000-000000000001','IRON',4000,7000,10000,'Thu mua sắt phế liệu đã phân loại, cân đối chiếu khi nhận hàng.'),
+        ('d8200000-0000-4000-8000-000000000001','ALUMINUM',2000,22000,30000,'Thu mua nhôm sạch, đã loại bỏ ốc vít sắt và chi tiết nhựa.'),
+        ('d8200000-0000-4000-8000-000000000001','COPPER',1000,65000,85000,'Thu mua đồng đã tách vỏ và phân loại, giá chốt sau kiểm tra chất lượng.'),
+        ('d8200000-0000-4000-8000-000000000001','ELECTRONIC_WASTE',1500,10000,18000,'Tiếp nhận phế liệu điện tử đã phân loại; thống nhất yêu cầu tiếp nhận trước khi vận chuyển.')
+    ) v(factory_id,material,kg,min_price,max_price,note)
+    JOIN factories f ON f.id=v.factory_id::uuid JOIN users u ON u.id=f.owner_id
+    WHERE u.is_active AND f.verification_status='APPROVED'
+        AND v.material=ANY(string_to_array(f.accepted_materials,','))
+    ON CONFLICT(id) DO NOTHING;
+END $factory_bank_seed$;
+-- RETRACK_FACTORY_PROFILE_BANK_SEED_END
+
 -- RETRACK_SEED_END
 
 COMMIT;
