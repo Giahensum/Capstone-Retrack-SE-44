@@ -17,7 +17,7 @@ public sealed class FactoryOrderReadRepository(AppDbContext db) : IFactoryOrderR
     public async Task<FactoryOrderPage> ListAsync(Guid factoryId, OrderQuery query, string? status, CancellationToken ct)
     {
         var source = ForFactory(factoryId);
-        if (query.Stage == "qc")
+        if (query.Stage == "qc" && status != "QC_REJECTED_HISTORY")
             source = source.Where(x => x.Status == "RECEIVED" || x.Status == "WEIGHED" || x.Status == "VERIFIED" || x.Status == "REJECTED" || x.Status == "NEGOTIATING" || x.Status == "RETURN_REQUESTED" || x.Status == "RETURNING" || x.Status == "RETURNED" ||
                 x.Status == "DELIVERED" || ((x.Status == "ACCEPTED" || x.Status == "TRANSPORT_READY" || x.Status == "READY_FOR_PICKUP" || x.Status == "IN_PROGRESS" || x.Status == "IN_TRANSIT") && x.TransportJob != null && x.TransportJob.Status == "DELIVERED"));
         else if (query.Stage == "settlements")
@@ -42,6 +42,7 @@ public sealed class FactoryOrderReadRepository(AppDbContext db) : IFactoryOrderR
             "PAYMENT_REPORTED" => source.Where(x => x.Status == "COMPLETED" && x.QualityCheck != null && x.QualityCheck.PaymentProofUrl != null),
             "SETTLEMENT_RECORDED" => source.Where(x => x.Status == "COMPLETED" && (x.QualityCheck == null || x.QualityCheck.PaymentProofUrl == null)),
             "REJECTED" => source.Where(x => x.Status == "REJECTED" || x.Status == "CANCELLED"),
+            "QC_REJECTED_HISTORY" => source.Where(x => x.QualityCheck != null && !x.QualityCheck.IsAccepted && x.QualityCheck.Grade != "PENDING"),
             "RECEIVED" or "WEIGHED" or "VERIFIED" or "NEGOTIATING" or "RETURN_REQUESTED" or "RETURNING" or "RETURNED" or "SETTLEMENT_PENDING" or "SETTLEMENT_ACCEPTED" or "SETTLEMENT_DISPUTED" => source.Where(x => x.Status == status),
             _ => source
         };

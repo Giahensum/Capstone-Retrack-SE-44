@@ -78,6 +78,7 @@ export function Operations({ mode, focusId, navigate }) {
         <Field label="Trạng thái">
           <Select value={filter} onChange={(e) => { setFilter(e.target.value); setPage(1); }}>
             <option value="">Tất cả trạng thái</option>
+            {mode === "qc" && <option value="QC_REJECTED_HISTORY">Lô từng không đạt KCS</option>}
             {config.states.map((s) => (
               <option key={s} value={s}>
                 {labels[s]}
@@ -86,6 +87,7 @@ export function Operations({ mode, focusId, navigate }) {
           </Select>
         </Field>
       </div>
+      {filter === "QC_REJECTED_HISTORY" && <p className="info-box">Hiển thị các lô từng không đạt KCS, kể cả khi đã chuyển sang thỏa thuận giá hoặc quyết toán. Cột trạng thái cho biết bước hiện tại của lô.</p>}
       <Card title={`${data?.totalCount ?? 0} đơn hàng`}>
         <div className="table-wrap">
           <table>

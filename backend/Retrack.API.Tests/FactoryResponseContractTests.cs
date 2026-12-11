@@ -175,6 +175,33 @@ public class FactoryResponseContractTests
     }
 
     [Fact]
+    public async Task QcHistoryFilterFindsRejectedChecksAfterStatusChanges()
+    {
+        await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        var factory = new Factory { Owner = new User { Role = "FACTORY", IsActive = true } };
+        var otherFactory = new Factory { Owner = new User { Role = "FACTORY", IsActive = true } };
+        var depot = new Depot { Name = "Kho A", Owner = new User { Role = "DEPOT_OWNER" } };
+        InventoryBatch Batch(Factory owner, string status, bool accepted, string code) => new()
+        {
+            TargetFactory = owner, Depot = depot, Status = status, Code = code,
+            QualityCheck = new BatchQualityCheck { FactoryId = owner.Id, Grade = "B", IsAccepted = accepted }
+        };
+        var negotiating = Batch(factory, "NEGOTIATING", false, "QC-1");
+        var paid = Batch(factory, "PAID", false, "QC-2");
+        db.InventoryBatches.AddRange(negotiating, paid,
+            Batch(factory, "PAID", true, "QC-3"), Batch(otherFactory, "PAID", false, "QC-4"));
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        var result = (await new FactoryOrderService(db).ListAsync(factory.OwnerId,
+            new OrderQuery { Stage = "qc", DisplayStatus = "QC_REJECTED_HISTORY" }, default)).Data!;
+
+        Assert.Equal(2, result.TotalCount);
+        Assert.Equal(new[] { negotiating.Id, paid.Id }.Order(), result.Items.Select(x => x.Id).Order());
+    }
+
+    [Fact]
     public async Task DashboardAggregatesFactoryMetricsAndKeepsTheExistingScope()
     {
         await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
