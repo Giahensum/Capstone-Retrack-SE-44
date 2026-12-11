@@ -199,6 +199,10 @@ public class FactoryResponseContractTests
 
         Assert.Equal(2, result.TotalCount);
         Assert.Equal(new[] { negotiating.Id, paid.Id }.Order(), result.Items.Select(x => x.Id).Order());
+
+        var all = (await new FactoryOrderService(db).ListAsync(factory.OwnerId,
+            new OrderQuery { Stage = "qc" }, default)).Data!;
+        Assert.Contains(all.Items, x => x.Id == paid.Id);
     }
 
     [Fact]
