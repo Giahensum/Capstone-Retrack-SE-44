@@ -217,15 +217,12 @@ export function Operations({ mode, focusId, navigate }) {
                     Tinh khiết {order.qc.purity}% · Độ ẩm {order.qc.moisture}% ·
                     Tạp chất {order.qc.contamination}%
                   </p>
-                  {order.qc.note && <p>{order.qc.note}</p>}
+                  {order.qc.note && <p><strong>{order.qc.decision === "reject" ? "Lý do KCS đã gửi cho vựa: " : "Ghi chú KCS: "}</strong>{order.qc.note}</p>}
                   {order.qc.decision === "reject" && (
-                    <p className="text-danger">
-                      Hướng xử lý:{" "}
-                      {order.qc.resolution === "RETURN"
-                        ? "Trả hàng về vựa"
-                        : "Liên hệ vựa để thỏa thuận lại"}
-                      . KCS không đạt vẫn được giữ trong lịch sử; chỉ mua theo hiện trạng nếu hai bên đồng ý giá mới.
-                    </p>
+                    <>
+                      <p className="text-danger">Hướng xử lý: {order.qc.resolution === "RETURN" ? "Trả hàng về vựa (lô cũ)" : "Liên hệ vựa để thỏa thuận lại"}.</p>
+                      <p className="muted">Xem ghi chú đã gửi và phản hồi của vựa ở mục “Lịch sử xử lý” bên dưới. Từ chối KCS chưa phải đề xuất giá; nếu vẫn mua lô, hãy gửi đề xuất giá riêng để vựa xác nhận.</p>
+                    </>
                   )}
                 </div>
               )}

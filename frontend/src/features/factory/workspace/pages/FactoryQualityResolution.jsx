@@ -14,7 +14,7 @@ export function FactoryWorkflowHistory({ order }) {
     {query.isPending && <p role="status">Đang tải lịch sử xác nhận…</p>}
     {query.isError && <p role="alert">Không tải được lịch sử xác nhận. <button type="button" onClick={()=>query.refetch()}>Thử lại</button></p>}
     {!!query.data?.totalCount && <><ol className="timeline">{query.data.items.map(e=><li key={e.id}><span className="timeline-dot"/><div><strong>{actions[e.action] || e.action}</strong><small>{time(e.createdAt)}</small>{e.note && <p>{e.note}</p>}</div></li>)}</ol><Pagination page={page} totalPages={query.data.totalPages} totalCount={query.data.totalCount} onChange={setPage}/></>}
-    {!query.data?.totalCount && <ol className="timeline">{order.history.map((h,i)=><li key={i}><span className="timeline-dot"/><div><strong>{h.label || labels[h.status] || h.status}</strong><small>{time(h.at)}</small></div></li>)}</ol>}
+    {!query.data?.totalCount && <ol className="timeline">{order.history.map((h,i)=><li key={i}><span className="timeline-dot"/><div><strong>{h.label || labels[h.status] || h.status}</strong><small>{time(h.at)}</small>{h.status === 'REJECTED' && order.qc?.note && <p>Lý do KCS: {order.qc.note}</p>}</div></li>)}</ol>}
   </>;
 }
 export function QualityResolutionForm({ order, close }) {
