@@ -164,6 +164,7 @@ builder.Services.AddHttpClient<Retrack.API.Services.Interfaces.IRecaptchaService
     c.Timeout = TimeSpan.FromSeconds(Math.Clamp(timeout, 3, 30));
 });
 builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<RefreshTokenService>();
 builder.Services.AddScoped<IStaffProfileRepository, StaffProfileRepository>();
 builder.Services.AddScoped<Retrack.API.Services.Staff.IStaffProfileService, Retrack.API.Services.Staff.StaffProfileService>();
 builder.Services.AddScoped<Retrack.API.Services.Interfaces.ICloudinaryService, Retrack.API.Services.Shared.CloudinaryService>();

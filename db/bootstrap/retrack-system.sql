@@ -1650,6 +1650,20 @@ ALTER TABLE depot_cost_reconciliations ADD COLUMN IF NOT EXISTS cost_amount NUME
 UPDATE factory_demands SET deadline = deadline - INTERVAL '7 hours'
 WHERE (deadline AT TIME ZONE 'UTC')::time = TIME '23:59:59';
 -- RETRACK_FACTORY_DEMAND_DEADLINE_V1_END
+-- Refresh token của phiên web (cookie HttpOnly). Chỉ lưu mã băm SHA-256.
+CREATE TABLE IF NOT EXISTS refresh_tokens (
+    id UUID PRIMARY KEY,
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token_hash VARCHAR(64) NOT NULL,
+    family_id UUID NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL,
+    expires_at TIMESTAMPTZ NOT NULL,
+    revoked_at TIMESTAMPTZ
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_refresh_tokens_hash ON refresh_tokens(token_hash);
+CREATE INDEX IF NOT EXISTS ix_refresh_tokens_user ON refresh_tokens(user_id);
+CREATE INDEX IF NOT EXISTS ix_refresh_tokens_family ON refresh_tokens(family_id);
+
 -- RETRACK_SCHEMA_END
 
 -- RETRACK_SEED_BEGIN

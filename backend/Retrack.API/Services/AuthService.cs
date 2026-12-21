@@ -341,32 +341,7 @@ namespace Retrack.API.Services
             Email = user.Email
         };
 
-        private string GenerateJwt(User user)
-        {
-            var jwtKey = _config["Jwt:Key"]
-                ?? throw new InvalidOperationException("JWT Key chưa được cấu hình.");
-
-            var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey));
-            var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
-
-            var claims = new[]
-            {
-                new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
-                new Claim(ClaimTypes.Email, user.Email),
-                new Claim(ClaimTypes.Role, user.Role),
-                new Claim(ClaimTypes.Name, user.FullName)
-            };
-
-            var token = new JwtSecurityToken(
-                issuer: _config["Jwt:Issuer"],
-                audience: _config["Jwt:Audience"],
-                claims: claims,
-                expires: DateTime.UtcNow.AddDays(7),
-                signingCredentials: creds
-            );
-
-            return new JwtSecurityTokenHandler().WriteToken(token);
-        }
+        private string GenerateJwt(User user) => JwtTokenFactory.Create(_config, user);
     }
 }
 

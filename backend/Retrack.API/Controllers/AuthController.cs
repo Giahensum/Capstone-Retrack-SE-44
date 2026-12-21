@@ -14,13 +14,16 @@ namespace Retrack.API.Controllers
 
         private readonly OtpAttemptLimiter _otpLimiter;
         private readonly Services.Interfaces.IRecaptchaService? _recaptchaService;
+        private readonly RefreshTokenService? _refresh;
 
         public AuthController(
             IAuthService authService,
             ILogger<AuthController> logger,
             OtpAttemptLimiter otpLimiter,
-            Services.Interfaces.IRecaptchaService? recaptchaService = null)
+            Services.Interfaces.IRecaptchaService? recaptchaService = null,
+            RefreshTokenService? refresh = null)
         {
+            _refresh = refresh;
             _authService = authService;
             _logger = logger;
             _otpLimiter = otpLimiter;
@@ -28,6 +31,32 @@ namespace Retrack.API.Controllers
         }
 
         private string? GetRemoteIp() => HttpContext?.Connection?.RemoteIpAddress?.ToString();
+
+        /// <summary>Cấp refresh token trong cookie HttpOnly cho phiên web (nhân viên/tài xế dùng app di động nên không cấp).</summary>
+        private async Task IssueRefreshCookieAsync(AuthResponseDto result, CancellationToken ct)
+        {
+            if (_refresh == null || result.UserId == Guid.Empty || JwtTokenFactory.IsMobileStaff(result.Role)) return;
+            var (token, expires) = await _refresh.IssueAsync(result.UserId, ct);
+            SetRefreshCookie(token, expires);
+        }
+
+        private bool IsHttpsRequest() => Request.IsHttps ||
+            string.Equals(Request.Headers["X-Forwarded-Proto"].ToString().Split(',')[0].Trim(), "https", StringComparison.OrdinalIgnoreCase);
+
+        private CookieOptions RefreshCookieOptions(DateTimeOffset? expires) => new()
+        {
+            HttpOnly = true,
+            Secure = IsHttpsRequest(),
+            SameSite = SameSiteMode.Strict,
+            Path = "/api/auth",
+            Expires = expires,
+            IsEssential = true,
+        };
+
+        private void SetRefreshCookie(string token, DateTime expiresUtc) =>
+            Response.Cookies.Append(RefreshTokenService.CookieName, token, RefreshCookieOptions(new DateTimeOffset(DateTime.SpecifyKind(expiresUtc, DateTimeKind.Utc))));
+
+        private void ClearRefreshCookie() => Response.Cookies.Delete(RefreshTokenService.CookieName, RefreshCookieOptions(null));
 
         private ObjectResult TooManyOtpAttempts() => StatusCode(StatusCodes.Status429TooManyRequests,
             ApiResponse<string>.Fail("Bạn thử mã OTP quá nhiều lần. Vui lòng đợi 10 phút rồi thử lại."));
@@ -54,6 +83,7 @@ namespace Retrack.API.Controllers
                 if (result == null)
                     return Unauthorized(ApiResponse<string>.Fail("Email hoặc mật khẩu không đúng."));
 
+                await IssueRefreshCookieAsync(result, cancellationToken);
                 return Ok(ApiResponse<AuthResponseDto>.Ok(result, "Đăng nhập thành công."));
             }
             catch (ArgumentException ex)
@@ -68,6 +98,44 @@ namespace Retrack.API.Controllers
             {
                 return Unauthorized(ApiResponse<string>.Fail(ex.Message));
             }
+        }
+
+        /// <summary>
+        /// Đổi refresh token (cookie HttpOnly) lấy access token mới. Access token chỉ sống trong RAM của trình duyệt,
+        /// nên tải lại trang sẽ gọi endpoint này để khôi phục phiên.
+        /// </summary>
+        [HttpPost("refresh")]
+        public async Task<IActionResult> Refresh(CancellationToken cancellationToken = default)
+        {
+            // Cùng origin + SameSite=Strict đã chặn CSRF; header tùy biến này là lớp chặn thứ hai (cross-origin phải qua preflight CORS).
+            if (_refresh == null || Request.Headers["X-Requested-With"] != "XMLHttpRequest")
+                return Unauthorized(ApiResponse<string>.Fail("Phiên đăng nhập không hợp lệ."));
+
+            var result = await _refresh.RotateAsync(Request.Cookies[RefreshTokenService.CookieName], cancellationToken);
+            if (result.Outcome == RefreshOutcome.Invalid)
+            {
+                ClearRefreshCookie();
+                return Unauthorized(ApiResponse<string>.Fail("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."));
+            }
+
+            var session = await _refresh.BuildSessionAsync(result.UserId, cancellationToken);
+            if (session == null)
+            {
+                await _refresh.RevokeAllForUserAsync(result.UserId, cancellationToken);
+                ClearRefreshCookie();
+                return Unauthorized(ApiResponse<string>.Fail("Tài khoản không còn hoạt động."));
+            }
+            if (result.Outcome == RefreshOutcome.Rotated) SetRefreshCookie(result.NewToken!, result.ExpiresAt);
+            return Ok(ApiResponse<AuthResponseDto>.Ok(session, "Đã khôi phục phiên đăng nhập."));
+        }
+
+        /// <summary>Đăng xuất: thu hồi refresh token và xóa cookie.</summary>
+        [HttpPost("logout")]
+        public async Task<IActionResult> Logout(CancellationToken cancellationToken = default)
+        {
+            if (_refresh != null) await _refresh.RevokeAsync(Request.Cookies[RefreshTokenService.CookieName], cancellationToken);
+            ClearRefreshCookie();
+            return Ok(ApiResponse<string>.Ok("Đã đăng xuất."));
         }
 
         /// <summary>Đăng ký tài khoản mới</summary>
@@ -85,6 +153,7 @@ namespace Retrack.API.Controllers
                 }
 
                 var result = await _authService.RegisterAsync(dto);
+                await IssueRefreshCookieAsync(result, cancellationToken);
                 return Ok(ApiResponse<AuthResponseDto>.Ok(result, "Đăng ký thành công."));
             }
             catch (ArgumentException ex)
@@ -150,6 +219,7 @@ namespace Retrack.API.Controllers
             try
             {
                 var result = await _authService.GoogleLoginAsync(dto.IdToken);
+                await IssueRefreshCookieAsync(result, HttpContext.RequestAborted);
                 return Ok(ApiResponse<AuthResponseDto>.Ok(result, "Đăng nhập Google thành công."));
             }
             catch (UnauthorizedAccessException ex)
@@ -224,6 +294,7 @@ namespace Retrack.API.Controllers
             try
             {
                 await _authService.ResetPasswordAsync(dto.Email, dto.Otp, dto.NewPassword);
+                if (_refresh != null) await _refresh.RevokeAllForEmailAsync(dto.Email); // đổi mật khẩu → đăng xuất mọi thiết bị
                 return Ok(ApiResponse<string>.Ok("Đặt lại mật khẩu thành công. Vui lòng đăng nhập bằng mật khẩu mới."));
             }
             catch (ArgumentException ex)

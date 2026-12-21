@@ -43,6 +43,7 @@ namespace Retrack.API.Data
         public DbSet<AuditLog> AuditLogs { get; set; }
         public DbSet<Notification> Notifications { get; set; }
         public DbSet<PasswordResetOtp> PasswordResetOtps { get; set; }
+        public DbSet<RefreshToken> RefreshTokens { get; set; }
         public DbSet<DepotBuyingPrice> DepotBuyingPrices { get; set; }
         public DbSet<DepotStockReceipt> DepotStockReceipts { get; set; }
         public DbSet<DepotStockLine> DepotStockLines { get; set; }
