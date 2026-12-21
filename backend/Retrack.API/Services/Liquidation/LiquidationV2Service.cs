@@ -436,7 +436,7 @@ public sealed partial class LiquidationV2Service(ILiquidationV2Repository reposi
     public async Task<LiquidationV2AgreementDto> AgreementAsync(Guid ownerId, Guid depotId, Guid agreementId) =>
         await AgreementDtoAsync(await BuyerAgreementAsync(ownerId, depotId, agreementId), forSeller: false);
 
-    public async Task<LiquidationV2AgreementDto> BuyerActionAsync(Guid ownerId, Guid depotId, Guid agreementId, string action, string? text = null)
+    public async Task<LiquidationV2AgreementDto> BuyerActionAsync(Guid ownerId, Guid depotId, Guid agreementId, string action, string? text = null, string? proofUrl = null)
     {
         var initial = await BuyerAgreementAsync(ownerId, depotId, agreementId);
         await using var tx = await work.BeginAsync();
@@ -457,9 +457,12 @@ public sealed partial class LiquidationV2Service(ILiquidationV2Repository reposi
                 var reference = text?.Trim() ?? "";
                 if (reference.Length is < 1 or > 255) throw new ArgumentException("Cần ghi chú/tham chiếu thanh toán tối đa 255 ký tự.");
                 if (a.PaymentReportedAt != null && a.PaymentReference != reference) throw new DepotConflictException("Tham chiếu đã ghi, không sửa ngầm bằng gửi lại.");
+                var proof = string.IsNullOrWhiteSpace(proofUrl) ? null : proofUrl.Trim();
+                if (proof != null && (proof.Length > 1000 || !Uri.TryCreate(proof, UriKind.Absolute, out var proofUri) || proofUri.Scheme is not ("https" or "http")))
+                    throw new ArgumentException("Ảnh chứng từ phải là đường dẫn http(s) hợp lệ.");
                 if (a.PaymentReportedAt == null)
                 {
-                    a.PaymentReference = reference; a.PaymentReportedAt = now;
+                    a.PaymentReference = reference; a.PaymentProofUrl = proof; a.PaymentReportedAt = now;
                     repository.AddNotice(SellerNotice(a.Lot.SellerId, a.LotId, "Chủ kho báo đã thanh toán",
                         $"Chủ kho báo đã thanh toán {a.Amount:N0} đ cho phiên {a.Lot.Title}. Hãy đối chiếu tiền thực nhận trước khi xác nhận."));
                 }
@@ -671,7 +674,7 @@ public sealed partial class LiquidationV2Service(ILiquidationV2Repository reposi
             stage, next, a.AbandonReportedAt, a.AbandonReason,
             a.AbandonReportedAt == null ? null : a.AbandonReportedBy == a.Lot.SellerId ? "SELLER" : "BUYER",
             a.Resolution, a.ResolutionNote, a.ResolvedAt, a.CreatedAt, a.PricingBasis, a.HandoverRevision, a.HandoverStatus, HandoverDto(handover),
-            string.IsNullOrEmpty(a.EsignEnvelopeId) ? null : a.EsignStatus, esignRequired);
+            string.IsNullOrEmpty(a.EsignEnvelopeId) ? null : a.EsignStatus, esignRequired, a.PaymentProofUrl);
     }
 
     private static LiquidationV2SummaryDto Summary(LiquidationLot x, DateTime now, int itemCount, string[] names) => new(x.Id, x.Title, x.PublicArea,

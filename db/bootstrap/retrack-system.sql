@@ -909,6 +909,7 @@ ALTER TABLE liquidation_agreements ADD CONSTRAINT ck_liquidation_deposit_flow CH
 -- RETRACK_LIQUIDATION_ESIGN_V1: ký điện tử (DocuSign) hợp đồng đặt cọc thanh lý; chạy lại nhiều lần an toàn.
 ALTER TABLE liquidation_agreements ADD COLUMN IF NOT EXISTS esign_envelope_id TEXT;
 ALTER TABLE liquidation_agreements ADD COLUMN IF NOT EXISTS esign_status VARCHAR(20);
+ALTER TABLE liquidation_agreements ADD COLUMN IF NOT EXISTS payment_proof_url VARCHAR(1000);
 ALTER TABLE liquidation_agreements ADD COLUMN IF NOT EXISTS esign_terms_hash VARCHAR(64);
 ALTER TABLE liquidation_agreements ADD COLUMN IF NOT EXISTS esign_sent_at TIMESTAMPTZ;
 ALTER TABLE liquidation_agreements ADD COLUMN IF NOT EXISTS esign_completed_at TIMESTAMPTZ;

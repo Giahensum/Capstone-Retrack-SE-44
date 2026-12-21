@@ -18,23 +18,40 @@ namespace Retrack.API.Services.Shared
             _logger = logger;
         }
 
-        public async Task SendAuctionTermsAsync(string toEmail, string? recipientName, string subject, string headline, IReadOnlyList<string> terms)
+        public Task SendAuctionTermsAsync(string toEmail, string? recipientName, string subject, string headline, IReadOnlyList<string> terms) =>
+            SendBrandedAsync(toEmail, recipientName, subject, headline, terms, numbered: true, "điều kiện đấu giá");
+
+        public Task SendNoticeAsync(string toEmail, string? recipientName, string subject, string headline, IReadOnlyList<string> details) =>
+            SendBrandedAsync(toEmail, recipientName, subject, headline, details, numbered: false, "thông báo");
+
+        /// <summary>Mẫu email chung (cùng bộ nhận diện với email OTP). Không ném lỗi: thiếu cấu hình SMTP hoặc lỗi gửi chỉ ghi log.</summary>
+        private async Task SendBrandedAsync(string toEmail, string? recipientName, string subject, string headline, IReadOnlyList<string> lines, bool numbered, string label)
         {
+            if (string.IsNullOrWhiteSpace(toEmail)) return;
             var host = _config["Smtp:Host"];
             var username = _config["Smtp:Username"];
             var password = _config["Smtp:Password"];
             if (string.IsNullOrWhiteSpace(host) || string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(password))
             {
-                _logger.LogInformation("SMTP chưa cấu hình, bỏ qua email điều kiện đấu giá gửi tới {Email}.", toEmail);
+                _logger.LogInformation("SMTP chưa cấu hình, bỏ qua email {Label} gửi tới {Email}.", label, toEmail);
                 return;
             }
             try
             {
                 Func<string, string> enc = System.Net.WebUtility.HtmlEncode;
-                var items = string.Concat(terms.Select(x => $"<li style=\"margin-bottom:6px\">{enc(x)}</li>"));
-                var html = $"<div style=\"font-family:Segoe UI,Arial,sans-serif;max-width:560px;margin:auto;color:#1e293b;line-height:1.6\">" +
-                    $"<h2 style=\"color:#15803d\">♻️ RETRACK</h2><p>Xin chào {enc(recipientName ?? "quý khách")},</p><p>{enc(headline)}</p>" +
-                    $"<ol>{items}</ol><p style=\"color:#64748b;font-size:13px\">Email gửi tự động, vui lòng không phản hồi trực tiếp.</p></div>";
+                var tag = numbered ? "ol" : "ul";
+                var items = string.Concat(lines.Select(x => $"<li style=\"margin-bottom:8px\">{enc(x)}</li>"));
+                var html = "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body style=\"margin:0;padding:20px;background:#f4f6f8;font-family:'Segoe UI',Roboto,Arial,sans-serif\">" +
+                    "<div style=\"max-width:560px;margin:0 auto;background:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 4px 20px rgba(0,0,0,.08)\">" +
+                    "<div style=\"background:linear-gradient(135deg,#166534,#15803d);padding:28px 24px;text-align:center;color:#ffffff\">" +
+                    "<div style=\"font-size:24px;font-weight:800;letter-spacing:1px\">♻️ RETRACK</div>" +
+                    "<div style=\"margin-top:6px;font-size:13px;opacity:.9\">Hệ thống Quản lý Tái chế &amp; Thu gom Phế liệu</div></div>" +
+                    "<div style=\"padding:28px;color:#1e293b;line-height:1.6;font-size:15px\">" +
+                    $"<p style=\"margin:0 0 12px;font-weight:600\">Xin chào {enc(recipientName ?? "quý khách")},</p><p style=\"margin:0 0 14px\">{enc(headline)}</p>" +
+                    $"<div style=\"background:#f0fdf4;border-left:4px solid #22c55e;border-radius:8px;padding:12px 16px\"><{tag} style=\"margin:0;padding-left:20px\">{items}</{tag}></div>" +
+                    "<p style=\"margin:20px 0 0;color:#475569;font-size:14px\">Trân trọng,<br><strong>Đội ngũ ReTrack</strong></p></div>" +
+                    $"<div style=\"background:#f8fafc;padding:16px 24px;text-align:center;font-size:12px;color:#94a3b8;border-top:1px solid #e2e8f0\">© {DateTime.UtcNow.Year} ReTrack Platform. Email gửi tự động, vui lòng không phản hồi trực tiếp.</div>" +
+                    "</div></body></html>";
                 var message = new MimeMessage();
                 message.From.Add(new MailboxAddress(_config["Smtp:FromName"] ?? "ReTrack Platform", _config["Smtp:FromEmail"] ?? "noreply@retrack.vn"));
                 message.To.Add(new MailboxAddress(recipientName ?? toEmail, toEmail));
@@ -48,7 +65,7 @@ namespace Retrack.API.Services.Shared
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Gửi email điều kiện đấu giá thất bại tới {Email}.", toEmail);
+                _logger.LogError(ex, "Gửi email {Label} thất bại tới {Email}.", label, toEmail);
             }
         }
 

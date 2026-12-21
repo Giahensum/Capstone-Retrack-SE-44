@@ -8,6 +8,7 @@ using Retrack.API.Models;
 using Retrack.API.Repositories;
 using Retrack.API.Services.Depot;
 using Retrack.API.Services.ESign;
+using Retrack.API.Services.Interfaces;
 using Retrack.API.Services.Liquidation;
 using Xunit;
 
@@ -136,6 +137,67 @@ public sealed class LiquidationEsignPostgresTests : IAsyncLifetime
     }
 
     private Task<LiquidationV2AgreementDto> ReportPayment(Guid id) => Run(s => s.BuyerActionAsync(ownerB, depotB, id, "REPORT_PAYMENT", "CK Vietcombank 12/11"));
+
+    private sealed class NoticeSink(bool fail = false) : IEmailService
+    {
+        public readonly System.Collections.Concurrent.ConcurrentBag<(string To, string Subject)> Sent = [];
+        public Task SendPasswordResetOtpAsync(string toEmail, string otpCode, string? recipientName = null) => Task.CompletedTask;
+        public Task SendAuctionTermsAsync(string toEmail, string? recipientName, string subject, string headline, IReadOnlyList<string> terms) => Task.CompletedTask;
+        public Task SendNoticeAsync(string toEmail, string? recipientName, string subject, string headline, IReadOnlyList<string> details)
+        {
+            Sent.Add((toEmail, subject));
+            return fail ? throw new InvalidOperationException("SMTP lỗi") : Task.CompletedTask;
+        }
+    }
+
+    private static async Task WaitForAsync(Func<bool> condition)
+    {
+        for (var i = 0; i < 100 && !condition(); i++) await Task.Delay(50);
+    }
+
+    [PostgresEsignFact]
+    public async Task Signing_emails_the_other_side_after_each_signature_and_both_sides_when_completed_and_a_mail_failure_never_breaks_signing()
+    {
+        var id = await QuantityConfirmedAsync();
+        await Sign(s => s.CreateSigningUrlAsync(SellerActor, id, default));
+        var sink = new NoticeSink(fail: true);
+        async Task<LiquidationEsignStatusDto> Refresh(LiquidationEsignActor actor)
+        {
+            await using var db = Open();
+            return await new LiquidationEsignService(db, client, Scope(db), new ConfigurationBuilder().Build(), NullLogger<LiquidationEsignService>.Instance, sink).RefreshAsync(actor, id, default);
+        }
+        string Email(Guid userId) { using var db = Open(); return db.Users.AsNoTracking().Single(u => u.Id == userId).Email; }
+
+        client.Reply = State("sent", true, false);
+        Assert.Equal("SELLER_SIGNED", (await Refresh(SellerActor)).State);
+        await WaitForAsync(() => sink.Sent.Count >= 1);
+        Assert.Single(sink.Sent);
+        Assert.Equal(Email(ownerB), sink.Sent.Single().To); // Seller ký → báo chủ kho
+
+        client.Reply = State("completed", true, true);
+        Assert.Equal("COMPLETED", (await Refresh(BuyerActor)).State);
+        await WaitForAsync(() => sink.Sent.Count >= 3);
+        Assert.Equal(3, sink.Sent.Count); // 1 thư Seller đã ký + 2 thư hoàn tất (người ký cuối không nhận thêm thư "đã ký")
+        Assert.Contains(sink.Sent, m => m.To == Email(seller));
+        Assert.Contains(sink.Sent, m => m.To == Email(ownerB));
+
+        await Refresh(SellerActor); // đọc lại không gửi thêm thư
+        await Task.Delay(300);
+        Assert.Equal(3, sink.Sent.Count);
+    }
+
+    [PostgresEsignFact]
+    public async Task Payment_proof_url_is_stored_and_shown_and_a_non_http_link_is_rejected()
+    {
+        var id = await QuantityConfirmedAsync();
+        await Sign(s => s.CreateSigningUrlAsync(SellerActor, id, default));
+        client.Reply = State("completed", true, true);
+        await Sign(s => s.RefreshAsync(BuyerActor, id, default));
+        await Assert.ThrowsAsync<ArgumentException>(() => Run(s => s.BuyerActionAsync(ownerB, depotB, id, "REPORT_PAYMENT", "CK 1", "javascript:alert(1)")));
+        var dto = await Run(s => s.BuyerActionAsync(ownerB, depotB, id, "REPORT_PAYMENT", "CK 1", "https://example.invalid/proof.png"));
+        Assert.Equal("https://example.invalid/proof.png", dto.PaymentProofUrl);
+        Assert.Equal("https://example.invalid/proof.png", (await Run(s => s.AgreementAsync(ownerB, depotB, id))).PaymentProofUrl);
+    }
 
     [PostgresEsignFact]
     public async Task Without_docusign_configured_the_flow_is_unchanged_and_signing_is_not_offered()

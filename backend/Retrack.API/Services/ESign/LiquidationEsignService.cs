@@ -84,7 +84,7 @@ public sealed record LiquidationContract(Guid AgreementId, Guid LotId, Guid Depo
 /// và luồng thanh toán/bàn giao giữ nguyên. Khi chưa cấu hình DocuSign, luồng cũ không bị chặn.
 /// </summary>
 public sealed partial class LiquidationEsignService(
-    AppDbContext db, IDocuSignClient docusign, IDepotService depotScope, IConfiguration config, ILogger<LiquidationEsignService> logger) : ILiquidationEsignService
+    AppDbContext db, IDocuSignClient docusign, IDepotService depotScope, IConfiguration config, ILogger<LiquidationEsignService> logger, IEmailService? email = null) : ILiquidationEsignService
 {
     private const string SellerAnchor = "/kss/";
     private const string BuyerAnchor = "/ksb/";
@@ -322,6 +322,8 @@ public sealed partial class LiquidationEsignService(
         var sellerSigned = sellerDone?.Status == "completed" || envelope.Status == "completed";
         var buyerSigned = buyerDone?.Status == "completed" || envelope.Status == "completed";
         var title = a.Lot.Title;
+        var mails = new List<(Guid UserId, string Subject, string Headline, string[] Lines)>();
+        var contractNo = ContractNumber(a);
 
         if (envelope.Status == "declined" && a.EsignStatus != LiquidationEsignRules.Completed && a.PaymentReportedAt == null)
         {
@@ -343,12 +345,16 @@ public sealed partial class LiquidationEsignService(
                 a.SellerSignedAt = sellerDone?.SignedAt ?? now;
                 db.Notifications.Add(DepotNotice(a, "Seller đã ký hợp đồng thanh lý",
                     $"Seller đã ký điện tử hợp đồng mua bán hạng mục phiên {title}. Hãy ký nếu bạn chưa ký; thanh toán sau khi hai bên ký xong."));
+                mails.Add((a.BuyerId, $"[ReTrack] Seller đã ký hợp đồng {contractNo}", $"Seller đã ký điện tử hợp đồng mua bán hạng mục của phiên thanh lý \"{title}\".",
+                    [$"Số hợp đồng: {contractNo}", $"Giá trị hợp đồng: {Num(a.Amount)} đ", "Nếu bạn chưa ký, hãy đăng nhập RETRACK và ký điện tử để hoàn tất.", "Kho chỉ thanh toán sau khi hai bên đã ký xong."]));
             }
             if (buyerSigned && a.BuyerSignedAt == null)
             {
                 a.BuyerSignedAt = buyerDone?.SignedAt ?? now;
                 db.Notifications.Add(SellerNotice(a, "Chủ kho đã ký hợp đồng thanh lý",
                     $"Chủ kho đã ký điện tử hợp đồng mua bán hạng mục phiên {title}. Hãy ký nếu bạn chưa ký."));
+                mails.Add((a.Lot.SellerId, $"[ReTrack] Chủ kho đã ký hợp đồng {contractNo}", $"Chủ kho đã ký điện tử hợp đồng mua bán hạng mục của phiên thanh lý \"{title}\".",
+                    [$"Số hợp đồng: {contractNo}", $"Giá trị hợp đồng: {Num(a.Amount)} đ", "Nếu bạn chưa ký, hãy đăng nhập RETRACK và ký điện tử để hoàn tất."]));
             }
             if (a.SellerSignedAt != null && a.BuyerSignedAt != null)
             {
@@ -357,6 +363,12 @@ public sealed partial class LiquidationEsignService(
                     a.EsignCompletedAt = envelope.CompletedAt ?? now;
                     db.Notifications.Add(DepotNotice(a, "Hợp đồng thanh lý đã ký xong",
                         $"Hai bên đã ký hợp đồng phiên {title}. Kho thanh toán {Num(a.Amount)} đ trực tiếp cho Seller rồi báo trên hệ thống."));
+                    mails.RemoveAll(m => m.Subject.Contains("đã ký hợp đồng")); // thư hoàn tất thay thế thư "một bên đã ký" trong cùng lần đồng bộ
+                    // Ký xong: cả hai bên cùng nhận email xác nhận (nội dung khác nhau theo vai trò).
+                    mails.Add((a.Lot.SellerId, $"[ReTrack] Hợp đồng {contractNo} đã ký xong", $"Hai bên đã ký xong hợp đồng mua bán hạng mục của phiên thanh lý \"{title}\".",
+                        [$"Số hợp đồng: {contractNo}", $"Giá trị hợp đồng: {Num(a.Amount)} đ", "Chủ kho sẽ thanh toán trực tiếp cho bạn rồi báo trên hệ thống.", "Chỉ xác nhận đã nhận tiền khi tiền thật đã về tài khoản. Bạn có thể tải bản đã ký (PDF) trong chi tiết phiên."]));
+                    mails.Add((a.BuyerId, $"[ReTrack] Hợp đồng {contractNo} đã ký xong", $"Hai bên đã ký xong hợp đồng mua bán hạng mục của phiên thanh lý \"{title}\".",
+                        [$"Số hợp đồng: {contractNo}", $"Giá trị hợp đồng: {Num(a.Amount)} đ", "Bước tiếp theo: thanh toán đủ tổng tiền trực tiếp cho Seller, rồi báo đã thanh toán trên hệ thống.", "Bạn có thể tải bản đã ký (PDF) trong chi tiết thỏa thuận."]));
                 }
                 a.EsignStatus = LiquidationEsignRules.Completed;
             }
@@ -364,6 +376,25 @@ public sealed partial class LiquidationEsignService(
         }
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
+        await SendMailsAsync(mails);
+    }
+
+    // Email chỉ là thông báo kèm theo: gửi sau khi dữ liệu đã lưu, chạy nền, lỗi bất kỳ không làm hỏng việc ghi nhận chữ ký.
+    private async Task SendMailsAsync(List<(Guid UserId, string Subject, string Headline, string[] Lines)> mails)
+    {
+        if (email == null || mails.Count == 0) return;
+        try
+        {
+            var ids = mails.Select(m => m.UserId).Distinct().ToList();
+            var users = await db.Users.AsNoTracking().Where(u => ids.Contains(u.Id)).Select(u => new { u.Id, u.Email, u.FullName }).ToListAsync();
+            foreach (var m in mails)
+            {
+                var u = users.FirstOrDefault(x => x.Id == m.UserId);
+                if (u == null || string.IsNullOrWhiteSpace(u.Email)) continue;
+                _ = Task.Run(() => email.SendNoticeAsync(u.Email, u.FullName, m.Subject, m.Headline, m.Lines));
+            }
+        }
+        catch (Exception ex) { logger.LogWarning(ex, "Không chuẩn bị được email thông báo ký hợp đồng thanh lý."); }
     }
 
     private static Notification SellerNotice(LiquidationAgreement a, string title, string message) => new()

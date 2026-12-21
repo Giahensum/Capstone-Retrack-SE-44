@@ -3,7 +3,7 @@ import { useMutation } from '@tanstack/react-query';
 import api from '@/lib/axios';
 import { useDepot, depotError } from '../DepotContext';
 
-export default function ProofUpload({ onUploaded, onBusyChange, disabled }) {
+export default function ProofUpload({ onUploaded, onBusyChange, disabled, hint = 'PNG, JPEG hoặc WebP, tối đa 10 MB. Bạn cũng có thể nhập đường dẫn ảnh bên dưới.', successText = 'Đã tải ảnh. Hãy kiểm tra và gửi xác nhận để ghi nhận chứng từ.' }) {
   const { depotId } = useDepot();
   const upload = useMutation({
     mutationFn: async (file) => {
@@ -23,9 +23,9 @@ export default function ProofUpload({ onUploaded, onBusyChange, disabled }) {
         disabled={disabled || upload.isPending || !depotId}
         onChange={(event) => { const file = event.target.files?.[0]; if (file) upload.mutate(file); event.target.value = ''; }} />
     </label>
-    <p className="text-sm">PNG, JPEG hoặc WebP, tối đa 10 MB. Bạn cũng có thể nhập đường dẫn ảnh bên dưới.</p>
+    <p className="text-sm">{hint}</p>
     {upload.isPending && <p role="status">Đang tải ảnh…</p>}
     {upload.isError && <p role="alert" className="text-d-error">{upload.error.response ? depotError(upload.error) : upload.error.message}</p>}
-    {upload.isSuccess && <p role="status">Đã tải ảnh. Hãy kiểm tra và gửi xác nhận để ghi nhận chứng từ.</p>}
+    {upload.isSuccess && <p role="status">{successText}</p>}
   </div>;
 }

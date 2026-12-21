@@ -80,6 +80,8 @@ public class LiquidationAgreement
     [Column("buyer_id")] public Guid BuyerId { get; set; }
     [Column("amount", TypeName = "numeric(18,0)")] public decimal Amount { get; set; }
     [Column("payment_reference"), MaxLength(255)] public string? PaymentReference { get; set; }
+    /// <summary>Ảnh chứng từ thanh toán do kho tải lên khi báo đã thanh toán (không bắt buộc).</summary>
+    [Column("payment_proof_url"), MaxLength(1000)] public string? PaymentProofUrl { get; set; }
     [Column("payment_reported_at")] public DateTime? PaymentReportedAt { get; set; }
     [Column("payment_confirmed_at")] public DateTime? PaymentConfirmedAt { get; set; }
     [Column("owner_collected_at")] public DateTime? OwnerCollectedAt { get; set; }

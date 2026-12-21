@@ -13,7 +13,7 @@ public interface ILiquidationV2Service
     Task<LiquidationV2BidResultDto> BidAsync(Guid ownerId, Guid depotId, Guid lotId, Guid itemId, LiquidationV2BidInput input);
     Task<PagedResult<LiquidationV2MyBidDto>> MyBidsAsync(Guid ownerId, Guid depotId, Guid lotId, Guid itemId, int page);
     Task<LiquidationV2AgreementDto> AgreementAsync(Guid ownerId, Guid depotId, Guid agreementId);
-    Task<LiquidationV2AgreementDto> BuyerActionAsync(Guid ownerId, Guid depotId, Guid agreementId, string action, string? text = null);
+    Task<LiquidationV2AgreementDto> BuyerActionAsync(Guid ownerId, Guid depotId, Guid agreementId, string action, string? text = null, string? proofUrl = null);
     Task<LiquidationV2AgreementDto> ProposeHandoverAsync(Guid owner, Guid depot, Guid id, ProposeLiquidationHandoverDto input);
     Task<LiquidationIntakeSourceDto> IntakeSourceAsync(Guid ownerId, Guid depotId, Guid agreementId);
     Task<List<Guid>> ExpiredAsync();
