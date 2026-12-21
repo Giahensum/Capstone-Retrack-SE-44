@@ -10,7 +10,7 @@ import LiquidationHandoverTable from '@/components/liquidation/LiquidationHandov
 import { Form, Input, Textarea } from '@/components/forms/ValidatedForm';
 import { sellerApi } from '../api';
 import { formatCurrency } from '@/lib/utils';
-import { Badge, Notice, Section, Tile, PHASE_TONE, useCountdown, formatRemaining } from '@/components/liquidation/LiquidationUI';
+import { Badge, ConfirmModal, Notice, Section, Tile, PHASE_TONE, useCountdown, formatRemaining } from '@/components/liquidation/LiquidationUI';
 import { LIQUIDATION_PHASE_LABEL, LIQUIDATION_SKIP_LABEL } from '../liquidationLabels';
 import { LiquidationEsignPanel, LiquidationEsignSignButton, useLiquidationEsign, useLiquidationEsignReturn } from '@/features/esign/LiquidationEsign';
 
@@ -28,13 +28,14 @@ export default function SellerLiquidationV2Detail() {
   const query = useQuery({ queryKey: ['seller-liquidations-v2', id], queryFn: ({ signal }) => sellerApi.getLiquidationV2(id, signal),
     refetchInterval: campaignSyncInterval, refetchIntervalInBackground: false, refetchOnMount: 'always', refetchOnWindowFocus: 'always', refetchOnReconnect: 'always' });
   const [cancelReason, setCancelReason] = useState('');
+  const [confirmEnd, setConfirmEnd] = useState(false);
   const cancel = useMutation({ mutationFn: () => sellerApi.cancelLiquidationV2(id, cancelReason.trim()),
     onSuccess: () => { toast.success('Đã hủy phiên.'); client.invalidateQueries({ queryKey: ['seller-liquidations-v2'] }); },
     onError: (e) => toast.error(e?.response?.data?.message || 'Không hủy được phiên.') });
   // Chế độ demo: máy chủ chỉ trả timeSkipStep khi bật Liquidation:AllowTimeSkip; bỏ qua = dời mốc chờ kế tiếp về hiện tại.
   const skip = useMutation({ mutationFn: () => sellerApi.skipLiquidationV2Wait(id),
-    onSuccess: () => { toast.success('Đã chuyển sang mốc thời gian kế tiếp.'); client.invalidateQueries({ queryKey: ['seller-liquidations-v2'] }); },
-    onError: (e) => toast.error(e?.response?.data?.message || 'Không bỏ qua được thời gian chờ.') });
+    onSuccess: () => { setConfirmEnd(false); toast.success('Đã chuyển sang mốc thời gian kế tiếp.'); client.invalidateQueries({ queryKey: ['seller-liquidations-v2'] }); },
+    onError: (e) => { setConfirmEnd(false); toast.error(e?.response?.data?.message || 'Không bỏ qua được thời gian chờ.'); } });
   const d = query.data, c = d?.campaign;
   // DocuSign đưa Seller quay lại trang phiên sau khi ký: đọc lại trạng thái ký rồi tải lại thỏa thuận.
   useLiquidationEsignReturn(() => client.invalidateQueries({ queryKey: ['seller-liquidations-v2'] }));
@@ -61,10 +62,20 @@ export default function SellerLiquidationV2Detail() {
         <p className="mt-1 text-xs text-d-on-surface-variant">Dời mốc kế tiếp của phiên về ngay bây giờ. Giá và lượt trả giá đã có được giữ nguyên.</p>
       </div>
       <button type="button" className={`${btn} bg-d-primary text-white`} disabled={skip.isPending}
-        onClick={() => { if (d.timeSkipStep !== 'END_BIDDING' || window.confirm('Đóng phiên ngay? Kho đang dẫn giá cao nhất ở từng hạng mục sẽ thắng.')) skip.mutate(); }}>
+        onClick={() => (d.timeSkipStep === 'END_BIDDING' ? setConfirmEnd(true) : skip.mutate())}>
         <FastForward size={16} />{skip.isPending ? 'Đang chuyển…' : (LIQUIDATION_SKIP_LABEL[d.timeSkipStep] ?? 'Bỏ qua thời gian chờ')}
       </button>
     </div>}
+    {confirmEnd && <ConfirmModal icon={FastForward} tone="amber" title="Đóng phiên ngay bây giờ?" busy={skip.isPending}
+      confirmLabel="Đóng phiên ngay" cancelLabel="Giữ nguyên" onCancel={() => setConfirmEnd(false)} onConfirm={() => skip.mutate()}
+      description="Phiên sẽ kết thúc ngay thay vì chờ đến giờ đã đặt. Kho đang dẫn giá cao nhất ở từng hạng mục sẽ là kho thắng.">
+      <dl className="grid grid-cols-3 gap-2 rounded-2xl bg-d-surface-container-low p-3 text-center">
+        <div><dt className="text-xs text-d-on-surface-variant">Kho tham gia</dt><dd className="text-lg font-bold">{d.participantCount}</dd></div>
+        <div><dt className="text-xs text-d-on-surface-variant">Lượt trả giá</dt><dd className="text-lg font-bold">{c.bidCount}</dd></div>
+        <div><dt className="text-xs text-d-on-surface-variant">Hạng mục</dt><dd className="text-lg font-bold">{d.items.length}</dd></div>
+      </dl>
+      <Notice tone="amber" icon={AlertTriangle}>Không hoàn tác được. Giá và lượt trả giá hiện có được giữ nguyên để chốt kết quả.</Notice>
+    </ConfirmModal>}
     {d.cancelReason && <Notice tone="red" icon={AlertTriangle}>Đã hủy: {d.cancelReason}</Notice>}
     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
       <Tile icon={Users} tone="blue" label="Kho tham gia" value={d.participantCount} />
@@ -140,7 +151,11 @@ function AgreementCard({ a }) {
         ? <p role="alert" className="text-sm font-semibold text-d-error">Không tải được trạng thái ký hợp đồng. Hãy tải lại trang.</p>
         : <LiquidationEsignSignButton agreementId={a.id} status={esign.data} />)}
     </div>}
-    {a.paymentReference && <p className="mt-1 text-xs text-d-on-surface-variant">Kho báo thanh toán lúc {local(a.paymentReportedAt)}: {a.paymentReference}</p>}
+    {a.paymentReference && <div className="mt-2 flex flex-wrap items-center gap-3 rounded-xl bg-d-surface-container-low p-3">
+      {a.paymentProofUrl && <a href={a.paymentProofUrl} target="_blank" rel="noopener noreferrer" aria-label="Xem ảnh chứng từ thanh toán" className="shrink-0">
+        <img src={a.paymentProofUrl} alt="Chứng từ thanh toán do kho tải lên" loading="lazy" className="size-16 rounded-lg border border-d-border-subtle object-cover" /></a>}
+      <p className="min-w-0 text-xs text-d-on-surface-variant">Kho báo thanh toán lúc {local(a.paymentReportedAt)}: <strong className="text-d-on-surface">{a.paymentReference}</strong>{a.paymentProofUrl ? ' · bấm ảnh để xem chứng từ' : ''}</p>
+    </div>}
     {a.abandonReportedAt && <Notice tone="amber" icon={AlertTriangle}>{a.abandonReporterRole === 'SELLER' ? 'Bạn' : 'Kho'} báo bỏ mua: {a.abandonReason}</Notice>}
     {a.resolution && <Notice tone={a.resolution === 'CANCELLED' ? 'red' : 'primary'} icon={Info}>Admin: {a.resolution === 'CANCELLED' ? 'đã hủy thỏa thuận' : 'tiếp tục thực hiện'} — {a.resolutionNote}</Notice>}
     <div className="mt-3 flex flex-wrap justify-end gap-2">

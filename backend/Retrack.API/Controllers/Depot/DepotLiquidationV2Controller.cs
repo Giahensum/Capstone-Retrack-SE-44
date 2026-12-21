@@ -47,7 +47,7 @@ public class DepotLiquidationV2Controller(ILiquidationV2Service service) : Contr
 
     [HttpPatch("agreements/{id:guid}/report-payment")]
     public async Task<IActionResult> ReportPayment(Guid depotId, Guid id, LiquidationPaymentInput dto) =>
-        Ok(ApiResponse<LiquidationV2AgreementDto>.Ok(await service.BuyerActionAsync(UserId, depotId, id, "REPORT_PAYMENT", dto.Reference), "Đã báo đã thanh toán trực tiếp, chờ Seller xác nhận."));
+        Ok(ApiResponse<LiquidationV2AgreementDto>.Ok(await service.BuyerActionAsync(UserId, depotId, id, "REPORT_PAYMENT", dto.Reference, dto.ProofUrl), "Đã báo đã thanh toán trực tiếp, chờ Seller xác nhận."));
 
     [HttpPatch("agreements/{id:guid}/confirm-received")]
     public async Task<IActionResult> Received(Guid depotId, Guid id) =>

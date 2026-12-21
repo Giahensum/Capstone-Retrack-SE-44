@@ -68,7 +68,7 @@ public record LiquidationV2AgreementDto(Guid Id, Guid LotId, string Title, Guid 
     string? AbandonReason, string? AbandonReporterRole, string? Resolution, string? ResolutionNote, DateTime? ResolvedAt, DateTime CreatedAt,
     string PricingBasis = "POSTED_QUANTITY", int HandoverRevision = 0, string HandoverStatus = "NONE", LiquidationHandoverDto? Handover = null,
     // Ký DocuSign: trạng thái envelope (null khi chưa phát hành) và cờ máy chủ đang chặn báo thanh toán chờ hai bên ký xong.
-    string? EsignStatus = null, bool EsignRequired = false);
+    string? EsignStatus = null, bool EsignRequired = false, string? PaymentProofUrl = null);
 public record LiquidationV2ReasonInput([Required, StringLength(1000)] string Reason);
 
 /// <summary>Contract nguồn nhập kho: giữ policy tiền của phiên, lượng nhập sau phân loại do kho ghi; policy mới có cân bàn giao đã xác nhận.</summary>

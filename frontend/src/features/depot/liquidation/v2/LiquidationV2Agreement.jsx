@@ -11,6 +11,7 @@ import { usesConfirmedQuantity } from '@/components/liquidation/handoverQuantity
 import LiquidationHandoverTable from '@/components/liquidation/LiquidationHandoverTable';
 import LiquidationQuantityForm from './LiquidationQuantityForm';
 import StockReceiptForm from '@/features/depot/components/StockReceiptForm';
+import ProofUpload from '@/features/depot/components/ProofUpload';
 import { Modal, Section, Tile, Notice, Steps, Badge } from '@/components/liquidation/LiquidationUI';
 import { localTime } from '../liquidationApi';
 import { useV2Query, useV2Mutation, useV2Scope, AGREEMENT_STAGE } from './liquidationV2Api';
@@ -28,13 +29,15 @@ export default function LiquidationV2Agreement({ id, onClose }) {
   const d = query.data;
   const busy = useIsMutating({ mutationKey: ['liquidation-v2', scope.userId, scope.depotId] }) > 0;
   const [reference, setReference] = useState('');
+  const [proofUrl, setProofUrl] = useState('');
+  const [uploading, setUploading] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const [receiving, setReceiving] = useState(false);
   const [editingQuantity, setEditingQuantity] = useState(false);
   const [abandon, setAbandon] = useState(false);
   const intake = useV2Query(`/agreements/${id}/intake-source`, {}, { enabled: receiving });
   const closeIntake = () => { setReceiving(false); void client.invalidateQueries({ queryKey: ['liquidation-v2', scope.userId, scope.depotId] }); };
-  const report = useV2Mutation('patch', `/agreements/${id}/report-payment`, () => { setReference(''); setConfirmed(false); });
+  const report = useV2Mutation('patch', `/agreements/${id}/report-payment`, () => { setReference(''); setConfirmed(false); setProofUrl(''); });
   const received = useV2Mutation('patch', `/agreements/${id}/confirm-received`);
   // Ký DocuSign: chỉ hỏi trạng thái khi máy chủ báo thỏa thuận cần ký hoặc đã có hợp đồng ký điện tử.
   const withEsign = !!d && (d.esignRequired || !!d.esignStatus);
@@ -67,12 +70,24 @@ export default function LiquidationV2Agreement({ id, onClose }) {
     ? (esign.isError ? <p role="alert" className="text-right text-sm font-semibold text-d-error">Không tải được trạng thái ký hợp đồng. Hãy tải lại trang.</p>
       : <LiquidationEsignSignButton agreementId={id} depotId={scope.depotId} status={esign.data} />)
     : null;
-  else if (d && d.stage === 'WAITING_BUYER_PAYMENT') action = <Form className="space-y-2.5" onSubmit={(e) => { e.preventDefault(); if (confirmed && reference.trim()) report.mutate({ reference: reference.trim() }); }}>
-    <label className="block text-xs font-semibold text-d-on-surface-variant">Tham chiếu / nội dung đã thanh toán đủ {money(d.totalAmount)} trực tiếp cho Seller
+  else if (d && d.stage === 'WAITING_BUYER_PAYMENT') action = <Form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (confirmed && reference.trim() && !uploading) report.mutate({ reference: reference.trim(), proofUrl: proofUrl || null }); }}>
+    <div className="flex items-center gap-3 rounded-2xl bg-gradient-to-br from-[#446900] to-[#2d4700] p-4 text-white">
+      <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-white/15"><Banknote size={22} aria-hidden="true" /></span>
+      <div className="min-w-0"><p className="text-xs font-semibold text-[#d9f99d]">Số tiền cần thanh toán trực tiếp cho Seller</p><p className="text-2xl font-black tabular-nums">{money(d.totalAmount)}</p></div>
+    </div>
+    <label className="block text-xs font-semibold text-d-on-surface-variant">Nội dung / mã giao dịch chuyển khoản
       <Input required disabled={busy} maxLength={255} className={inputClass} value={reference} onChange={(e) => setReference(e.target.value)} placeholder="VD: CK Vietcombank 12/11, tiền mặt có biên nhận…" />
     </label>
+    <div className="rounded-2xl border border-dashed border-d-border-subtle bg-d-surface-container-low p-3">
+      <p className="mb-2 text-xs font-semibold text-d-on-surface-variant">Ảnh chứng từ thanh toán (không bắt buộc, nên có để Seller đối chiếu nhanh)</p>
+      <ProofUpload onUploaded={setProofUrl} onBusyChange={setUploading} disabled={busy} hint="PNG, JPEG hoặc WebP, tối đa 10 MB." successText="Đã tải ảnh chứng từ." />
+      {proofUrl && <div className="mt-3 flex items-center gap-3">
+        <img src={proofUrl} alt="Xem trước ảnh chứng từ" className="size-20 rounded-xl border border-d-border-subtle object-cover" />
+        <button type="button" className="text-sm font-semibold text-d-error hover:underline" disabled={busy} onClick={() => setProofUrl('')}>Bỏ ảnh</button>
+      </div>}
+    </div>
     <label className="flex cursor-pointer gap-2.5 text-sm"><Input required type="checkbox" className="mt-0.5 size-4 accent-[#446900]" disabled={busy} checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} /><span>Tôi đã thanh toán đủ tổng tiền đã chốt trong thỏa thuận; RETRACK không thu hộ khoản này.</span></label>
-    <div className="flex justify-end"><button className={primaryBtn} disabled={busy || !confirmed}><Banknote size={16} />Báo đã thanh toán</button></div>
+    <div className="flex justify-end"><button className={primaryBtn} disabled={busy || uploading || !confirmed}><Banknote size={16} />{uploading ? 'Đang tải ảnh…' : 'Báo đã thanh toán'}</button></div>
     <MutationError mutation={report} />
   </Form>;
   else if (d && d.stage === 'WAITING_OWNER_RECEIVE') action = <div className="flex flex-wrap justify-end gap-2">
