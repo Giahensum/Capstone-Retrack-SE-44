@@ -27,8 +27,10 @@ namespace Retrack.API.DTOs
     public class AuthResponseDto
     {
         public string Token { get; set; } = string.Empty;
-        public string Role { get; set; } = string.Empty;
-        public Guid UserId { get; set; }
+        // Role/UserId chỉ dùng nội bộ phía server (cấp refresh token); không trả về client.
+        // Client đọc quyền hiển thị từ claim trong access token, còn server luôn tự kiểm tra quyền theo token.
+        [System.Text.Json.Serialization.JsonIgnore] public string Role { get; set; } = string.Empty;
+        [System.Text.Json.Serialization.JsonIgnore] public Guid UserId { get; set; }
         public string FullName { get; set; } = string.Empty;
         public string Email { get; set; } = string.Empty;
     }

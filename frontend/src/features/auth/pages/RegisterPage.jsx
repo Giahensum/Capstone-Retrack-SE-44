@@ -1,3 +1,4 @@
+import { useAuthStore } from '@/app/store/useAuthStore';
 import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useMutation } from '@tanstack/react-query';
@@ -219,14 +220,10 @@ export default function RegisterPage() {
 
   // ── 4. Xử lý thành công & Mutation ────────────────────────────────────
   const handleSuccess = (data) => {
-    login(data.token, {
-      userId: data.userId,
-      email: data.email,
-      fullName: data.fullName,
-      role: data.role,
-    });
+    // Server không gửi riêng id/role: store đọc từ claim trong access token.
+    login(data.token, { email: data.email, fullName: data.fullName });
     toast.success(`Đăng ký thành công! Chào mừng ${data.fullName}`);
-    navigate(ROLE_HOME[data.role] ?? '/');
+    navigate(ROLE_HOME[useAuthStore.getState().user?.role] ?? '/');
   };
 
   const registerMutation = useMutation({

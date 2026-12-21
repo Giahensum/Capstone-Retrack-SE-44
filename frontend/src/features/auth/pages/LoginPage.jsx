@@ -1,3 +1,4 @@
+import { useAuthStore } from '@/app/store/useAuthStore';
 import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useMutation } from '@tanstack/react-query';
@@ -41,18 +42,15 @@ export default function LoginPage() {
     const recaptchaRef = useRef(null);
     // ── Helpers ──────────────────────────────────────────
     const handleSuccess = (data) => {
-        login(data.token, {
-            userId: data.userId,
-            email: data.email,
-            fullName: data.fullName,
-            role: data.role,
-        });
-        if (data.role === 'DEPOT_EMPLOYEE' || data.role === 'DRIVER') {
+        // Server không gửi riêng id/role: store đọc từ claim trong access token.
+        login(data.token, { email: data.email, fullName: data.fullName });
+        const role = useAuthStore.getState().user?.role;
+        if (role === 'DEPOT_EMPLOYEE' || role === 'DRIVER') {
             navigate('/staff-app');
             return;
         }
         toast.success(`Xin chào, ${data.fullName}!`);
-        navigate(ROLE_HOME[data.role] ?? '/');
+        navigate(ROLE_HOME[role] ?? '/');
     };
     // ── Email/Password login ──────────────────────────────
     const loginMutation = useMutation({

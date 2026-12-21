@@ -1,6 +1,7 @@
 import apiClient, { baseURL, unwrap } from "./client";
 import { saveSession } from "./sessionStorage";
 import { isStaffRole } from "../helpers/validation";
+import { roleFromToken } from "../helpers/tokenRole";
 
 function profilePath(role) {
   if (!isStaffRole(role))
@@ -18,6 +19,8 @@ export async function login(email, password, isCurrent = () => true) {
   const result = unwrap(
     await apiClient.post("/auth/login", { email: email.trim(), password }),
   );
+  // Server không gửi role riêng: lấy từ claim trong token.
+  result.role = result.role ?? roleFromToken(result.token);
   if (!isStaffRole(result.role))
     throw new Error(
       "Ứng dụng này chỉ dành cho nhân viên kho và tài xế. Vui lòng dùng website cho tài khoản này.",
