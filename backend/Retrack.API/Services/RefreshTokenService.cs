@@ -51,14 +51,18 @@ namespace Retrack.API.Services
 
             if (token.RevokedAt == null)
             {
-                // Chỉ một request thắng được việc thu hồi token này; request thua sẽ rơi vào nhánh "đã thu hồi" bên dưới.
+                // Thu hồi token cũ và cấp token mới trong CÙNG một transaction: request thua phải chờ khóa dòng,
+                // nên khi nó đọc lại thì token mới đã tồn tại (không bị nhầm là dùng lại token đã bị đánh cắp).
+                await using var tx = await db.Database.BeginTransactionAsync(ct);
                 var won = await db.RefreshTokens.Where(t => t.Id == token.Id && t.RevokedAt == null)
                     .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, now), ct);
                 if (won == 1)
                 {
                     var next = await CreateAsync(token.UserId, token.FamilyId, now, ct);
+                    await tx.CommitAsync(ct);
                     return new(RefreshOutcome.Rotated, token.UserId, next.Token, next.ExpiresAt);
                 }
+                await tx.RollbackAsync(ct);
                 token = await db.RefreshTokens.AsNoTracking().SingleAsync(t => t.Id == token.Id, ct);
             }
 
