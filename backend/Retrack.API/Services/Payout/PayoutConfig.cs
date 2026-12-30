@@ -14,6 +14,11 @@ public static class PayoutConfigKeys
     public const string TestEnabled = "payout.test_enabled";
     public const string TestMaxAmount = "payout.test_max_amount";
     public static readonly string[] All = [Provider, TestEnabled, TestMaxAmount];
+
+    /// <summary>Trần cứng của hạn mức chuyển thử (₫). Admin chỉ chỉnh được trong khoảng 1.000 đến mức này.</summary>
+    public const decimal TestMaxCeiling = 500_000m;
+    /// <summary>Hạn mức chuyển thử mặc định khi chưa cấu hình.</summary>
+    public const decimal TestMaxDefault = 10_000m;
 }
 
 /// <summary>Ảnh chụp cấu hình chi hộ. Khóa thiếu hoặc sai định dạng dùng mặc định an toàn: SIMULATED, tắt chuyển thử.</summary>
@@ -23,8 +28,8 @@ public sealed record PayoutConfig(string Provider, bool TestEnabled, decimal Tes
     {
         var provider = v.TryGetValue(PayoutConfigKeys.Provider, out var p) && string.Equals(p?.Trim(), "PAYOS", StringComparison.OrdinalIgnoreCase) ? "PAYOS" : "SIMULATED";
         var test = v.TryGetValue(PayoutConfigKeys.TestEnabled, out var t) && bool.TryParse(t?.Trim(), out var b) && b;
-        var max = v.TryGetValue(PayoutConfigKeys.TestMaxAmount, out var m) && decimal.TryParse(m, NumberStyles.Number, CultureInfo.InvariantCulture, out var d) && d is >= 1000 and <= 100_000
-            ? decimal.Truncate(d) : 10_000m;
+        var max = v.TryGetValue(PayoutConfigKeys.TestMaxAmount, out var m) && decimal.TryParse(m, NumberStyles.Number, CultureInfo.InvariantCulture, out var d) && d >= 1000 && d <= PayoutConfigKeys.TestMaxCeiling
+            ? decimal.Truncate(d) : PayoutConfigKeys.TestMaxDefault;
         return new(provider, test, max);
     }
 }

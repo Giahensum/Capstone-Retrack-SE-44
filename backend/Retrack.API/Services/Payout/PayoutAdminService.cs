@@ -61,7 +61,8 @@ public sealed partial class PayoutAdminService(AppDbContext db, PayoutConfigRead
         if (dto.TestMaxAmount != null)
         {
             var v = dto.TestMaxAmount.Value;
-            if (v != decimal.Truncate(v) || v < 1000 || v > 100_000) throw new ArgumentException("Số tiền chuyển thử tối đa phải là số nguyên từ 1.000 đến 100.000 đồng.");
+            if (v != decimal.Truncate(v) || v < 1000 || v > PayoutConfigKeys.TestMaxCeiling)
+                throw new ArgumentException($"Số tiền chuyển thử tối đa phải là số nguyên từ 1.000 đến {MoneyFormat.Vnd(PayoutConfigKeys.TestMaxCeiling)} đồng.");
             changes[PayoutConfigKeys.TestMaxAmount] = v.ToString("0", CultureInfo.InvariantCulture);
         }
         if (changes.Count == 0) return before;

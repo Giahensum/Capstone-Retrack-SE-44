@@ -100,7 +100,7 @@ export function PayoutSettingsPanel() {
           <label className="block text-sm">Nhà cung cấp<Select className={inputClass} value={form.provider} onChange={(e) => setDraft({ ...form, provider: e.target.value })}>
             <option value="SIMULATED">Mô phỏng (demo)</option><option value="PAYOS" disabled={!settings.data.payOsConfigured}>payOS{settings.data.payOsConfigured ? '' : ' (chưa có khóa)'}</option></Select></label>
           <label className="flex items-center gap-2 pt-6 text-sm"><Input type="checkbox" checked={form.testEnabled} onChange={(e) => setDraft({ ...form, testEnabled: e.target.checked })} />Cho phép chuyển thử</label>
-          <label className="block text-sm">Chuyển thử tối đa (₫)<Input currency type="number" min="1000" max="100000" step="1" className={inputClass} value={form.testMaxAmount} onChange={(e) => setDraft({ ...form, testMaxAmount: e.target.value })} /></label>
+          <label className="block text-sm">Chuyển thử tối đa (₫)<Input currency type="number" min="1000" max="500000" step="1" className={inputClass} value={form.testMaxAmount} onChange={(e) => setDraft({ ...form, testMaxAmount: e.target.value })} /></label>
         </fieldset>
         <MutationError mutation={save} />
         <button className={buttonClass} disabled={save.isPending || !draft}>Lưu cấu hình chi hộ</button>

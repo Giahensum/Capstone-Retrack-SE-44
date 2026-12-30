@@ -375,6 +375,12 @@ public sealed class SubscriptionAutoRefundPostgresTests : IAsyncLifetime
         var again = await settings.TestTransferAsync(adminUser, new("abcdef12", 2000, "970436", "0123456789"));
         Assert.Equal("ACCEPTED", first.Outcome);
         Assert.Equal(first.ProviderRef, again.ProviderRef);
+
+        // Hạn mức chuyển thử nâng được tới trần 500.000: đặt 500.000 thì chuyển đúng 500.000 được, 500.001 hoặc đặt hạn mức 500.001 bị từ chối.
+        await Assert.ThrowsAsync<ArgumentException>(() => settings.UpdateSettingsAsync(new(null, null, 500_001), adminUser));
+        Assert.Equal(500_000m, (await settings.UpdateSettingsAsync(new(null, null, 500_000), adminUser)).TestMaxAmount);
+        Assert.Equal("ACCEPTED", (await settings.TestTransferAsync(adminUser, new("big50000", 500_000, "970436", "0123456789"))).Outcome);
+        await Assert.ThrowsAsync<ArgumentException>(() => settings.TestTransferAsync(adminUser, new("big50001", 500_001, "970436", "0123456789")));
     }
 
     [PostgresRefundFact]
@@ -439,5 +445,7 @@ public sealed class SubscriptionAutoRefundPostgresTests : IAsyncLifetime
         Assert.False(PayoutBankRules.CheckBank("970436", "0123456789", " ", "VERIFIED").Ready);
         Assert.Equal("SIMULATED", PayoutConfig.FromValues(new Dictionary<string, string> { ["payout.provider"] = "lạ" }).Provider);
         Assert.Equal(10_000m, PayoutConfig.FromValues(new Dictionary<string, string> { ["payout.test_max_amount"] = "999999999" }).TestMaxAmount);
+        Assert.Equal(10_000m, PayoutConfig.FromValues(new Dictionary<string, string> { ["payout.test_max_amount"] = "500001" }).TestMaxAmount); // vượt trần 500.000
+        Assert.Equal(500_000m, PayoutConfig.FromValues(new Dictionary<string, string> { ["payout.test_max_amount"] = "500000" }).TestMaxAmount);
     }
 }
